@@ -1,0 +1,685 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("Veilfinch")]
+[assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
+[assembly: AssemblyProduct("Veilfinch")]
+[assembly: AssemblyCompany("Veilfinch prototype")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyInformationalVersion("0.3.0 Firefox-engine prototype")]
+
+namespace Veilfinch
+{
+    internal static class Program
+    {
+        internal const string AppVersion = "0.3.0";
+        private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            try
+            {
+                return Run(args);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Veilfinch could not start.\n\n" + ex.Message,
+                    "Veilfinch",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return 1;
+            }
+        }
+
+        private static bool HasFlag(string[] args, string flag)
+        {
+            foreach (string a in args)
+            {
+                if (string.Equals(a, flag, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static int Run(string[] args)
+        {
+            string appDir = AppDomain.CurrentDomain.BaseDirectory;
+            string engineDir = Path.Combine(appDir, "engine");
+            string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
+
+            // Update helper modes (used by the in-app updater and by the tests).
+            if (HasFlag(args, "--check-update")) return RunCheckUpdate(appDir);
+            if (HasFlag(args, "--apply-update")) return RunApplyUpdate(appDir);
+
+            if (!File.Exists(engineExe))
+            {
+                MessageBox.Show(
+                    "The Veilfinch engine folder is missing or incomplete.\n\n" +
+                    "Run the Veilfinch installer again, or extract the whole ZIP file and keep Veilfinch.exe next to the engine folder.",
+                    "Veilfinch",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return 1;
+            }
+
+            // --prepare-only does the first-run setup (policies, hidden priming, theme,
+            // user.js) and then returns without opening the browser. Used by verify-gecko.mjs.
+            bool prepareOnly = HasFlag(args, "--prepare-only");
+
+            // A downloaded update is applied here, before the browser starts.
+            string appliedVersion;
+            bool applied = ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+
+            string profileDir = ResolveProfileDir(appDir);
+            Directory.CreateDirectory(profileDir);
+            WritePolicies(engineDir);
+
+            // On the very first start, let the engine prepare the profile and install the
+            // bundled add-ons hidden (headless), so the first visible window already has
+            // the Veilfinch start page and no LibreWolf first-run tabs.
+            PrimeProfileIfNeeded(engineExe, engineDir, profileDir);
+
+            SyncBrandingFiles(engineDir, profileDir);
+            WriteUserJs(profileDir);
+            if (prepareOnly) return 0;
+
+            StringBuilder argLine = new StringBuilder();
+            argLine.Append("-profile \"");
+            argLine.Append(profileDir.TrimEnd('\\'));
+            argLine.Append('"');
+            foreach (string arg in args)
+            {
+                if (string.Equals(arg, "--prepare-only", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(arg, "--apply-update", StringComparison.OrdinalIgnoreCase)) continue;
+                argLine.Append(' ');
+                argLine.Append(Quote(arg));
+            }
+
+            Process engine = StartEngine(engineExe, engineDir, argLine.ToString());
+
+            // Keep the launcher alive while the browser runs so it can check for an update
+            // and offer "Restart to update" in the notification area (like Firefox).
+            if (Environment.GetEnvironmentVariable("VEILFINCH_NO_TRAY") == "1") return 0;
+            return RunUpdateSession(engine, appDir, engineExe, engineDir, argLine.ToString());
+        }
+
+        private static Process StartEngine(string engineExe, string engineDir, string engineArgs)
+        {
+            ProcessStartInfo start = new ProcessStartInfo();
+            start.FileName = engineExe;
+            start.Arguments = engineArgs;
+            start.WorkingDirectory = engineDir;
+            start.UseShellExecute = false;
+            return Process.Start(start);
+        }
+
+        private static void CloseEngine(Process engine)
+        {
+            try
+            {
+                if (engine == null || engine.HasExited) return;
+                engine.CloseMainWindow();
+                if (!engine.WaitForExit(20000))
+                {
+                    try { engine.Kill(); } catch { }
+                }
+            }
+            catch
+            {
+                // Best effort: if the browser cannot be closed, the update stays pending.
+            }
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* Restart-to-update session                                           */
+        /* ------------------------------------------------------------------ */
+
+        private static int RunUpdateSession(Process engine, string appDir, string engineExe, string engineDir, string engineArgs)
+        {
+            string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
+            bool checkEnabled = checkEnv != "1";
+            string result = null;
+            Thread t = null;
+            if (checkEnabled)
+            {
+                t = new Thread(delegate() { result = CheckForUpdate(appDir); });
+                t.IsBackground = true;
+                t.Start();
+            }
+
+            // Wait until the browser exits or the update check finishes.
+            while (!engine.HasExited)
+            {
+                if (t == null || t.Join(300)) break;
+            }
+
+            if (engine.HasExited)
+            {
+                // Browser already closed: let a started download finish, then apply it for
+                // the next start (no window left to notify).
+                if (t != null) t.Join(120000);
+                string appliedVersion;
+                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                return 0;
+            }
+
+            if (result != null && result.StartsWith("pending:"))
+            {
+                return RunTray(engine, appDir, engineExe, engineDir, engineArgs, result.Substring(8));
+            }
+
+            engine.WaitForExit();
+            string appliedLater;
+            ApplyPendingUpdateIfAny(appDir, out appliedLater);
+            return 0;
+        }
+
+        // Shows the "Restart to update" notification-area icon while the browser runs.
+        private static int RunTray(Process engine, string appDir, string engineExe, string engineDir, string engineArgs, string version)
+        {
+            bool restart = false;
+            NotifyIcon tray = new NotifyIcon();
+            try { tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { tray.Icon = null; }
+            if (tray.Icon == null) tray.Icon = SystemIcons.Application;
+            tray.Text = "Veilfinch " + version + " is ready";
+
+            ContextMenuStrip menu = new ContextMenuStrip();
+            ToolStripMenuItem restartItem = new ToolStripMenuItem("Restart to update to " + version);
+            ToolStripMenuItem laterItem = new ToolStripMenuItem("Later (update on next start)");
+            menu.Items.Add(restartItem);
+            menu.Items.Add(laterItem);
+            tray.ContextMenuStrip = menu;
+
+            bool decided = false;
+            EventHandler onRestart = delegate
+            {
+                restart = true;
+                decided = true;
+                tray.Visible = false;
+                Application.ExitThread();
+            };
+            restartItem.Click += onRestart;
+            tray.DoubleClick += onRestart;
+            EventHandler onLater = delegate
+            {
+                decided = true;
+                tray.Visible = false;
+                Application.ExitThread();
+            };
+            laterItem.Click += onLater;
+
+            System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+            timer.Interval = 1500;
+            timer.Tick += delegate
+            {
+                if (!engine.HasExited) return;
+                if (!decided)
+                {
+                    // The user closed the browser while the update was ready: apply it now
+                    // and do not reopen the browser.
+                    restart = true;
+                    decided = true;
+                }
+                tray.Visible = false;
+                Application.ExitThread();
+            };
+
+            tray.Visible = true;
+            try
+            {
+                tray.ShowBalloonTip(8000, "Veilfinch " + version + " is ready",
+                    "Click the tray icon or choose Restart to update. Tabs, bookmarks and passwords stay.",
+                    ToolTipIcon.Info);
+            }
+            catch { }
+            timer.Start();
+            Application.Run();
+            timer.Stop();
+            timer.Dispose();
+            tray.Visible = false;
+            tray.Dispose();
+            menu.Dispose();
+
+            bool engineWasRunning = !engine.HasExited;
+            if (restart)
+            {
+                if (engineWasRunning) CloseEngine(engine);
+                string appliedVersion;
+                bool applied = ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                if (applied && engineWasRunning)
+                {
+                    // Update applied while the browser was open: start the new version.
+                    StartEngine(engineExe, engineDir, engineArgs);
+                }
+                // If the browser was already closed by the user, the update is now installed
+                // and the next start uses it (nothing to reopen).
+            }
+            return 0;
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* Update check, download and apply                                    */
+        /* ------------------------------------------------------------------ */
+
+        private static int RunCheckUpdate(string appDir)
+        {
+            string status = CheckForUpdate(appDir);
+            try
+            {
+                string updatesDir = Path.Combine(appDir, "updates");
+                Directory.CreateDirectory(updatesDir);
+                File.WriteAllText(Path.Combine(updatesDir, "status.txt"), status, new UTF8Encoding(false));
+            }
+            catch { }
+            return status.StartsWith("error:") ? 2 : 0;
+        }
+
+        private static int RunApplyUpdate(string appDir)
+        {
+            string status;
+            bool hadPending = File.Exists(Path.Combine(appDir, "updates", "pending.txt")) &&
+                              File.Exists(Path.Combine(appDir, "updates", "pending.zip"));
+            if (!hadPending)
+            {
+                status = "none";
+            }
+            else
+            {
+                string version;
+                bool ok = ApplyPendingUpdateIfAny(appDir, out version);
+                status = ok ? "applied:" + version : "failed";
+            }
+            try
+            {
+                string updatesDir = Path.Combine(appDir, "updates");
+                Directory.CreateDirectory(updatesDir);
+                File.WriteAllText(Path.Combine(updatesDir, "apply-status.txt"), status, new UTF8Encoding(false));
+            }
+            catch { }
+            return status.StartsWith("failed") ? 1 : 0;
+        }
+
+        private static string ReadPendingVersion(string appDir)
+        {
+            try
+            {
+                string file = Path.Combine(appDir, "updates", "pending.txt");
+                if (!File.Exists(file)) return null;
+                string v = File.ReadAllText(file, Encoding.UTF8).Trim();
+                return v.Length > 0 ? v : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static int CompareVersions(string a, string b)
+        {
+            string[] pa = a.Split('.');
+            string[] pb = b.Split('.');
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int va = 0, vb = 0;
+                if (i < pa.Length) int.TryParse(pa[i], out va);
+                if (i < pb.Length) int.TryParse(pb[i], out vb);
+                if (va != vb) return va < vb ? -1 : 1;
+            }
+            return 0;
+        }
+
+        private static string JsonField(string json, string name)
+        {
+            Match m = Regex.Match(json, "\"" + Regex.Escape(name) + "\"\\s*:\\s*\"([^\"]*)\"");
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        private static string OneLine(string s)
+        {
+            if (s == null) return "";
+            return s.Replace("\r", " ").Replace("\n", " ").Trim();
+        }
+
+        private static string HttpGetString(string url, int timeoutMs)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Timeout = timeoutMs;
+            req.ReadWriteTimeout = timeoutMs;
+            req.UserAgent = "Veilfinch-Updater/" + AppVersion;
+            req.AllowAutoRedirect = true;
+            req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+            using (WebResponse resp = req.GetResponse())
+            using (Stream s = resp.GetResponseStream())
+            using (StreamReader reader = new StreamReader(s, Encoding.UTF8))
+            {
+                return reader.ReadToEnd();
+            }
+        }
+
+        private static void DownloadFile(string url, string path, int timeoutMs)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Timeout = 30000;
+            req.ReadWriteTimeout = timeoutMs;
+            req.UserAgent = "Veilfinch-Updater/" + AppVersion;
+            req.AllowAutoRedirect = true;
+            using (WebResponse resp = req.GetResponse())
+            using (Stream s = resp.GetResponseStream())
+            using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                byte[] buffer = new byte[65536];
+                int read;
+                while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    fs.Write(buffer, 0, read);
+                }
+            }
+        }
+
+        private static string Sha256File(string path)
+        {
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream fs = File.OpenRead(path))
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                StringBuilder sb = new StringBuilder(hash.Length * 2);
+                foreach (byte b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        // Returns "uptodate:<version>", "pending:<version>", "error:<reason>" or "disabled".
+        private static string CheckForUpdate(string appDir)
+        {
+            string updatesDir = Path.Combine(appDir, "updates");
+            try
+            {
+                Directory.CreateDirectory(updatesDir);
+                string manifestUrl = Environment.GetEnvironmentVariable("VEILFINCH_UPDATE_URL");
+                if (string.IsNullOrEmpty(manifestUrl)) manifestUrl = DefaultUpdateUrl;
+                string json = HttpGetString(manifestUrl, 8000);
+                string version = JsonField(json, "version");
+                string url = JsonField(json, "url");
+                string sha = JsonField(json, "sha256");
+                if (string.IsNullOrEmpty(version) || string.IsNullOrEmpty(url)) return "error:bad-manifest";
+                if (CompareVersions(version, AppVersion) <= 0) return "uptodate:" + AppVersion;
+                if (ReadPendingVersion(appDir) == version && File.Exists(Path.Combine(updatesDir, "pending.zip")))
+                {
+                    return "pending:" + version;
+                }
+                string partPath = Path.Combine(updatesDir, "pending.zip.part");
+                DownloadFile(url, partPath, 240000);
+                if (!string.IsNullOrEmpty(sha))
+                {
+                    string actual = Sha256File(partPath);
+                    if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(partPath); } catch { }
+                        return "error:sha-mismatch";
+                    }
+                }
+                File.Copy(partPath, Path.Combine(updatesDir, "pending.zip"), true);
+                try { File.Delete(partPath); } catch { }
+                File.WriteAllText(Path.Combine(updatesDir, "pending.txt"), version, new UTF8Encoding(false));
+                return "pending:" + version;
+            }
+            catch (Exception ex)
+            {
+                return "error:" + OneLine(ex.Message);
+            }
+        }
+
+        // Copies an update payload over the app folder, skipping user data (Profiles) and
+        // the updates folder itself. Returns true when nothing is pending or it was applied.
+        private static bool ApplyPendingUpdateIfAny(string appDir, out string version)
+        {
+            version = null;
+            string updatesDir = Path.Combine(appDir, "updates");
+            string pendingTxt = Path.Combine(updatesDir, "pending.txt");
+            string pendingZip = Path.Combine(updatesDir, "pending.zip");
+            if (!File.Exists(pendingTxt) || !File.Exists(pendingZip)) return false;
+
+            string logPath = Path.Combine(updatesDir, "apply.log");
+            string unpackDir = Path.Combine(updatesDir, "unpack");
+            try
+            {
+                version = File.ReadAllText(pendingTxt, Encoding.UTF8).Trim();
+                if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true);
+                ZipFile.ExtractToDirectory(pendingZip, unpackDir);
+                CopyTree(unpackDir, appDir, 0);
+                Directory.Delete(unpackDir, true);
+                try { File.Delete(pendingZip); } catch { }
+                try { File.Delete(pendingTxt); } catch { }
+                File.WriteAllText(Path.Combine(updatesDir, "applied.txt"),
+                    version + " " + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), new UTF8Encoding(false));
+                File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " applied " + version + Environment.NewLine);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply failed: " + OneLine(ex.Message) + Environment.NewLine); } catch { }
+                version = null;
+                return false;
+            }
+        }
+
+        private static void CopyTree(string fromDir, string toDir, int depth)
+        {
+            foreach (string file in Directory.GetFiles(fromDir))
+            {
+                string name = Path.GetFileName(file);
+                File.Copy(file, Path.Combine(toDir, name), true);
+            }
+            foreach (string dir in Directory.GetDirectories(fromDir))
+            {
+                string name = Path.GetFileName(dir);
+                if (depth == 0 &&
+                    (string.Equals(name, "Profiles", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(name, "updates", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+                string dest = Path.Combine(toDir, name);
+                Directory.CreateDirectory(dest);
+                CopyTree(dir, dest, depth + 1);
+            }
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* Profile, policies, priming, theme, user.js                          */
+        /* ------------------------------------------------------------------ */
+
+        private static string ResolveProfileDir(string appDir)
+        {
+            string fromEnv = Environment.GetEnvironmentVariable("VEILFINCH_PROFILE_DIR");
+            if (!string.IsNullOrEmpty(fromEnv))
+            {
+                Directory.CreateDirectory(fromEnv);
+                return fromEnv;
+            }
+
+            // Veilfinch keeps everything portable: policies.json is rewritten next to the
+            // engine and the profile lives next to Veilfinch.exe, so the folder must be
+            // writable (the installer uses %LOCALAPPDATA%\Veilfinch).
+            string portable = Path.Combine(appDir, "Profiles", "Default");
+            try
+            {
+                Directory.CreateDirectory(portable);
+                string probe = Path.Combine(portable, ".veilfinch-write-test");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return portable;
+            }
+            catch (Exception ex)
+            {
+                throw new IOException(
+                    "Veilfinch cannot write to its folder:\n" + appDir +
+                    "\n\nRun the Veilfinch installer again, or move the folder to a place you can write to, such as Documents.\n\n" +
+                    ex.Message);
+            }
+        }
+
+        // policies.json must point at the bundled extensions with absolute file:// URLs.
+        // The launcher rewrites it on every start, so the folder can be moved or renamed.
+        private static void WritePolicies(string engineDir)
+        {
+            string distributionDir = Path.Combine(engineDir, "distribution");
+            string templatePath = Path.Combine(distributionDir, "policies.template.json");
+            if (!File.Exists(templatePath)) return;
+
+            string extensionDir = Path.Combine(distributionDir, "veilfinch", "extensions");
+            string json = File.ReadAllText(templatePath, Encoding.UTF8);
+            json = json.Replace("__VF_UBLOCK__", new Uri(Path.Combine(extensionDir, "ublock-origin.xpi")).AbsoluteUri);
+            json = json.Replace("__VF_CLEARURLS__", new Uri(Path.Combine(extensionDir, "clearurls.xpi")).AbsoluteUri);
+            json = json.Replace("__VF_START__", new Uri(Path.Combine(extensionDir, "veilfinch-start.xpi")).AbsoluteUri);
+
+            string policiesPath = Path.Combine(distributionDir, "policies.json");
+            try
+            {
+                File.WriteAllText(policiesPath, json, new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                throw new IOException(
+                    "Veilfinch cannot write its settings next to the engine.\n" +
+                    "Run the Veilfinch installer again, or move the folder to a place you can write to, such as Documents.\n\n" +
+                    ex.Message);
+            }
+        }
+
+        // Runs the engine hidden (headless) on a privileged helper page that quits cleanly
+        // as soon as the bundled add-ons are active. Only happens on the first start.
+        private static void PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir)
+        {
+            // Done only when the add-ons file exists AND prefs.js has the start-page UUID.
+            // If a previous primer was killed part-way, the next start primes again.
+            if (File.Exists(Path.Combine(profileDir, "extensions.json")) &&
+                ReadStartPageUuid(Path.Combine(profileDir, "prefs.js")) != null) return;
+
+            try
+            {
+                ProcessStartInfo prime = new ProcessStartInfo();
+                prime.FileName = engineExe;
+                prime.Arguments = "-headless -profile \"" + profileDir.TrimEnd('\\') +
+                                  "\" -chrome \"chrome://browser/content/veilfinch-prime.html\"";
+                prime.WorkingDirectory = engineDir;
+                prime.UseShellExecute = false;
+                prime.CreateNoWindow = true;
+                using (Process p = Process.Start(prime))
+                {
+                    if (p != null)
+                    {
+                        p.WaitForExit(35000);
+                        if (!p.HasExited)
+                        {
+                            try { p.Kill(); } catch { }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Priming is best effort; the browser still starts without it.
+            }
+        }
+
+        // Copies the theme Veilfinch manages inside the profile (userChrome.css).
+        // It is rewritten on every start; user.js is written by WriteUserJs.
+        private static void SyncBrandingFiles(string engineDir, string profileDir)
+        {
+            string sourceChrome = Path.Combine(engineDir, "distribution", "veilfinch", "chrome", "userChrome.css");
+            if (File.Exists(sourceChrome))
+            {
+                try
+                {
+                    string chromeDir = Path.Combine(profileDir, "chrome");
+                    Directory.CreateDirectory(chromeDir);
+                    File.Copy(sourceChrome, Path.Combine(chromeDir, "userChrome.css"), true);
+                }
+                catch
+                {
+                    // Theme is cosmetic; never block the browser for it.
+                }
+            }
+        }
+
+        private static void WriteUserJs(string profileDir)
+        {
+            string uuid = ReadStartPageUuid(Path.Combine(profileDir, "prefs.js"));
+            string homepage = string.IsNullOrEmpty(uuid)
+                ? "about:newtab"
+                : "moz-extension://" + uuid + "/start.html";
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("// Managed by the Veilfinch launcher. Rewritten on every start.");
+            sb.AppendLine("// Change other prefs in about:config or Settings; they are not touched here.");
+            sb.AppendLine("user_pref(\"browser.newtab.preload\", false);");
+            sb.AppendLine("user_pref(\"browser.startup.page\", 1);");
+            sb.AppendLine("user_pref(\"browser.startup.homepage\", \"" + homepage + "\");");
+            File.WriteAllText(Path.Combine(profileDir, "user.js"), sb.ToString(), new UTF8Encoding(false));
+        }
+
+        private static string ReadStartPageUuid(string prefsPath)
+        {
+            try
+            {
+                if (!File.Exists(prefsPath)) return null;
+                string text = File.ReadAllText(prefsPath, Encoding.UTF8);
+                Match m = Regex.Match(text, @"veilfinch-start@veilfinch\.local\\"":\\""([0-9a-fA-F\-]{36})");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Standard Windows command-line quoting: backslashes are doubled only when they
+        // come right before a quote, and a trailing backslash pair precedes the closing quote.
+        private static string Quote(string arg)
+        {
+            if (arg.Length == 0) return "\"\"";
+            if (arg.IndexOfAny(new char[] { ' ', '\t', '"' }) < 0) return arg;
+            StringBuilder sb = new StringBuilder();
+            sb.Append('"');
+            int backslashes = 0;
+            foreach (char c in arg)
+            {
+                if (c == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+                if (c == '"')
+                {
+                    sb.Append('\\', backslashes * 2 + 1);
+                    sb.Append('"');
+                    backslashes = 0;
+                    continue;
+                }
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+            if (backslashes > 0) sb.Append('\\', backslashes * 2);
+            sb.Append('"');
+            return sb.ToString();
+        }
+    }
+}

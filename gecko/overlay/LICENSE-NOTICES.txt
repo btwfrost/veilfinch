@@ -1,0 +1,60 @@
+VEILFINCH 0.3 — THIRD-PARTY NOTICES
+====================================
+
+This prototype bundles and builds on the following open-source software.
+Veilfinch is not affiliated with or endorsed by Mozilla or the LibreWolf project.
+
+1. LibreWolf (privacy-focused Firefox fork) — Windows x86_64 portable build 162.0.1-1
+   Source: https://librewolf.net / https://codeberg.org/librewolf
+   License: Mozilla Public License 2.0 (MPL-2.0); some components under other
+   open-source licenses included in the engine folder.
+   The engine files are the unmodified LibreWolf build except for:
+     - the main executable was renamed to veilfinch-engine.exe, its Windows icon
+       and version strings were changed to Veilfinch (rcedit);
+     - the window icon file librewolf.ico was replaced;
+     - librewolf.cfg has a Veilfinch preferences section appended;
+     - distribution/policies.json was replaced by the Veilfinch policy template
+       and is rewritten by the Veilfinch launcher at start;
+     - browser/omni.ja: branding icons and logos were replaced, brand.ftl and all
+       user-visible text files (*.ftl, *.dtd, *.properties, *.html, *.xhtml) had
+       the name "LibreWolf" changed to "Veilfinch" (Settings, error pages, About
+       dialog, page titles and similar), and two Veilfinch helper files were added
+       for the hidden first-run setup (chrome/browser/content/browser/
+       veilfinch-prime.html and .js);
+     - omni.ja (toolkit): "LibreWolf" changed to "Veilfinch" in the same kinds of
+       user-visible text files (for example aboutLibreWolf.ftl, buildconfig.html,
+       global appstrings.properties);
+     - distribution/veilfinch/ carries the Veilfinch start-page extension, the
+       userChrome.css theme and the bundled add-on files.
+   The engine remains under MPL-2.0. Modified MPL-covered files (librewolf.cfg,
+   policies.json, browser/omni.ja, omni.ja) stay under MPL-2.0. The modified
+   omni.ja archives are inside the engine folder and can be unpacked with any
+   ZIP reader; the exact list of replacements is in the build scripts
+   (scripts/gecko_tools.py, scripts/build-gecko.ps1) in the public repository
+   https://github.com/btwfrost/veilfinch.
+
+2. Mozilla Firefox 162 engine (Gecko) — included inside the LibreWolf build.
+   Source: https://hg.mozilla.org/releases/mozilla-release
+   License: MPL-2.0.
+
+3. uBlock Origin 1.78.2 (browser extension, unmodified signed XPI from addons.mozilla.org)
+   Author: Raymond Hill and contributors. License: GPL-3.0-or-later.
+   Source: https://github.com/gorhill/uBlock
+
+4. ClearURLs 1.28.0 (browser extension, unmodified signed XPI from addons.mozilla.org)
+   Authors: Kevin R. and contributors. License: LGPL-3.0.
+   Source: https://docs.clearurls.xyz
+
+5. Fonts bundled in the Veilfinch start page (via Fontsource):
+   Bricolage Grotesque, Manrope, Instrument Serif, JetBrains Mono.
+   All under the SIL Open Font License 1.1.
+
+6. Veilfinch launcher (Veilfinch.exe), installer (Veilfinch-Setup-*.exe) and
+   Veilfinch Start extension — original code for this project, MIT License (see
+   LICENSE in the repository). They are compiled with the .NET Framework csc.exe
+   that ships with Windows and use WinForms / System.IO.Compression (MIT).
+
+No warranty is provided. This is an unsigned early build. The full source is at
+https://github.com/btwfrost/veilfinch (MPL-2.0 for the engine modifications, MIT
+for Veilfinch's own code). Legal documents for the website are at
+https://veilfinch.com/legal/ and are plain-language templates, not legal advice.

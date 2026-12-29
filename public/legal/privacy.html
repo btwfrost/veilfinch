@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veilfinch — Privacy Policy</title>
+    <meta name="description" content="Veilfinch Privacy Policy: what the prototype browser and website keep, and what leaves your PC." />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="canonical" href="https://veilfinch.com/legal/privacy.html" />
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4efe3; color: #14201a; font: 17px/1.65 Georgia, 'Times New Roman', serif; }
+      .wrap { max-width: 800px; margin: 0 auto; padding: 40px 22px 72px; }
+      header { border-bottom: 2px solid #14201a; padding-bottom: 18px; margin-bottom: 26px; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 22px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.02em; color: #14201a; text-decoration: none; }
+      .brand img { width: 30px; height: 30px; }
+      h1 { font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; margin: 22px 0 8px; }
+      h2 { font: 700 21px/1.25 ui-sans-serif, system-ui, sans-serif; margin: 34px 0 8px; }
+      p, li { color: #2a362f; }
+      .meta { font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      .notice { background: #fff8dd; border: 1px solid #c9a227; border-radius: 10px; padding: 14px 16px; margin: 22px 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
+      a { color: #0d5c3f; }
+      nav.links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font: 600 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+      footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid #c9c1ad; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      code { font: 14px ui-monospace, Consolas, monospace; background: #e9e2d0; padding: 1px 5px; border-radius: 4px; }
+      ul { padding-left: 22px; }
+      table { border-collapse: collapse; width: 100%; font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; margin: 12px 0; }
+      th, td { text-align: left; border-bottom: 1px solid #c9c1ad; padding: 8px 10px 8px 0; vertical-align: top; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
+        <h1>Privacy Policy</h1>
+        <p class="meta">Effective 29 December 2026 · Covers the Veilfinch prototype (Windows) and veilfinch.com</p>
+        <nav class="links">
+          <a href="/">Home</a>
+          <a href="/legal/terms.html">Terms of Use</a>
+          <a href="/legal/privacy.html">Privacy Policy</a>
+          <a href="https://github.com/btwfrost/veilfinch">Source code</a>
+        </nav>
+      </header>
+
+      <div class="notice">
+        <b>Plain-language notice, not legal advice.</b> This policy is a template for a free
+        early prototype with no company, no accounts and no analytics. It describes what the
+        0.3 build actually does. It is not legal advice and does not by itself make the project
+        compliant with every privacy law (for example GDPR or CCPA). Have a qualified lawyer
+        review it before any commercial launch.
+      </div>
+
+      <h2>1. Who is responsible</h2>
+      <p>
+        Veilfinch is an open-source prototype published at
+        <a href="https://github.com/btwfrost/veilfinch">github.com/btwfrost/veilfinch</a>. There
+        is no company, no account system and no server that stores your browsing data. The
+        website is static and hosted on Cloudflare Pages; downloads are hosted on GitHub
+        Releases. Questions can be raised through the public issue tracker.
+      </p>
+
+      <h2>2. What stays on your PC</h2>
+      <table>
+        <tr><th>Data</th><th>Where and when</th></tr>
+        <tr><td>History, search and form history, cookies, site logins</td><td>Normal windows only: kept in your profile folder on this PC until you delete them or use Clear browsing data.</td></tr>
+        <tr><td>Bookmarks, saved passwords, autofill data, add-on data, settings</td><td>Kept in your profile folder on this PC. Saved passwords are stored in <code>logins.db</code> / <code>key4.db</code>, readable by anyone who can use your Windows account.</td></tr>
+        <tr><td>Private windows</td><td>No history, no search or form history, no cookies or site data, and no search suggestions. Nothing from a Private window is written to your normal profile. Saved passwords and bookmarks stored on this PC are available when you ask for them.</td></tr>
+        <tr><td>Profile location</td><td>Installed build: <code>%LOCALAPPDATA%\Veilfinch\Profiles\Default</code>. Portable build: <code>Profiles\Default</code> next to <code>Veilfinch.exe</code>. Delete that folder to erase everything.</td></tr>
+        <tr><td>Update files</td><td><code>updates</code> subfolder: a downloaded update, a version marker and a small log. Deleted or replaced after install.</td></tr>
+      </table>
+
+      <h2>3. What leaves your PC when you use the browser</h2>
+      <ul>
+        <li><b>Websites you visit</b> receive your IP address, the usual request data and anything you type. Veilfinch does not hide your IP address and includes no VPN or relay.</li>
+        <li><b>DNS:</b> the engine uses DNS-over-HTTPS to Quad9 (<code>dns.quad9.net</code>) with system fallback. You can change or disable it in Settings.</li>
+        <li><b>Search:</b> the start page and address bar use DuckDuckGo. In normal windows, search suggestions send what you type to DuckDuckGo as you type; you can turn suggestions off. In Private windows suggestions are off. DuckDuckGo's own privacy policy applies.</li>
+        <li><b>Update check:</b> while the browser runs, the Veilfinch launcher requests <code>https://veilfinch.com/updates/stable.json</code> and, when a newer version exists, downloads it from GitHub. The request includes your IP address and a <code>Veilfinch-Updater/0.3.0</code> user agent. It contains no browsing data or identifier. You can block the address to stop checks.</li>
+        <li><b>Add-ons:</b> uBlock Origin downloads filter lists from its usual sources; ClearURLs and Veilfinch Start are bundled. Other add-ons you install act under their own policies.</li>
+        <li><b>Not sent:</b> Veilfinch adds no analytics, no crash reporting, no account and no usage tracking. Mozilla telemetry, studies, Firefox Accounts and Sync are off, telemetry is disabled by policy, and Mozilla Safe Browsing address lookups are off (so page addresses are not sent to Google for phishing checks). Mozilla breach-alert lookups for saved logins are off.</li>
+      </ul>
+
+      <h2>4. The website (veilfinch.com)</h2>
+      <p>
+        The site is a static page hosted on Cloudflare Pages. It sets no cookies, runs no
+        analytics, has no sign-in, no forms that submit and no advertising. Like any web host,
+        Cloudflare processes connection data (such as IP address, user agent and requested URL)
+        in server logs for security, performance and abuse prevention, under Cloudflare's own
+        policies. The page loads its fonts from the site itself, not from third parties. Links
+        to GitHub, Cloudflare or other sites take you to services with their own policies.
+      </p>
+
+      <h2>5. Legal bases and your rights</h2>
+      <p>
+        Because no account or analytics data is collected by the project, there is normally no
+        personal data held by us to access, correct, export or erase. To erase browser data,
+        delete the profile folder named above or clear it in the browser. Depending on where you
+        live you may have rights to access, correct, delete or restrict processing of personal
+        data, or to object to it; where a legal basis is needed, the project relies on legitimate
+        interests for providing downloads and update checks, and on your consent where required.
+        You can also contact your local data-protection authority. Hosting providers (Cloudflare,
+        GitHub) may hold limited log data under their own policies; you can exercise rights
+        against them through their privacy channels.
+      </p>
+
+      <h2>6. Children</h2>
+      <p>
+        Veilfinch is a general-purpose browser and is not directed at children under 13 (or the
+        minimum age in your country). It does not knowingly collect personal data from anyone.
+      </p>
+
+      <h2>7. Security and retention</h2>
+      <p>
+        The build is unsigned and has not had an independent security audit. Local data is
+        protected only by your Windows user account and, for passwords, the engine's built-in
+        password store. Keep your Windows account protected and consider a dedicated password
+        manager for important accounts. Data stays on your PC until you delete it; website and
+        download host logs are kept under Cloudflare's and GitHub's policies.
+      </p>
+
+      <h2>8. Changes</h2>
+      <p>
+        This policy may be updated as the prototype changes; the "Effective" date at the top
+        will change and the current version stays on this page. If a future version adds
+        accounts, sync or analytics, this policy will be updated before those features ship.
+      </p>
+
+      <footer>
+        Veilfinch 0.3 prototype · 29 December 2026 · Plain-language template, not legal advice.
+        Engine: Firefox 162 via LibreWolf, MPL-2.0. Veilfinch code: MIT.
+      </footer>
+    </div>
+  </body>
+</html>

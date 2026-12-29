@@ -1,0 +1,97 @@
+{
+    "__COMMENT__": "Veilfinch 0.3 enterprise policy template. Based on LibreWolf's distribution/policies.json (MPL-2.0). The Veilfinch launcher replaces __VF_UBLOCK__, __VF_CLEARURLS__ and __VF_START__ with absolute file:/// URLs on every start and writes policies.json. ExtensionSettings private_browsing=true lets each bundled add-on run in Private windows.",
+    "policies": {
+        "AIControls": {
+            "Translations": { "Value": "available" },
+            "PDFAltText": { "Value": "blocked" },
+            "SmartTabGroups": { "Value": "blocked" },
+            "LinkPreviewKeyPoints": { "Value": "blocked" },
+            "SidebarChatbot": { "Value": "blocked" },
+            "SmartWindow": { "Value": "blocked" },
+            "SpeechRecognition": { "Value": "blocked" },
+            "CustomWidgets": { "Value": "blocked" }
+        },
+        "AppUpdateURL": "https://localhost",
+        "ContentAnalysis": {
+            "Enabled": false,
+            "InterceptionPoints": {
+                "Clipboard": { "Enabled": false },
+                "ClipboardCopy": { "Enabled": false },
+                "Download": { "Enabled": false },
+                "DragAndDrop": { "Enabled": false },
+                "FileUpload": { "Enabled": false },
+                "Print": { "Enabled": false }
+            }
+        },
+        "DisableAppUpdate": true,
+        "DisableProfileImport": false,
+        "DisableDefaultBrowserAgent": true,
+        "DisableFeedbackCommands": true,
+        "DisableFirefoxStudies": true,
+        "DisableRemoteImprovements": true,
+        "DisableSetDesktopBackground": false,
+        "DisableTelemetry": true,
+        "DontCheckDefaultBrowser": true,
+        "WebsiteFilter": {
+            "Block": ["https://localhost/*"],
+            "Exceptions": ["https://localhost/*"]
+        },
+        "EncryptedMediaExtensions": {
+            "Enabled": true
+        },
+        "ExtensionSettings": {
+            "*": {
+                "blocked_install_message": "This add-on type is not allowed in Veilfinch.",
+                "installation_mode": "allowed",
+                "allowed_types": ["dictionary", "extension", "sitepermission", "theme"]
+            },
+            "uBlock0@raymondhill.net": {
+                "install_url": "__VF_UBLOCK__",
+                "installation_mode": "normal_installed",
+                "private_browsing": true
+            },
+            "{74145f27-f039-47ce-a470-a662b129930a}": {
+                "install_url": "__VF_CLEARURLS__",
+                "installation_mode": "normal_installed",
+                "private_browsing": true
+            },
+            "veilfinch-start@veilfinch.local": {
+                "install_url": "__VF_START__",
+                "installation_mode": "force_installed",
+                "private_browsing": true
+            }
+        },
+        "FirefoxHome": {
+            "Weather": false,
+            "TopSites": false,
+            "SponsoredTopSites": false,
+            "Highlights": false,
+            "Stories": false,
+            "SponsoredStories": false
+        },
+        "FirefoxSuggest": {
+            "WebSuggestions": false,
+            "SponsoredSuggestions": false,
+            "ImproveSuggest": false
+        },
+        "HttpsOnlyMode": "enabled",
+        "LocalNetworkAccess": {
+            "Enabled": true,
+            "BlockTrackers": true,
+            "EnablePrompting": true
+        },
+        "NoDefaultBookmarks": true,
+        "OverridePostUpdatePage": "",
+        "SkipTermsOfUse": true,
+        "SupportMenu": {
+            "Title": "Veilfinch prototype notes",
+            "URL": "https://veilfinch.com/"
+        },
+        "UserMessaging": {
+            "UrlbarInterventions": false,
+            "SkipOnboarding": true,
+            "MoreFromMozilla": false,
+            "FirefoxLabs": false
+        }
+    }
+}

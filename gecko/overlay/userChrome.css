@@ -1,0 +1,90 @@
+/* Veilfinch 0.2 — userChrome theme (managed by the Veilfinch launcher).
+ * Paints the browser chrome in the Veilfinch palette (Night Ink + Lark Lime)
+ * on top of the engine's dark theme. If a future engine version changes its
+ * selectors, the browser still works; only these colours would fall back. */
+
+:root {
+  --lwt-accent-color: #0b1510 !important;
+  --lwt-accent-color-inactive: #0b1510 !important;
+  --lwt-text-color: #f5f1e6 !important;
+  --toolbar-bgcolor: #0f1d17 !important;
+  --toolbar-color: #f5f1e6 !important;
+  --lwt-toolbarbutton-icon-fill: #e6e1d2 !important;
+  --toolbarbutton-icon-fill: #e6e1d2 !important;
+  --lwt-toolbarbutton-icon-fill-attention: #d7f36a !important;
+  --toolbarbutton-icon-fill-attention: #d7f36a !important;
+  --tab-selected-bgcolor: #1a2c23 !important;
+  --lwt-selected-tab-background-color: #1a2c23 !important;
+  --lwt-tab-text: #b8c5bb !important;
+  --tab-selected-textcolor: #f5f1e6 !important;
+  --lwt-toolbar-field-background-color: #13241c !important;
+  --lwt-toolbar-field-color: #f5f1e6 !important;
+  --lwt-toolbar-field-border-color: transparent !important;
+  --lwt-toolbar-field-focus: #182c22 !important;
+  --lwt-toolbar-field-highlight: #d7f36a !important;
+  --toolbar-field-background-color: #13241c !important;
+  --toolbar-field-color: #f5f1e6 !important;
+  --toolbar-field-focus-background-color: #182c22 !important;
+  --toolbar-field-focus-color: #f5f1e6 !important;
+  --toolbar-field-border-color: transparent !important;
+  --urlbar-box-bgcolor: #13241c !important;
+  --urlbar-box-hover-bgcolor: #1b3227 !important;
+  --tab-line-color: #d7f36a !important;
+  --focus-outline-color: #d7f36a !important;
+  --lwt-tabs-border-color: transparent !important;
+  --tabs-border-color: transparent !important;
+  --lwt-additional-images: none !important;
+  --panel-background: #10201a !important;
+  --panel-color: #f5f1e6 !important;
+  --panel-border-color: #22382d !important;
+  --arrowpanel-background: #10201a !important;
+  --arrowpanel-color: #f5f1e6 !important;
+  --arrowpanel-border-color: #22382d !important;
+  --chrome-content-separator-color: #1c2f26 !important;
+}
+
+#navigator-toolbox {
+  background-image: none !important;
+  background-color: #0b1510 !important;
+}
+
+#TabsToolbar {
+  background-color: #0b1510 !important;
+}
+
+#nav-bar {
+  background-color: #0f1d17 !important;
+  background-image: none !important;
+  border-top: 1px solid #1c2f26 !important;
+  box-shadow: none !important;
+}
+
+.tab-background:not([selected="true"]) {
+  background-color: transparent !important;
+}
+
+.tab-background[selected="true"] {
+  background-color: #1a2c23 !important;
+  background-image: none !important;
+  outline: 1px solid rgba(215, 243, 106, 0.22) !important;
+  outline-offset: -1px;
+}
+
+.tabbrowser-tab:not([selected="true"]) .tab-label {
+  color: #b8c5bb !important;
+}
+
+#urlbar:not([open]) > #urlbar-background,
+#searchbar {
+  background-color: #13241c !important;
+  border-color: transparent !important;
+}
+
+#urlbar:not([open]) > #urlbar-background:hover {
+  background-color: #16291f !important;
+}
+
+#urlbar[open] > #urlbar-background {
+  background-color: #10201a !important;
+  border-color: rgba(215, 243, 106, 0.35) !important;
+}

@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.vite/
+*.log
+*.tsbuildinfo
+.shots/
+
+# Prototype 0.1 sources (unused by 0.3)
+windows/**/bin/
+windows/**/obj/
+windows/publish/
+
+# Large build outputs: published as GitHub Release assets, never committed
+release-assets/
+public/downloads/*.exe
+public/downloads/*.zip
+!public/downloads/veilfinch-brand-kit.zip
+
+# Local test artefacts
+verify-out/

@@ -1,0 +1,364 @@
+/**
+ * Automated check for the Veilfinch preview site.
+ *
+ * Usage:
+ *   node scripts/verify-site.mjs [baseUrl]
+ *   SHOTS=1 node scripts/verify-site.mjs [baseUrl]   # also save screenshots to the temp folder
+ *
+ * Defaults to http://127.0.0.1:5179 (the dev server). Exits non-zero if any check fails.
+ */
+import { chromium } from 'playwright-core';
+import { existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const BASE = (process.argv[2] || 'http://127.0.0.1:5179').replace(/\/$/, '');
+const SHOTS = process.env.SHOTS === '1';
+const SHOT_DIR = join(tmpdir(), 'veilfinch-shots');
+
+const CHROME_CANDIDATES = [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+];
+const executablePath = CHROME_CANDIDATES.find((p) => existsSync(p));
+if (!executablePath) throw new Error('No Chromium browser found.');
+
+const results = [];
+function check(name, pass, detail = '') {
+  results.push({ name, pass: Boolean(pass), detail });
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+const browser = await chromium.launch({ executablePath, headless: true });
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+  deviceScaleFactor: 1,
+  reducedMotion: 'reduce',
+});
+const page = await context.newPage();
+
+const consoleErrors = [];
+const failedRequests = [];
+page.on('console', (msg) => {
+  if (msg.type() === 'error') consoleErrors.push(msg.text());
+});
+page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
+page.on('requestfailed', (req) => failedRequests.push(`${req.url()} (${req.failure()?.errorText})`));
+page.on('response', (res) => {
+  if (res.status() >= 400) failedRequests.push(`${res.url()} -> ${res.status()}`);
+});
+
+if (SHOTS) mkdirSync(SHOT_DIR, { recursive: true });
+const shot = async (name, options = {}) => {
+  if (!SHOTS) return;
+  await page.screenshot({ path: join(SHOT_DIR, `${name}.png`), ...options });
+};
+
+const tid = (id) => `[data-testid="${id}"]`;
+const sleep = (ms) => page.waitForTimeout(ms);
+
+try {
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.fonts.ready);
+  await sleep(400);
+
+  /* ---------------- Structure ---------------- */
+  const h1 = (await page.locator('h1').first().innerText()).replace(/\s+/g, ' ').trim();
+  check('Hero headline visible', /without the/i.test(h1), h1);
+  const heroText = await page.locator('.hero').innerText();
+  check('Hero names the 0.3 Firefox-engine prototype', /Prototype 0\.3/i.test(heroText) && /Firefox engine/i.test(heroText), 'prototype version + engine named');
+  check('Hero leads with normal + Private windows and uBlock Origin in Private', /Normal windows/i.test(heroText) && /Private windows/i.test(heroText) && /uBlock Origin/i.test(heroText), 'normal/private + uBlock named');
+  check('Page title mentions Veilfinch', /Veilfinch/.test(await page.title()), await page.title());
+  check('Demo window rendered', await page.locator(tid('demo-window')).isVisible());
+  const initialTabs = await page.locator('[role="tab"]').count();
+  check('Three tabs open initially', initialTabs === 3, `${initialTabs} tabs`);
+
+  await shot('desktop-hero');
+
+  /* ---------------- Demo: tracker blocking ---------------- */
+  await sleep(1900); // let the background Field Notes + Kestrel tabs finish blocking
+  await page.locator(tid('demo-tab-tab-article')).click();
+  await sleep(1900);
+  const articleBlocked = Number(await page.locator(tid('demo-active-blocked')).innerText());
+  check('Field Notes blocks 5 trackers', articleBlocked === 5, `${articleBlocked} blocked`);
+  await page.locator(tid('demo-tab-tab-shop')).click();
+  await sleep(1500);
+  const shopBlocked = Number(await page.locator(tid('demo-active-blocked')).innerText());
+  check('Kestrel Supply blocks 4 trackers', shopBlocked === 4, `${shopBlocked} blocked`);
+
+  /* ---------------- Demo: privacy panel ---------------- */
+  await page.locator(tid('demo-shield-btn')).click();
+  await page.locator(tid('demo-panel')).waitFor({ state: 'visible' });
+  const panelTotal = Number(await page.locator(tid('panel-total')).innerText());
+  check('Privacy panel totals all blocked requests', panelTotal === 9, `${panelTotal} total`);
+  const eventRows = await page.locator(tid('panel-list')).locator('.demo-panel-event').count();
+  check('Privacy panel lists blocked requests', eventRows === 9, `${eventRows} rows`);
+  const cleanCount = Number(await page.locator(tid('panel-clean-count')).innerText());
+  check('Privacy panel reports cleaned tags', cleanCount === 5, `${cleanCount} tags removed`);
+  await shot('desktop-panel-open');
+  await page.keyboard.press('Escape');
+  check('Escape closes privacy panel', (await page.locator(tid('demo-panel')).count()) === 0);
+
+  /* ---------------- Demo: clean links + search ---------------- */
+  await page.locator(tid('demo-tab-tab-start')).click();
+  await sleep(300);
+  const address = page.locator(tid('demo-address'));
+  await address.fill('https://morningpost.news/culture/library?utm_source=news&utm_medium=email&fbclid=abc123&id=7');
+  await address.press('Enter');
+  await sleep(500);
+  const toastText = (await page.locator('.demo-toast').innerText()).trim();
+  check('Clean-link filter strips tracking tags', /3 tracking tags removed/i.test(toastText), toastText);
+  const cleanedChip = (await page.locator('.demo-clean-chip').innerText()).trim();
+  check('Address bar shows cleaned chip', /3 cleaned/.test(cleanedChip), cleanedChip);
+  await page.locator(tid('demo-shield-btn')).click();
+  await sleep(2100);
+  const panelTotalAfter = Number(await page.locator(tid('panel-total')).innerText());
+  check('Opening Morning Post adds 8 blocked requests', panelTotalAfter === 17, `${panelTotalAfter} total`);
+  await page.locator('.demo-panel-close').click();
+
+  // Back button returns to the previous page in the same tab.
+  await page.locator('button[aria-label="Go back"]').click();
+  await sleep(300);
+  check('Back button works', (await page.locator(tid('start-search-input')).count()) === 1);
+
+  // Search from the Start page.
+  await page.locator(tid('start-search-input')).fill('midnight library');
+  await page.locator(tid('start-search-input')).press('Enter');
+  await sleep(800);
+  const resultsQuery = (await page.locator('.pg-results-query h2').innerText()).trim();
+  check('Start-page search opens results', /midnight library/i.test(resultsQuery), resultsQuery);
+  const firstResult = (await page.locator('.pg-result-title').first().innerText()).trim();
+  check('Search ranks the library story first', /library/i.test(firstResult), firstResult);
+
+  // Real-looking address opens the honest "not in this preview" page.
+  await address.fill('example.com/path?utm_source=test');
+  await address.press('Enter');
+  await sleep(400);
+  const externalText = await page.locator('.pg-external').innerText();
+  check('External URL shows honest preview notice', /Not in this concept preview/i.test(externalText));
+  check('External URL keeps cleaned address', /example\.com\/path(?!\?utm_source)/.test(externalText));
+  const externalHref = await page.locator('.pg-external a[download]').first().getAttribute('href');
+  check('External page download link is the 0.3 .exe installer', /releases\/latest\/download\/Veilfinch-Setup\.exe$/.test(externalHref || ''), externalHref || 'missing');
+  await shot('desktop-external-page');
+
+  /* ---------------- Demo: tabs + wipe ---------------- */
+  await page.locator(tid('demo-tab-tab-start')).click();
+  await page.locator(tid('demo-new-tab')).click();
+  await sleep(200);
+  check('New tab adds a fourth tab', (await page.locator('[role="tab"]').count()) === 4);
+  await page.locator('.demo-tab.is-active .demo-tab-close').click();
+  await sleep(200);
+  check('Closing a tab leaves three tabs', (await page.locator('[role="tab"]').count()) === 3);
+
+  // Shop interaction.
+  await page.locator(tid('demo-tab-tab-shop')).click();
+  await sleep(300);
+  await page.locator(tid('demo-add-to-pack')).click();
+  await sleep(200);
+  check('Shop button switches to added state', /Added/i.test(await page.locator(tid('demo-add-to-pack')).innerText()));
+
+  // Wipe from a fresh Start tab's quick action.
+  await page.locator(tid('demo-new-tab')).click();
+  await sleep(250);
+  await page.locator(tid('quick-wipe')).click();
+  await sleep(400);
+  check('Wipe session leaves one fresh tab', (await page.locator('[role="tab"]').count()) === 1);
+  check('Wipe session resets blocked count', (await page.locator(tid('demo-active-blocked')).innerText()).trim() === '0');
+  const wipeToast = await page.locator('.demo-toast').innerText();
+  check('Wipe shows confirmation toast', /Session wiped/i.test(wipeToast));
+
+  /* ---------------- Pricing + FAQ ---------------- */
+  const pricing = page.locator('#pricing');
+  await pricing.scrollIntoViewIfNeeded();
+  await sleep(300);
+  const monthly = await pricing.locator('.price-card--plus .price-value').innerText();
+  check('Plus monthly price is $2.99', monthly.trim() === '$2.99', monthly);
+  await pricing.getByRole('button', { name: /Yearly/ }).click();
+  await sleep(150);
+  const yearly = await pricing.locator('.price-card--plus .price-value').innerText();
+  const yearlyPeriod = await pricing.locator('.price-card--plus .price-period').innerText();
+  check('Yearly toggle shows $24 / year', yearly.trim() === '$24' && /year/.test(yearlyPeriod), `${yearly} ${yearlyPeriod}`);
+
+  const faq = page.locator('#faq');
+  await faq.scrollIntoViewIfNeeded();
+  const faqButtons = faq.locator('.faq-item > h3 > button');
+  const firstExpanded = await faqButtons.nth(0).getAttribute('aria-expanded');
+  check('First FAQ item is open by default', firstExpanded === 'true');
+  const compareText = await page.locator('#compare').innerText();
+  check('Comparison mentions Firefox add-on support and the Chrome limit', /Runs Firefox add-ons/i.test(compareText) && /Chrome extensions only/i.test(compareText));
+  const openFaqText = await faq.innerText();
+  check('FAQ answers name the Firefox engine', /Firefox 162 engine/i.test(openFaqText));
+  check('FAQ has questions for normal vs Private windows, imports and updates', /difference between normal and Private windows/i.test(openFaqText) && /import everything from Chrome, Firefox/i.test(openFaqText) && /How do updates work/i.test(openFaqText), '');
+  await faqButtons.nth(1).click();
+  await sleep(150);
+  const privateFaq = await faq.locator('.faq-item.is-open .faq-answer').innerText();
+  check('Private-window FAQ explains what is kept and what Private keeps', /no history/i.test(privateFaq) && /uBlock Origin/i.test(privateFaq) && /search suggestions are off/i.test(privateFaq), '');
+  await faqButtons.nth(0).click();
+  await sleep(150);
+  await faqButtons.nth(2).click();
+  await sleep(150);
+  check(
+    'Opening another FAQ item closes the first',
+    (await faqButtons.nth(0).getAttribute('aria-expanded')) === 'false' &&
+      (await faqButtons.nth(2).getAttribute('aria-expanded')) === 'true',
+  );
+
+  // Download links: the installer, portable ZIP and update ZIP are GitHub Release assets
+  // (fixed asset names); the brand kit is served by this site.
+  const downloadHrefs = await page.locator('a[download]').evaluateAll((els) =>
+    Array.from(new Set(els.map((el) => el.getAttribute('href')))),
+  );
+  check('Download links present', downloadHrefs.length >= 1, downloadHrefs.join(', '));
+  const RELEASE = 'https://github.com/btwfrost/veilfinch/releases/latest/download/';
+  check(
+    'Installer .exe and portable ZIP links point to GitHub Releases',
+    downloadHrefs.includes(`${RELEASE}Veilfinch-Setup.exe`) && downloadHrefs.includes(`${RELEASE}Veilfinch-Portable.zip`),
+    downloadHrefs.filter((h) => h.startsWith(RELEASE)).join(', '),
+  );
+  for (const href of downloadHrefs.filter((h) => h.startsWith(RELEASE))) {
+    let status = 0;
+    let error = '';
+    try {
+      const res = await context.request.fetch(href, { method: 'HEAD', maxRedirects: 8, timeout: 30000 });
+      status = res.status();
+    } catch (e) {
+      error = String(e?.message || e).slice(0, 80);
+    }
+    check(`GitHub Release asset is reachable: ${href.split('/').pop()}`, status === 200, error || `HTTP ${status}`);
+  }
+  const checkZip = async (label, href) => {
+    const res = await context.request.get(`${BASE}${href}`);
+    let signature = '';
+    let contentType = '';
+    if (res.ok()) {
+      const body = await res.body();
+      signature = body.subarray(0, 2).toString('latin1');
+      contentType = res.headers()['content-type'] || '';
+    }
+    check(label, res.ok() && signature === 'PK' && !/text\/html/.test(contentType), `HTTP ${res.status()}, ${contentType}`);
+  };
+  for (const href of downloadHrefs.filter((h) => h.startsWith('/'))) {
+    await checkZip(`Local download is a real ZIP: ${href}`, href);
+  }
+  const brandLinks = await page.locator('a[href*="brand-kit"]').evaluateAll((els) =>
+    Array.from(new Set(els.map((el) => el.getAttribute('href')))),
+  );
+  for (const href of brandLinks) {
+    await checkZip(`Brand kit download is a real ZIP: ${href}`, href);
+  }
+
+  /* ---------------- Legal pages, update feed and current copy ---------------- */
+  const bodyText = await page.locator('body').innerText();
+  check('Page copy no longer says history is cleared on close', !/history (is )?cleared (on|on every) close|clear(s)? itself/i.test(bodyText), '');
+  check('Page copy covers import from other browsers', /Import browser data/i.test(bodyText) && /Chrome, Firefox/i.test(bodyText), '');
+  check('Page copy covers Restart to update', /Restart to update/i.test(bodyText), '');
+  check('Page copy is honest about DRM/Netflix not working yet', /Netflix/.test(bodyText) && /(do(es)? not work|not work yet|does NOT work)/i.test(bodyText), '');
+  check('Page copy is honest that no speed benchmark exists', /not benchmarked|no benchmark/i.test(bodyText), '');
+  const termsLink = await page.locator('a[href="/legal/terms.html"]').count();
+  const privacyLink = await page.locator('a[href="/legal/privacy.html"]').count();
+  check('Footer links to Terms and Privacy pages', termsLink >= 1 && privacyLink >= 1, `terms=${termsLink}, privacy=${privacyLink}`);
+  check('Footer links to the open-source GitHub repository', (await page.locator('a[href="https://github.com/btwfrost/veilfinch"]').count()) >= 1, '');
+  for (const [path, titleRe, mustHave] of [
+    ['/legal/terms.html', /Terms of Use/i, /not legal advice/i],
+    ['/legal/privacy.html', /Privacy Policy/i, /not legal advice/i],
+  ]) {
+    const res = await context.request.get(`${BASE}${path}`);
+    const html = res.ok() ? await res.text() : '';
+    check(`Legal page loads: ${path}`, res.ok() && titleRe.test(html) && mustHave.test(html) && /Effective 29 December 2026/.test(html), `HTTP ${res.status()}`);
+  }
+  const feedRes = await context.request.get(`${BASE}/updates/stable.json`);
+  let feed = null;
+  try {
+    feed = await feedRes.json();
+  } catch {
+    feed = null;
+  }
+  check(
+    'Update feed /updates/stable.json is valid for 0.3.0',
+    feedRes.ok() && feed && feed.version === '0.3.0' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
+  );
+
+  /* ---------------- Full-page screenshot ---------------- */
+  if (SHOTS) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < height; y += 700) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await sleep(90);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await sleep(500);
+    await shot('desktop-full', { fullPage: true });
+    for (const [name, selector] of [
+      ['desktop-features', '#features'],
+      ['desktop-compare', '#compare'],
+      ['desktop-privacy', '#privacy'],
+      ['desktop-pricing', '#pricing'],
+      ['desktop-faq', '#faq'],
+    ]) {
+      await page.locator(selector).scrollIntoViewIfNeeded();
+      await sleep(250);
+      const el = page.locator(selector);
+      await el.screenshot({ path: join(SHOT_DIR, `${name}.png`) });
+    }
+  }
+
+  /* ---------------- Mobile ---------------- */
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  });
+  const mpage = await mobile.newPage();
+  const mobileErrors = [];
+  mpage.on('pageerror', (err) => mobileErrors.push(err.message));
+  await mpage.goto(BASE, { waitUntil: 'networkidle' });
+  await mpage.evaluate(() => document.fonts.ready);
+  await sleep(500);
+  const overflow = await mpage.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  check(
+    'Mobile page has no horizontal overflow',
+    overflow.scroll <= overflow.client + 1,
+    `scrollWidth ${overflow.scroll}, clientWidth ${overflow.client}`,
+  );
+  if (SHOTS) {
+    await mpage.screenshot({ path: join(SHOT_DIR, 'mobile-hero.png') });
+    const menuButton = mpage.locator('.nav-burger, button[aria-label*="menu" i]').first();
+    if (await menuButton.count()) {
+      await menuButton.click();
+      await sleep(350);
+      await mpage.screenshot({ path: join(SHOT_DIR, 'mobile-menu.png') });
+      await mpage.keyboard.press('Escape');
+      await sleep(250);
+    }
+    const mheight = await mpage.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < mheight; y += 800) {
+      await mpage.evaluate((top) => window.scrollTo(0, top), y);
+      await sleep(70);
+    }
+    await mpage.evaluate(() => window.scrollTo(0, 0));
+    await sleep(400);
+    await mpage.screenshot({ path: join(SHOT_DIR, 'mobile-full.png'), fullPage: true });
+  }
+  check('No mobile script errors', mobileErrors.length === 0, mobileErrors.join(' | '));
+  await mobile.close();
+
+  /* ---------------- Console + network hygiene ---------------- */
+  check('No console or script errors', consoleErrors.length === 0, consoleErrors.slice(0, 4).join(' | '));
+  check('No failed network requests', failedRequests.length === 0, failedRequests.slice(0, 4).join(' | '));
+} catch (error) {
+  check('Verification script completed', false, String(error?.message || error));
+} finally {
+  await browser.close();
+}
+
+const failed = results.filter((r) => !r.pass);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
+if (SHOTS) console.log(`Screenshots: ${SHOT_DIR}`);
+process.exit(failed.length ? 1 : 0);

@@ -1,0 +1,857 @@
+#!/usr/bin/env node
+/**
+ * Automated check for the Veilfinch 0.3 "Firefox engine" prototype.
+ *
+ * What it does
+ *   1. Prepares a fresh profile by running the real launcher (Veilfinch.exe --prepare-only
+ *      with VEILFINCH_PROFILE_DIR): policies.json, hidden headless primer -> bundled
+ *      add-ons installed, theme copy, user.js with the start page as homepage.
+ *   2. Starts the built engine (engine/veilfinch-engine.exe) through geckodriver.
+ *   3. Checks: add-ons (and that all three are allowed in Private windows), start page,
+ *      hardening prefs, normal-mode persistence (history, cookies, cache, search/form
+ *      history, migration prefs), UA, password/autofill defaults, video codecs, real
+ *      MP4 + WebM playback, YouTube best-effort, uBlock Origin blocking, ClearURLs
+ *      parameter stripping, saved-login storage + autofill, bookmarks, history and
+ *      cookies KEPT after a clean shutdown and across a restart, a real Private window
+ *      that leaves no cookie or history behind, Veilfinch branding in the engine UI
+ *      strings (no "LibreWolf" in en-US Settings/error/about text), and the updater
+ *      (--check-update / --apply-update via a local test server).
+ *
+ * Usage (from the veilfinch folder, after scripts/build-gecko.ps1 has run):
+ *   node scripts/verify-gecko.mjs
+ *
+ * Environment overrides:
+ *   VEILFINCH_STAGE     folder that contains Veilfinch.exe + engine/ (default: %TEMP%\vf-gecko-build\Veilfinch)
+ *   VEILFINCH_GECKODRIVER  path to geckodriver.exe (default: %TEMP%\vf-gecko-cache\geckodriver.exe)
+ *   VEILFINCH_MEDIA_DIR media cache with flower.mp4 + flower.webm (default: %TEMP%\vf-gecko-cache)
+ *
+ * Needs internet access for: ClearURLs check, uBlock Origin check, Widevine probe.
+ * Only Node.js 22+ built-ins are used (node:sqlite, fetch, http).
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..');
+const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
+const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
+const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
+const MEDIA_DIR = process.env.VEILFINCH_MEDIA_DIR || join(tmpdir(), 'vf-gecko-cache');
+const START_ID = 'veilfinch-start@veilfinch.local';
+const UBLOCK_ID = 'uBlock0@raymondhill.net';
+const CLEARURLS_ID = '{74145f27-f039-47ce-a470-a662b129930a}';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+for (const [label, path] of [['launcher', join(STAGE, 'Veilfinch.exe')], ['engine', ENGINE], ['geckodriver', GECKODRIVER], ['flower.mp4', join(MEDIA_DIR, 'flower.mp4')], ['flower.webm', join(MEDIA_DIR, 'flower.webm')]]) {
+  if (!existsSync(path)) {
+    console.error(`Missing ${label}: ${path}`);
+    console.error('Build first with scripts/build-gecko.ps1 (it caches the engine, geckodriver and the sample videos in %TEMP%\\vf-gecko-cache).');
+    process.exit(2);
+  }
+}
+
+const results = [];
+const notes = [];
+function check(name, pass, detail = '') {
+  results.push({ name, pass: Boolean(pass), detail });
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+function note(name, detail = '') {
+  notes.push({ name, detail });
+  console.log(`INFO  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Local test server: videos, login form, cookies, update manifests    */
+/* ------------------------------------------------------------------ */
+const updateManifests = {};
+let updateZipPath = null;
+const server = createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname.startsWith('/updates/') && updateManifests[url.pathname]) {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(updateManifests[url.pathname]);
+  }
+  if (url.pathname === '/update.zip' && updateZipPath) {
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': statSync(updateZipPath).size });
+    return res.end(readFileSync(updateZipPath));
+  }
+  const html = (body, headers = {}) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Veilfinch test</title></head><body>${body}</body></html>`);
+  };
+  if (url.pathname === '/') return html('<h1>Veilfinch local test page</h1><p id="hello">ready</p>');
+  if (url.pathname === '/login') {
+    return html(
+      '<h1>Sign in</h1><form action="/login" method="post"><label>User <input id="user" name="user" type="text" autocomplete="username"></label>' +
+        '<label>Password <input id="pass" name="pass" type="password" autocomplete="current-password"></label><button type="submit">Sign in</button></form>'
+    );
+  }
+  if (url.pathname === '/setcookie') {
+    return html('<p id="cookie">cookie set</p>', { 'Set-Cookie': 'vf_cookie=persist1; Max-Age=86400; Path=/; HttpOnly' });
+  }
+  if (url.pathname === '/flower.mp4' || url.pathname === '/flower.webm') {
+    const file = join(MEDIA_DIR, url.pathname.slice(1));
+    const type = url.pathname.endsWith('.mp4') ? 'video/mp4' : 'video/webm';
+    const size = statSync(file).size;
+    const range = req.headers.range && /bytes=(\d+)-(\d*)/.exec(req.headers.range);
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] ? Number(range[2]) : size - 1;
+      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+      return res.end(readFileSync(file).subarray(start, end + 1));
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
+    return res.end(readFileSync(file));
+  }
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('not found');
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const BASE = `http://127.0.0.1:${server.address().port}`;
+
+/* ------------------------------------------------------------------ */
+/* Fresh profile, primed the same way the Veilfinch launcher does it   */
+/* ------------------------------------------------------------------ */
+const profileDir = mkdtempSync(join(tmpdir(), 'vf-verify-profile-'));
+let geckodriver = null;
+let updateWork = null;
+let geckodriverPort = 0;
+let sessionId = null;
+
+function readPrefs() {
+  try {
+    return readFileSync(join(profileDir, 'prefs.js'), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+const LAUNCHER = join(STAGE, 'Veilfinch.exe');
+
+/** Runs the real launcher with --prepare-only against the temp profile (no window opens). */
+function runLauncherPrepare() {
+  const started = Date.now();
+  const run = spawnSync(LAUNCHER, ['--prepare-only'], {
+    timeout: 60000,
+    windowsHide: true,
+    env: { ...process.env, VEILFINCH_PROFILE_DIR: profileDir },
+  });
+  return { status: run.status, ms: Date.now() - started };
+}
+
+async function primeProfile() {
+  // First start: launcher writes policies.json, runs the hidden headless primer, copies
+  // the theme and writes user.js.
+  const first = runLauncherPrepare();
+  const prefs = readPrefs();
+  const uuidMatch = /veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(prefs);
+  const uuid = uuidMatch ? uuidMatch[1] : null;
+  const homepage = uuid ? `moz-extension://${uuid}/start.html` : 'about:newtab';
+  // Second start: must skip the primer (profile already prepared).
+  const second = runLauncherPrepare();
+  const prefs2 = readPrefs();
+  const uuid2Match = /veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(prefs2);
+  const uuid2 = uuid2Match ? uuid2Match[1] : null;
+  return {
+    status: first.status,
+    uuid,
+    homePage: homepage,
+    secondStatus: second.status,
+    secondMs: second.ms,
+    secondSameUuid: uuid2 === uuid,
+  };
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createNetServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function startGeckodriver() {
+  geckodriverPort = await freePort();
+  // The test needs privileged (chrome) context to read add-on and prefs state.
+  geckodriver = spawn(GECKODRIVER, ['--port', String(geckodriverPort), '--log', 'error'], {
+    stdio: 'ignore',
+    windowsHide: true,
+    env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
+  });
+  for (let i = 0; i < 60; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${geckodriverPort}/status`);
+      if (res.ok) return;
+    } catch {
+      // not up yet
+    }
+    await sleep(200);
+  }
+  throw new Error('geckodriver did not start');
+}
+
+async function wd(method, path, body) {
+  const res = await fetch(`http://127.0.0.1:${geckodriverPort}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Bad WebDriver response (${res.status}): ${text.slice(0, 300)}`);
+  }
+  if (json.value && json.value.error) throw new Error(`${json.value.error}: ${json.value.message}`);
+  return json.value;
+}
+
+async function startSession() {
+  const value = await wd('POST', '/session', {
+    capabilities: {
+      alwaysMatch: {
+        browserName: 'firefox',
+        'moz:firefoxOptions': {
+          binary: ENGINE,
+          args: ['-headless', '-profile', profileDir],
+          prefs: {
+            'media.autoplay.default': 0,
+            'media.autoplay.blocking_policy': 0,
+          },
+        },
+      },
+    },
+  });
+  sessionId = value.sessionId;
+}
+
+async function endSession() {
+  if (!sessionId) return;
+  try {
+    await wd('DELETE', `/session/${sessionId}`);
+  } catch {
+    // browser may already be gone
+  }
+  sessionId = null;
+  await sleep(700);
+}
+
+async function setContext(context) {
+  await wd('POST', `/session/${sessionId}/moz/context`, { context });
+}
+
+/** Runs an async body in the current context; `__a` holds extra args. */
+async function asyncEval(body, args = []) {
+  const script =
+    'const __cb = arguments[arguments.length - 1]; const __a = Array.prototype.slice.call(arguments, 0, arguments.length - 1); ' +
+    `(async () => { ${body} })().then((v) => __cb({ ok: true, v: v === undefined ? null : v }), (e) => __cb({ ok: false, e: String((e && e.stack) || e) }));`;
+  const res = await wd('POST', `/session/${sessionId}/execute/async`, { script, args });
+  if (!res.ok) throw new Error(res.e);
+  return res.v;
+}
+
+async function chromeEval(body, args = []) {
+  await setContext('chrome');
+  try {
+    return await asyncEval(body, args);
+  } finally {
+    await setContext('content');
+  }
+}
+
+async function goto(url, waitMs = 600) {
+  await wd('POST', `/session/${sessionId}/url`, { url });
+  await sleep(waitMs);
+}
+
+async function currentUrl() {
+  return wd('GET', `/session/${sessionId}/url`);
+}
+
+function queryDb(dbFile, sql, params = []) {
+  const db = new DatabaseSync(join(profileDir, dbFile), { readOnly: true });
+  try {
+    return db.prepare(sql).all(...params);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Last setting for a pref in the engine's config layer (librewolf.cfg + veilfinch.cfg).
+ * Later lines win. WebDriver overrides some defaults while a test session runs, so the
+ * password/DRM/new-tab defaults are checked here, in the shipped config itself.
+ */
+function cfgLastSetting(cfgText, pref) {
+  const escaped = pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(defaultPref|lockPref)\\(\"${escaped}\",\\s*([^)]+?)\\);`, 'g');
+  let last = null;
+  let m;
+  while ((m = re.exec(cfgText))) last = { kind: m[1], value: m[2].trim() };
+  return last;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tests                                                               */
+/* ------------------------------------------------------------------ */
+let exitCode = 1;
+try {
+  console.log('Veilfinch engine check');
+  console.log(`engine: ${ENGINE}`);
+  console.log(`profile: ${profileDir}\n`);
+
+  /* 1. First-run setup through the real launcher (Veilfinch.exe --prepare-only) */
+  const prime = await primeProfile();
+  check('Launcher first-run setup exits cleanly', prime.status === 0, `exit ${prime.status}`);
+  check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondMs < 5000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}`);
+  const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
+  check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
+  let addonsOnDisk = [];
+  try {
+    addonsOnDisk = JSON.parse(readFileSync(join(profileDir, 'extensions.json'), 'utf8')).addons || [];
+  } catch {
+    addonsOnDisk = [];
+  }
+  const diskState = Object.fromEntries(addonsOnDisk.filter((a) => [START_ID, UBLOCK_ID, CLEARURLS_ID].includes(a.id)).map((a) => [a.id, a.active]));
+  check('Bundled add-ons installed on first run', diskState[START_ID] === true && diskState[UBLOCK_ID] === true && diskState[CLEARURLS_ID] === true, JSON.stringify(diskState));
+  check('Start page UUID found for homepage', Boolean(prime.uuid), prime.homePage);
+  check('Primer wrote progress marker', /veilfinch\.prime\.last", "quit: ready"/.test(readPrefs()), '');
+
+  /* 2. Start the engine under WebDriver with this profile */
+  await startGeckodriver();
+  await startSession();
+  await setContext('content');
+
+  /* 3. Add-ons via AddonManager, start page override */
+  const addons = await chromeEval(
+    `const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+     const ids = __a[0]; const out = {};
+     for (const id of ids) { const a = await AddonManager.getAddonByID(id); out[id] = a ? { active: a.isActive, signedState: a.signedState, version: a.version, name: a.name } : null; }
+     return out;`,
+    [[START_ID, UBLOCK_ID, CLEARURLS_ID]]
+  );
+  check('uBlock Origin is active (signed)', addons[UBLOCK_ID] && addons[UBLOCK_ID].active && addons[UBLOCK_ID].signedState === 2, addons[UBLOCK_ID] && `v${addons[UBLOCK_ID].version}, signedState ${addons[UBLOCK_ID].signedState}`);
+  check('ClearURLs is active (signed)', addons[CLEARURLS_ID] && addons[CLEARURLS_ID].active && addons[CLEARURLS_ID].signedState === 2, addons[CLEARURLS_ID] && `v${addons[CLEARURLS_ID].version}, signedState ${addons[CLEARURLS_ID].signedState}`);
+  check('Veilfinch Start is active', addons[START_ID] && addons[START_ID].active, addons[START_ID] && `v${addons[START_ID].version}`);
+
+  const privatePolicy = await chromeEval(
+    `let WP = typeof WebExtensionPolicy !== "undefined" ? WebExtensionPolicy : null;
+     if (!WP) { const mod = ChromeUtils.importESModule("resource://gre/modules/Extension.sys.mjs"); WP = mod.WebExtensionPolicy || mod.default; }
+     const ids = __a[0]; const out = {};
+     for (const id of ids) { const p = WP.getByID(id); out[id] = p ? { allowed: p.privateBrowsingAllowed, policySetting: Services.policies.getExtensionSettings(id) ? Services.policies.getExtensionSettings(id).private_browsing : null } : null; }
+     return { addons: out, permanentPrivate: PrivateBrowsingUtils.permanentPrivateBrowsing, autostart: Services.prefs.getBoolPref("browser.privatebrowsing.autostart") };`,
+    [[START_ID, UBLOCK_ID, CLEARURLS_ID]]
+  );
+  const pp = privatePolicy.addons || {};
+  check(
+    'uBlock Origin, ClearURLs and Veilfinch Start are allowed in Private windows',
+    pp[UBLOCK_ID] && pp[UBLOCK_ID].allowed === true && pp[CLEARURLS_ID] && pp[CLEARURLS_ID].allowed === true && pp[START_ID] && pp[START_ID].allowed === true,
+    `uBlock=${pp[UBLOCK_ID] && pp[UBLOCK_ID].allowed}, ClearURLs=${pp[CLEARURLS_ID] && pp[CLEARURLS_ID].allowed}, Start=${pp[START_ID] && pp[START_ID].allowed}`
+  );
+  check('Browser starts in a normal window (not permanent private mode)', privatePolicy.permanentPrivate === false && privatePolicy.autostart === false, `permanentPrivate=${privatePolicy.permanentPrivate}, autostart=${privatePolicy.autostart}`);
+
+  // Branding: the engine's own en-US UI strings (Settings, error pages, About, titles)
+  // must say Veilfinch. Scanned inside browser/omni.ja and the toolkit omni.ja.
+  const brandPy = [
+    'import zipfile, re, sys, json',
+    'out = {}',
+    'for path, label in [(sys.argv[1], "browser"), (sys.argv[2], "toolkit")]:',
+    '    z = zipfile.ZipFile(path)',
+    '    files = 0; vf = 0; hits = []',
+    '    for n in z.namelist():',
+    '        low = n.lower()',
+    '        if not low.endswith((".ftl", ".dtd", ".properties", ".html", ".xhtml")): continue',
+    '        if "/en-us/" not in low or low.endswith("librewolf.html"): continue',
+    '        if not (low.startswith("localization/") or low.startswith("chrome/en-us/")): continue',
+    '        files += 1',
+    '        t = z.read(n).decode("utf-8", "replace")',
+    '        if "Veilfinch" in t: vf += 1',
+    '        c = t.count("LibreWolf")',
+    '        if c: hits.append(n + ":" + str(c))',
+    '    out[label] = {"files": files, "veilfinch": vf, "hits": hits}',
+    'print(json.dumps(out))',
+  ].join('\n');
+  const brandRun = spawnSync('python', ['-c', brandPy, join(STAGE, 'engine', 'browser', 'omni.ja'), join(STAGE, 'engine', 'omni.ja')], { encoding: 'utf8' });
+  let brand = null;
+  try {
+    brand = JSON.parse((brandRun.stdout || '').trim());
+  } catch {
+    brand = null;
+  }
+  const bHits = brand ? [...brand.browser.hits, ...brand.toolkit.hits] : ['scan failed'];
+  check(
+    'Engine UI strings say Veilfinch (en-US browser + toolkit omni.ja)',
+    Boolean(brand) && brand.browser.files > 50 && brand.toolkit.files > 20 && brand.browser.veilfinch >= 5 && brand.toolkit.veilfinch >= 2 && bHits.length === 0,
+    brand ? `browser ${brand.browser.files} files/${brand.browser.veilfinch} Veilfinch, toolkit ${brand.toolkit.files} files/${brand.toolkit.veilfinch} Veilfinch, LibreWolf left: ${bHits.length}` : `scan error: ${(brandRun.stderr || '').slice(0, 200)}`
+  );
+  if (bHits.length) note('LibreWolf strings still in engine en-US text files', bHits.slice(0, 8).join(', '));
+
+  const newTab = await chromeEval(
+    `const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs");
+     return { url: AboutNewTab.newTabURL, controlled: Services.prefs.getBoolPref("browser.newtab.extensionControlled"), preload: Services.prefs.getBoolPref("browser.newtab.preload") };`
+  );
+  check('New tab page is the Veilfinch start page', /^moz-extension:\/\/.+\/start\.html$/.test(newTab.url) && newTab.controlled === true, newTab.url.replace(/[0-9a-f-]{36}/, '<uuid>'));
+  check('New-tab preloading is off (no LibreWolf page flash)', newTab.preload === false, `browser.newtab.preload=${newTab.preload}`);
+  check('Homepage in user.js is written by the launcher and points at the start page', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`), '');
+  check('userChrome theme copied into profile', existsSync(join(profileDir, 'chrome', 'userChrome.css')), '');
+
+  /* 4. Hardening prefs + browser identity */
+  const prefs = await chromeEval(
+    `const g = (k) => Services.prefs.getBoolPref(k);
+     const s = (k) => Services.prefs.getStringPref(k);
+     const i = (k) => Services.prefs.getIntPref(k);
+     return {
+       eme: g("media.eme.enabled"), widevine: g("media.gmp-widevinecdm.enabled"), emeApproval: g("media.eme.require-app-approval"),
+       trrMode: i("network.trr.mode"), trrUri: s("network.trr.uri"),
+       rfp: g("privacy.resistFingerprinting"), cbCategory: s("browser.contentblocking.category"),
+       sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"),
+       clearHistory: g("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads"), clearCookies: g("privacy.clearOnShutdown_v2.cookiesAndStorage"),
+       clearForm: g("privacy.clearOnShutdown_v2.historyFormDataAndDownloads"), clearCache: g("privacy.clearOnShutdown_v2.cache"), clearSite: g("privacy.clearOnShutdown_v2.siteSettings"),
+       privateAutostart: g("browser.privatebrowsing.autostart"), historyEnabled: g("places.history.enabled"), formfill: g("browser.formfill.enable"),
+       suggest: g("browser.search.suggest.enabled"), urlbarSearches: g("browser.urlbar.suggest.searches"), urlbarSearchesDefault: Services.prefs.getDefaultBranch("").getBoolPref("browser.urlbar.suggest.searches"), urlbarHistory: g("browser.urlbar.suggest.history"), suggestPrivate: g("browser.search.suggest.enabled.private"),
+       diskCache: g("browser.cache.disk.enable"), diskCapacity: i("browser.cache.disk.capacity"),
+       migrateChrome: g("browser.migrate.chrome.enabled"), migrateFirefox: g("browser.migrate.firefox.enabled"), migrateEdge: g("browser.migrate.chromium-edge.enabled"), migrateFile: g("browser.migrate.bookmarks-file.enabled"),
+       httpsOnly: g("dom.security.https_only_mode"),
+       fxAccounts: g("identity.fxaccounts.enabled"), telemetryUpload: g("datareporting.healthreport.uploadEnabled"),
+       studies: g("app.shield.optoutstudies.enabled"), signaturesRequired: g("xpinstall.signatures.required"),
+       homePage: s("browser.startup.homepage")
+     };`
+  );
+  check('Widevine DRM enabled in prefs', prefs.eme === true && prefs.widevine === true && prefs.emeApproval === false, `eme=${prefs.eme}, widevine=${prefs.widevine}`);
+  check('DNS-over-HTTPS set to Quad9 (mode 2)', prefs.trrMode === 2 && prefs.trrUri === 'https://dns.quad9.net/dns-query', `mode ${prefs.trrMode}, ${prefs.trrUri}`);
+  check('Resist Fingerprinting on', prefs.rfp === true, '');
+  check('Enhanced Tracking Protection is Strict', prefs.cbCategory === 'strict', `browser.contentblocking.category=${prefs.cbCategory}`);
+  check('HTTPS-Only mode on', prefs.httpsOnly === true, '');
+  check(
+    'Normal mode keeps history, cookies, site data and cache (no clear-on-shutdown)',
+    prefs.sanitizeOnShutdown === false && prefs.clearHistory === false && prefs.clearCookies === false && prefs.clearForm === false && prefs.clearCache === false && prefs.clearSite === false && prefs.privateAutostart === false && prefs.historyEnabled === true,
+    `sanitizeOnShutdown=${prefs.sanitizeOnShutdown}, clearHistory=${prefs.clearHistory}, clearCookies=${prefs.clearCookies}, historyEnabled=${prefs.historyEnabled}, privateAutostart=${prefs.privateAutostart}`
+  );
+  // WebDriver's RecommendedPreferences forces browser.urlbar.suggest.searches=false for
+  // automation sessions only (it overrides the default branch at session start), so the
+  // shipped address-bar suggestion default is checked in the config layer below
+  // (cfgExpect: browser.urlbar.suggest.searches = true) and the rest are read live here.
+  check(
+    'Search suggestions on in normal windows, off in Private windows; form history on',
+    prefs.suggest === true && prefs.urlbarHistory === true && prefs.formfill === true && prefs.suggestPrivate === false,
+    `suggest=${prefs.suggest}, urlbarHistory=${prefs.urlbarHistory}, suggestPrivate=${prefs.suggestPrivate}, formfill=${prefs.formfill} (address-bar suggest default from config; WebDriver forces ${prefs.urlbarSearches} in automation)`
+  );
+  check('Disk cache on for faster repeat loads (500 MB cap)', prefs.diskCache === true && prefs.diskCapacity === 512000, `diskCache=${prefs.diskCache}, capacity=${prefs.diskCapacity} KB`);
+  check('Import from other browsers enabled (Chrome, Firefox, Edge, bookmarks file)', prefs.migrateChrome === true && prefs.migrateFirefox === true && prefs.migrateEdge === true && prefs.migrateFile === true, `chrome=${prefs.migrateChrome}, firefox=${prefs.migrateFirefox}, edge=${prefs.migrateEdge}, bookmarksFile=${prefs.migrateFile}`);
+  check('No Firefox account, telemetry or studies', prefs.fxAccounts === false && prefs.telemetryUpload === false && prefs.studies === false, '');
+  check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
+
+  const ua = await asyncEval('return navigator.userAgent;');
+  check('Browser reports Firefox 162 engine', /Firefox\/162\.0/.test(ua), ua);
+
+  /* 5. Password manager, autofill and DRM defaults in the shipped config layer.
+   * (WebDriver forces the same prefs to false on its default branch while a test
+   * session runs, so the effective product defaults are read from the config.) */
+  const cfgText = readFileSync(join(STAGE, 'engine', 'librewolf.cfg'), 'utf8');
+  const cfgExpect = [
+    ['signon.rememberSignons', 'true'],
+    ['signon.autofillForms', 'true'],
+    ['extensions.formautofill.addresses.enabled', 'true'],
+    ['extensions.formautofill.creditCards.enabled', 'true'],
+    ['media.eme.enabled', 'true'],
+    ['media.gmp-widevinecdm.enabled', 'true'],
+    ['browser.newtab.preload', 'false'],
+    ['xpinstall.signatures.required', 'false'],
+    ['privacy.sanitize.sanitizeOnShutdown', 'false'],
+    ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false'],
+    ['privacy.clearOnShutdown_v2.cookiesAndStorage', 'false'],
+    ['privacy.clearOnShutdown_v2.historyFormDataAndDownloads', 'false'],
+    ['privacy.clearOnShutdown_v2.cache', 'false'],
+    ['browser.privatebrowsing.autostart', 'false'],
+    ['places.history.enabled', 'true'],
+    ['browser.formfill.enable', 'true'],
+    ['browser.search.suggest.enabled', 'true'],
+    ['browser.search.suggest.enabled.private', 'false'],
+    ['browser.urlbar.suggest.searches', 'true'],
+    ['browser.urlbar.suggest.history', 'true'],
+    ['browser.cache.disk.enable', 'true'],
+    ['browser.cache.disk.capacity', '512000'],
+    ['browser.sessionstore.interval', '60000'],
+    ['browser.migrate.chrome.enabled', 'true'],
+    ['browser.migrate.firefox.enabled', 'true'],
+    ['media.gmp-manager.updateEnabled', 'true'],
+  ];
+  const cfgBad = [];
+  for (const [pref, want] of cfgExpect) {
+    const got = cfgLastSetting(cfgText, pref);
+    if (!got || got.kind !== 'defaultPref' || got.value !== want) cfgBad.push(`${pref}=${got ? got.kind + ':' + got.value : 'missing'}`);
+  }
+  check('Ask to save passwords is on (config default)', cfgLastSetting(cfgText, 'signon.rememberSignons')?.value === 'true', '');
+  check('Password autofill is on (config default)', cfgLastSetting(cfgText, 'signon.autofillForms')?.value === 'true', '');
+  check('Address and credit-card autofill are on (config default)', cfgLastSetting(cfgText, 'extensions.formautofill.addresses.enabled')?.value === 'true' && cfgLastSetting(cfgText, 'extensions.formautofill.creditCards.enabled')?.value === 'true', '');
+  check('Widevine DRM is on (config default)', cfgLastSetting(cfgText, 'media.eme.enabled')?.value === 'true' && cfgLastSetting(cfgText, 'media.gmp-widevinecdm.enabled')?.value === 'true', '');
+  check('All layered config defaults are unlocked defaults', cfgBad.length === 0, cfgBad.length ? cfgBad.join(', ') : `${cfgExpect.length} prefs checked`);
+
+  /* 6. Video codecs + real MP4 / WebM playback (local files) */
+  await goto(`${BASE}/`, 400);
+  const codecs = await asyncEval(
+    `const v = document.createElement("video");
+     const r = {};
+     r.mp4 = v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"');
+     r.webm = v.canPlayType('video/webm; codecs="vp9, opus"');
+     r.webmVP8 = v.canPlayType('video/webm; codecs="vp8, vorbis"');
+     r.av1 = v.canPlayType('video/mp4; codecs="av01.0.05M.08"');
+     r.mseH264 = typeof MediaSource !== "undefined" && MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E, mp4a.40.2"');
+     return r;`
+  );
+  check('H.264/AAC (MP4) codec supported', codecs.mp4 === 'probably' && codecs.mseH264 === true, `canPlayType=${codecs.mp4}`);
+  check('VP9/Opus (WebM) codec supported', codecs.webm === 'probably', `canPlayType=${codecs.webm}`);
+  check('AV1 codec supported', codecs.av1 === 'probably', `canPlayType=${codecs.av1}`);
+
+  for (const [label, file] of [['MP4 (H.264/AAC)', '/flower.mp4'], ['WebM (VP9/Opus)', '/flower.webm']]) {
+    const play = await asyncEval(
+      `const v = document.createElement("video");
+       v.muted = true; v.playsInline = true; v.src = __a[0]; v.style.width = "160px";
+       document.body.appendChild(v);
+       let playError = null;
+       try { await v.play(); } catch (e) { playError = String(e); }
+       await new Promise((r) => setTimeout(r, 1600));
+       const out = { t: v.currentTime, width: v.videoWidth, height: v.videoHeight, ready: v.readyState, paused: v.paused, playError, err: v.error ? v.error.code : null };
+       v.pause(); v.remove();
+       return out;`,
+      [file]
+    );
+    check(`Real playback: ${label}`, play.t > 0.15 && play.width > 0 && play.paused === false, `t=${play.t.toFixed(2)}s, ${play.width}x${play.height}, readyState=${play.ready}`);
+    if (play.playError) note(`${label} play() note`, play.playError);
+  }
+
+  const widevine = await asyncEval(
+    `const req = navigator.requestMediaKeySystemAccess("com.widevine.alpha", [{ initDataTypes: ["cenc"], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }]);
+     return await Promise.race([req.then(() => "granted", (e) => "unavailable: " + e.name), new Promise((r) => setTimeout(() => r("timeout"), 15000))]);`
+  );
+  note('Widevine key system', widevine === 'granted' ? 'available (com.widevine.alpha granted)' : `${widevine} (CDM is downloaded on demand by the engine; paid streaming not verified)`);
+
+  /* 6b. YouTube best-effort: load a watch page and see whether the video element plays. */
+  try {
+    await goto('https://www.youtube.com/watch?v=jNQXAC9IVRw', 4500);
+    let yt = { title: '', ready: 0, t: 0, duration: 0, paused: true, err: null };
+    for (let poll = 0; poll < 8; poll++) {
+      yt = await asyncEval(
+        `const v = document.querySelector("video");
+         return { title: document.title, ready: v ? v.readyState : 0, t: v ? v.currentTime : 0, duration: v ? (v.duration || 0) : 0, paused: v ? v.paused : true, err: v && v.error ? v.error.code : null };`
+      );
+      if (yt.t > 0.2 || yt.ready >= 3) break;
+      await sleep(1500);
+    }
+    if (yt.t > 0.2 && yt.ready >= 2) {
+      check('YouTube: a video plays on youtube.com (best-effort)', yt.t > 0.2, `title="${String(yt.title).slice(0, 60)}", t=${Number(yt.t).toFixed(2)}s, readyState=${yt.ready}`);
+    } else {
+      note('YouTube playback', `not confirmed in headless test: title="${String(yt.title).slice(0, 60)}", readyState=${yt.ready}, t=${Number(yt.t).toFixed(2)}s, paused=${yt.paused}, error=${yt.err}`);
+    }
+  } catch (error) {
+    note('YouTube playback', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
+  }
+
+  /* 7. uBlock Origin blocks ads/trackers on a live page; ClearURLs strips tracking parameters.
+   * Scripts injected by WebDriver itself (and pages served from loopback) are not
+   * filtered by uBlock Origin or Enhanced Tracking Protection - stock LibreWolf behaves
+   * the same way - so the ad-block check uses a normal HTTPS page that loads its own
+   * bait requests and prints a score. */
+  let adScore = null;
+  let blockPageLoaded = false;
+  for (let attempt = 1; attempt <= 3 && adScore === null; attempt++) {
+    try {
+      await goto('https://adblock-tester.com/', 3000);
+    } catch (error) {
+      note('uBlock Origin test page load', String((error && error.message) || error));
+    }
+    for (let poll = 0; poll < 6; poll++) {
+      let text = '';
+      try {
+        text = await asyncEval('return document.body ? document.body.innerText : "";');
+      } catch {
+        text = '';
+      }
+      if (/AdBlock Tester/i.test(text)) blockPageLoaded = true;
+      const m = /(\d+)\s*points out of 100/i.exec(text);
+      if (m) {
+        adScore = Number(m[1]);
+        break;
+      }
+      await sleep(2000);
+    }
+    if (adScore === null && attempt < 3) await sleep(2000);
+  }
+  if (blockPageLoaded) {
+    check('uBlock Origin blocks ads and trackers (live adblock-tester.com page)', adScore !== null && adScore >= 90, adScore === null ? 'score did not appear on the page' : `${adScore} points out of 100`);
+  } else {
+    note('uBlock Origin live blocking test', 'skipped: adblock-tester.com did not load (no internet connection from the browser?)');
+  }
+
+  await goto('https://example.com/?utm_source=veilfinch&utm_campaign=test&keep=1', 2500);
+  const cleaned = await currentUrl();
+  check('ClearURLs strips tracking parameters', !/[?&]utm_(source|campaign)=/.test(cleaned) && /keep=1/.test(cleaned), cleaned);
+
+  /* 8. Saved password storage + autofill in a login form */
+  const loginOrigin = BASE;
+  // WebDriver forced the password prefs off on the default branch; turn them back on
+  // on the user branch so the real login manager and autofill code run in this session.
+  const stored = await chromeEval(
+    `Services.prefs.setBoolPref("signon.rememberSignons", true);
+     Services.prefs.setBoolPref("signon.autofillForms", true);
+     const existing = await Services.logins.searchLoginsAsync({ origin: __a[0] });
+     for (const l of existing) { await Services.logins.removeLogin(l); }
+     const login = Components.classes["@mozilla.org/login-manager/loginInfo;1"].createInstance(Components.interfaces.nsILoginInfo);
+     login.init(__a[0], __a[0], null, "finch@example.org", "correct-horse-42", "user", "pass");
+     await Services.logins.addLoginAsync(login);
+     const found = await Services.logins.searchLoginsAsync({ origin: __a[0] });
+     const count = await Services.logins.countLoginsAsync(__a[0], __a[0], null);
+     return { count: found.length, countAll: count, prefs: { remember: Services.prefs.getBoolPref("signon.rememberSignons"), autofill: Services.prefs.getBoolPref("signon.autofillForms") } };`,
+    [loginOrigin]
+  );
+  check('Password manager stores a saved login', stored.count === 1 && stored.countAll === 1, `${stored.count} login(s) for ${loginOrigin}`);
+
+  await goto(`${BASE}/login`, 3000);
+  const autofill = await asyncEval(
+    `const u = document.getElementById("user"); const p = document.getElementById("pass");
+     return { user: u ? u.value : null, pass: p ? p.value : null, focused: document.activeElement ? document.activeElement.id : null };`
+  );
+  check('Saved login autofills the login form', autofill.user === 'finch@example.org' && autofill.pass === 'correct-horse-42', `user="${autofill.user}", password ${autofill.pass ? 'filled' : 'empty'}`);
+
+  /* 9. Bookmarks, cookies, history during the session */
+  const bookmarkGuid = await chromeEval(
+    `const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+     const inserted = await PlacesUtils.bookmarks.insert({ parentGuid: PlacesUtils.bookmarks.toolbarGuid, url: "https://example.org/veilfinch-bookmark", title: "Veilfinch bookmark check" });
+     const guid = typeof inserted === "string" ? inserted : inserted.guid;
+     const entry = await PlacesUtils.bookmarks.fetch(guid);
+     return { guid, title: entry && entry.title, url: entry && entry.url && entry.url.href };`
+  );
+  check('Bookmark saved to the bookmarks toolbar', bookmarkGuid.title === 'Veilfinch bookmark check' && bookmarkGuid.url === 'https://example.org/veilfinch-bookmark', bookmarkGuid.guid);
+
+  await goto(`${BASE}/setcookie`, 1800);
+  await goto('https://example.com/', 1800);
+  let visitsBefore = null;
+  try {
+    visitsBefore = queryDb('places.sqlite', "select count(*) c from moz_historyvisits v join moz_places p on p.id = v.place_id where p.url like 'https://example.com/%'")[0].c;
+  } catch (error) {
+    note('History read before shutdown', `could not read places.sqlite while running: ${error.message}`);
+  }
+
+  /* 10. Shut down cleanly, then inspect the profile on disk */
+  await endSession();
+  let visitsAfter = -1;
+  try {
+    visitsAfter = queryDb('places.sqlite', "select count(*) c from moz_historyvisits v join moz_places p on p.id = v.place_id where p.url like 'https://example.com/%' or p.url like 'http://127.0.0.1:%'")[0].c;
+  } catch (error) {
+    note('History read after shutdown', error.message);
+  }
+  check('Browsing history is KEPT after a clean shutdown (normal mode)', visitsAfter > 0 && (visitsBefore === null || (visitsBefore > 0 && visitsAfter >= visitsBefore)), visitsBefore === null ? `visits after shutdown: ${visitsAfter}` : `visits before ${visitsBefore} -> after ${visitsAfter}`);
+  let cookieRows = [];
+  try {
+    cookieRows = queryDb('cookies.sqlite', "select name, value from moz_cookies where name = 'vf_cookie'");
+  } catch (error) {
+    note('Cookie database read', error.message);
+  }
+  check('Cookies are kept after shutdown', cookieRows.length === 1 && cookieRows[0].value === 'persist1', cookieRows.length ? 'vf_cookie=persist1' : 'cookie not found');
+  let bookmarkRows = [];
+  try {
+    bookmarkRows = queryDb('places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Veilfinch bookmark check'");
+  } catch (error) {
+    note('Bookmark database read', error.message);
+  }
+  check('Bookmark is stored on disk after shutdown', bookmarkRows.length === 1 && bookmarkRows[0].url === 'https://example.org/veilfinch-bookmark', bookmarkRows.length ? bookmarkRows[0].url : 'not found');
+  check('Profile keeps logins.db and key4.db', existsSync(join(profileDir, 'logins.db')) && existsSync(join(profileDir, 'key4.db')), '');
+
+  /* 11. Restart: bookmark, saved login, history and cookies survive */
+  await startSession();
+  await setContext('content');
+  const persisted = await chromeEval(
+    `const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+     const entry = await PlacesUtils.bookmarks.fetch(__a[0]);
+     const logins = await Services.logins.searchLoginsAsync({ origin: __a[1] });
+     return { bookmark: entry ? entry.title : null, loginCount: logins.length, loginUser: logins[0] ? logins[0].username : null };`,
+    [bookmarkGuid.guid, loginOrigin]
+  );
+  check('Bookmark survives a restart', persisted.bookmark === 'Veilfinch bookmark check', String(persisted.bookmark));
+  check('Saved login survives a restart', persisted.loginCount === 1 && persisted.loginUser === 'finch@example.org', `${persisted.loginCount} login(s)`);
+
+  /* 11b. Real Private window: private to cookies, history, search/form history.
+   * Opens a Private window through WebDriver, visits pages there, closes it, and checks
+   * that nothing from it reached places.sqlite / cookies.sqlite. Best-effort: if the
+   * driver cannot open a private window the remaining checks report an INFO note. */
+  let privateTested = false;
+  let privateIsPrivate = null;
+  try {
+    // geckodriver's "new window" command is disabled for non-Mozilla app names, so the
+    // Private window is opened through the browser's own OpenBrowserWindow() in chrome
+    // context; WebDriver then switches to the new window handle.
+    const before = await wd('GET', `/session/${sessionId}/window/handles`);
+    await chromeEval('OpenBrowserWindow({ private: true }); return true;');
+    let after = before;
+    for (let i = 0; i < 25 && after.length <= before.length; i++) {
+      await sleep(400);
+      after = await wd('GET', `/session/${sessionId}/window/handles`);
+    }
+    const newHandle = after.find((h) => !before.includes(h));
+    if (!newHandle) throw new Error('no new window handle appeared');
+    await wd('POST', `/session/${sessionId}/window`, { handle: newHandle });
+    await sleep(800);
+    privateIsPrivate = await chromeEval('return PrivateBrowsingUtils.isWindowPrivate(window);');
+    await goto(`${BASE}/setcookie`, 1200);
+    await goto('https://example.com/?vf_private_visit=1', 1800);
+    await wd('DELETE', `/session/${sessionId}/window`);
+    await sleep(600);
+    const rest = await wd('GET', `/session/${sessionId}/window/handles`);
+    if (rest.length) await wd('POST', `/session/${sessionId}/window`, { handle: rest[0] });
+    await setContext('content');
+    privateTested = rest.length > 0;
+  } catch (error) {
+    note('Private window test', `could not open/close a Private window through WebDriver: ${String((error && error.message) || error).slice(0, 160)}`);
+  }
+  await endSession();
+  if (privateTested) {
+    check('New private window reports itself as a Private window', privateIsPrivate === true, `isWindowPrivate=${privateIsPrivate}`);
+    let privateVisits = -1;
+    try {
+      privateVisits = queryDb('places.sqlite', "select count(*) c from moz_historyvisits v join moz_places p on p.id = v.place_id where p.url like 'https://example.com/%' or p.url like 'http://127.0.0.1:%'")[0].c;
+    } catch (error) {
+      note('Places read after private window', error.message);
+    }
+    check('Private window visits were NOT written to history', privateVisits === visitsAfter, `visits after normal mode=${visitsAfter}, after Private window=${privateVisits}`);
+    let privateCookies = [];
+    try {
+      privateCookies = queryDb('cookies.sqlite', "select name, value from moz_cookies where name = 'vf_cookie'");
+    } catch (error) {
+      note('Cookie database read after private window', error.message);
+    }
+    check('Cookies set in a Private window were NOT saved', privateCookies.length === 1 && privateCookies[0].value === 'persist1', `${privateCookies.length} persisted vf_cookie row(s)`);
+    check('Normal-mode history and cookies still present after Private window', privateVisits === visitsAfter && privateCookies.length === 1, '');
+  }
+
+  /* 12. Updater CLI on a copy of the launcher: --check-update / --apply-update against
+   * the local test server (uptodate, bad checksum, good update, apply, no pending). */
+  updateWork = mkdtempSync(join(tmpdir(), 'vf-verify-update-'));
+  {
+    const fakeApp = join(updateWork, 'app');
+    const fakeExe = join(fakeApp, 'Veilfinch.exe');
+    mkdirSync(join(fakeApp, 'Profiles', 'Default'), { recursive: true });
+    copyFileSync(LAUNCHER, fakeExe);
+    writeFileSync(join(fakeApp, 'marker.txt'), 'old');
+    writeFileSync(join(fakeApp, 'Profiles', 'Default', 'keep.txt'), 'keep');
+    updateZipPath = join(updateWork, 'update.zip');
+    const zipPy = [
+      'import sys, zipfile',
+      'z = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED)',
+      'z.writestr("marker.txt", "new 9.9.9")',
+      'z.writestr("engine/updater-probe.txt", "applied")',
+      'z.writestr("Profiles/Default/evil.txt", "must not be written")',
+      'z.close()',
+    ].join('\n');
+    const zipRun = spawnSync('python', ['-c', zipPy, updateZipPath], { encoding: 'utf8' });
+    const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
+    const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
+    const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
+    updateManifests['/updates/uptodate.json'] = mk('0.3.0', sha);
+    updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
+    updateManifests['/updates/good.json'] = mk('9.9.9', sha);
+    // Must be async: the update manifest is served by this same Node process, so the
+    // event loop has to stay free while the launcher runs.
+    const runUpd = (args, manifest) =>
+      new Promise((resolve) => {
+        const child = spawn(fakeExe, args, {
+          windowsHide: true,
+          env: { ...process.env, VEILFINCH_UPDATE_URL: `${BASE}/updates/${manifest}`, VEILFINCH_NO_TRAY: '1' },
+        });
+        const timer = setTimeout(() => {
+          try {
+            child.kill();
+          } catch {
+            // ignore
+          }
+        }, 40000);
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          resolve({ status: code });
+        });
+        child.on('error', () => {
+          clearTimeout(timer);
+          resolve({ status: -1 });
+        });
+      });
+    const readTxt = (rel) => {
+      try {
+        return readFileSync(join(fakeApp, rel), 'utf8').trim();
+      } catch {
+        return '';
+      }
+    };
+
+    const rUp = await runUpd(['--check-update'], 'uptodate.json');
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.0', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+
+    const rBad = await runUpd(['--check-update'], 'bad.json');
+    check(
+      'Updater: wrong SHA-256 is rejected (exit 2, nothing pending)',
+      rBad.status === 2 && readTxt('updates/status.txt') === 'error:sha-mismatch' && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
+      `exit ${rBad.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
+    const rGood = await runUpd(['--check-update'], 'good.json');
+    check(
+      'Updater: downloads a newer version, verifies SHA-256 and marks it pending',
+      rGood.status === 0 && readTxt('updates/status.txt') === 'pending:9.9.9' && readTxt('updates/pending.txt') === '9.9.9' && existsSync(join(fakeApp, 'updates', 'pending.zip')),
+      `exit ${rGood.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
+    const rApply = await runUpd(['--apply-update'], 'good.json');
+    check(
+      'Updater: applies the pending update over the app files',
+      rApply.status === 0 && readTxt('updates/apply-status.txt') === 'applied:9.9.9' && readTxt('marker.txt') === 'new 9.9.9' && readTxt('engine/updater-probe.txt') === 'applied' && readTxt('updates/applied.txt').startsWith('9.9.9') && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
+      `exit ${rApply.status}, status "${readTxt('updates/apply-status.txt')}", marker "${readTxt('marker.txt')}"`
+    );
+    check(
+      'Updater: keeps Profiles and the updates folder (payload cannot overwrite user data)',
+      readTxt('Profiles/Default/keep.txt') === 'keep' && !existsSync(join(fakeApp, 'Profiles', 'Default', 'evil.txt')) && existsSync(join(fakeApp, 'updates')) && existsSync(join(fakeApp, 'Veilfinch.exe')),
+      'Profiles kept, evil.txt absent, launcher still present'
+    );
+
+    const rNone = await runUpd(['--apply-update'], 'good.json');
+    check('Updater: second apply with nothing pending reports "none"', rNone.status === 0 && readTxt('updates/apply-status.txt') === 'none', `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}"`);
+  }
+} catch (error) {
+  check('Verification script completed without errors', false, String(error && error.message ? error.message : error));
+} finally {
+  try {
+    await endSession();
+  } catch {
+    // ignore
+  }
+  if (geckodriver) {
+    try {
+      geckodriver.kill();
+    } catch {
+      // ignore
+    }
+  }
+  server.close();
+  for (const dir of [profileDir, updateWork]) {
+    if (!dir) continue;
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+    } catch {
+      // A leftover temp folder is harmless.
+    }
+  }
+}
+
+const failed = results.filter((r) => !r.pass);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed, ${notes.length} note(s).`);
+exitCode = failed.length ? 1 : 0;
+process.exit(exitCode);

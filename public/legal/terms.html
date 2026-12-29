@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veilfinch — Terms of Use</title>
+    <meta name="description" content="Veilfinch Terms of Use for the early prototype, website and downloads." />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="canonical" href="https://veilfinch.com/legal/terms.html" />
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4efe3; color: #14201a; font: 17px/1.65 Georgia, 'Times New Roman', serif; }
+      .wrap { max-width: 800px; margin: 0 auto; padding: 40px 22px 72px; }
+      header { border-bottom: 2px solid #14201a; padding-bottom: 18px; margin-bottom: 26px; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 22px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.02em; color: #14201a; text-decoration: none; }
+      .brand img { width: 30px; height: 30px; }
+      h1 { font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; margin: 22px 0 8px; }
+      h2 { font: 700 21px/1.25 ui-sans-serif, system-ui, sans-serif; margin: 34px 0 8px; }
+      p, li { color: #2a362f; }
+      .meta { font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      .notice { background: #fff8dd; border: 1px solid #c9a227; border-radius: 10px; padding: 14px 16px; margin: 22px 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
+      a { color: #0d5c3f; }
+      nav.links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font: 600 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+      footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid #c9c1ad; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      code { font: 14px ui-monospace, Consolas, monospace; background: #e9e2d0; padding: 1px 5px; border-radius: 4px; }
+      ul { padding-left: 22px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
+        <h1>Terms of Use</h1>
+        <p class="meta">Effective 29 December 2026 · Applies to veilfinch.com, the Veilfinch prototype builds and their updates</p>
+        <nav class="links">
+          <a href="/">Home</a>
+          <a href="/legal/terms.html">Terms of Use</a>
+          <a href="/legal/privacy.html">Privacy Policy</a>
+          <a href="https://github.com/btwfrost/veilfinch">Source code</a>
+        </nav>
+      </header>
+
+      <div class="notice">
+        <b>Plain-language notice, not legal advice.</b> These terms are a template written for an
+        early, free prototype. They are not legal advice, they have not been reviewed by a lawyer,
+        and they do not create a company or a legal entity. Have a qualified lawyer review them
+        before any paid or commercial launch. Nothing here can protect you from every legal risk.
+      </div>
+
+      <h2>1. What Veilfinch is</h2>
+      <p>
+        Veilfinch is a free, unsigned prototype of a Windows browser built on the open-source
+        Mozilla Firefox 162 engine (Gecko), using the LibreWolf 162.0.1-1 hardened build as its
+        base. Veilfinch adds its own launcher, installer, updater, preferences, theme, policies,
+        start page and branding. It is not affiliated with or endorsed by Mozilla or the LibreWolf
+        project. "Veilfinch" and veilfinch.com identify this project; no formal trademark search
+        has been done.
+      </p>
+
+      <h2>2. Acceptance</h2>
+      <p>
+        By downloading, installing or using Veilfinch or this website you agree to these terms.
+        If you do not agree, do not use them. If you use Veilfinch for an organisation or on
+        someone else's computer, you confirm you are allowed to install software there.
+      </p>
+
+      <h2>3. Licence</h2>
+      <p>
+        Veilfinch's own code (launcher, installer, updater, start page, website) is released
+        under the MIT License in the public repository at
+        <a href="https://github.com/btwfrost/veilfinch">github.com/btwfrost/veilfinch</a>. The
+        engine and the modifications to it (for example <code>librewolf.cfg</code>,
+        <code>policies.json</code>, <code>browser/omni.ja</code>, <code>omni.ja</code>) remain
+        under the Mozilla Public License 2.0. Bundled add-ons keep their own licences: uBlock
+        Origin (GPL-3.0-or-later), ClearURLs (LGPL-3.0), and fonts under the SIL OFL 1.1. The
+        full list is in <code>LICENSE-NOTICES.txt</code> inside the download and in the
+        repository. Where these terms conflict with those licences, the licences win for the
+        software they cover.
+      </p>
+
+      <h2>4. The prototype is provided "as is"</h2>
+      <p>
+        Veilfinch is an early build offered free of charge. To the fullest extent the law allows,
+        it is provided <b>"as is" and "as available", without warranties of any kind</b>, express
+        or implied, including merchantability, fitness for a particular purpose, accuracy,
+        security and non-infringement. Known limits at version 0.3 include: the build is not
+        code-signed; it has not had an independent security audit; paid DRM streaming (Netflix,
+        Spotify and similar) does not work because the Widevine component could not be
+        downloaded in tests; no benchmark shows it is faster than Firefox or other browsers; and
+        some import features depend on what the source browser allows (Chrome blocks direct
+        password reads). Test anything you depend on before relying on Veilfinch.
+      </p>
+
+      <h2>5. Updates</h2>
+      <p>
+        Veilfinch checks <code>https://veilfinch.com/updates/stable.json</code> for newer
+        versions and may download an update from the URL named in that file (hosted as a GitHub
+        Release asset), verifying its SHA-256 checksum. Updates replace program files and keep
+        your profile. You can stop the check by not keeping the app open, or by blocking that
+        address on your network or hosts file. Because builds are not code-signed, you rely on
+        HTTPS and the published checksum; do not install updates from other sources.
+      </p>
+
+      <h2>6. Your responsibilities and acceptable use</h2>
+      <ul>
+        <li>Use Veilfinch only in ways that are lawful where you live and where you browse.</li>
+        <li>Do not use it to break into systems, harass people, distribute malware or infringe copyright.</li>
+        <li>Only install add-ons and unsigned <code>.xpi</code> files you trust; Veilfinch allows unsigned add-ons.</li>
+        <li>Keep your own backups of bookmarks, passwords and other important data.</li>
+        <li>You are responsible for the websites you visit, the content you download and the accounts you use.</li>
+      </ul>
+
+      <h2>7. Privacy</h2>
+      <p>
+        The <a href="/legal/privacy.html">Privacy Policy</a> explains what stays on your PC and
+        what limited data leaves it. In short: Veilfinch adds no analytics, no account and no
+        usage tracking; normal windows keep your browsing data on your PC; Private windows keep
+        no history, search history or cookies after they close; the engine contacts Quad9 for
+        encrypted DNS, DuckDuckGo when you search, veilfinch.com for update checks, and GitHub
+        when you download. Veilfinch does not hide your IP address from the sites you visit.
+      </p>
+
+      <h2>8. Third-party services and links</h2>
+      <p>
+        Downloads are hosted by GitHub; the website is hosted on Cloudflare Pages; search uses
+        DuckDuckGo; DNS-over-HTTPS uses Quad9. Those services are governed by their own terms and
+        privacy policies, not by these terms. We do not control them and are not responsible for
+        their content, availability or acts.
+      </p>
+
+      <h2>9. Limitation of liability</h2>
+      <p>
+        To the fullest extent permitted by applicable law, the Veilfinch project and its
+        contributors will not be liable for any indirect, incidental, special, consequential or
+        punitive damages, or for any loss of data, profits, passwords, bookmarks, goodwill or
+        business, arising from or related to your use of or inability to use Veilfinch, the
+        website or the downloads, even if advised of the possibility. Nothing in these terms
+        excludes liability that cannot be excluded by law (for example for fraud or intentional
+        harm), and some jurisdictions do not allow certain exclusions, so parts of this section
+        may not apply to you.
+      </p>
+
+      <h2>10. Changes and termination</h2>
+      <p>
+        This is a prototype and may change or stop at any time. These terms may be updated; the
+        "Effective" date above will change and the current version will stay on this page.
+        Continuing to use Veilfinch after a change means you accept the updated terms. You can
+        stop using it at any time by deleting the app folder (installed default:
+        <code>%LOCALAPPDATA%\Veilfinch</code>), which removes your local profile with it.
+      </p>
+
+      <h2>11. General</h2>
+      <p>
+        If a part of these terms is found unenforceable, the rest stays in effect. These terms
+        do not limit rights you have under mandatory consumer law in your country. This page is
+        written in English. Questions or corrections can be raised through the public
+        repository: <a href="https://github.com/btwfrost/veilfinch/issues">github.com/btwfrost/veilfinch/issues</a>.
+      </p>
+
+      <footer>
+        Veilfinch 0.3 prototype · 29 December 2026 · Plain-language template, not legal advice.
+        Engine: Firefox 162 via LibreWolf, MPL-2.0. Veilfinch code: MIT.
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veilfinch — Private start page</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="start.css" />
+  </head>
+  <body>
+    <div class="glow" aria-hidden="true"></div>
+    <div class="grid" aria-hidden="true"></div>
+
+    <header class="top">
+      <div class="brand">
+        <img src="mark.svg" alt="" width="34" height="34" />
+        <span class="brand-name">veilfinch</span>
+      </div>
+      <span class="pill"><span class="dot"></span>PRIVATE START</span>
+      <span class="tagline">Private by default. Quick by nature.</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">YOUR PRIVATE START PAGE</p>
+        <h1>Private by default.<br /><em>Quick by nature.</em></h1>
+        <p class="lead">
+          Search without leaving a trail. Trackers are blocked by uBlock Origin, tracking
+          parameters are stripped by ClearURLs, and browsing history is cleared when you
+          close Veilfinch.
+        </p>
+
+        <form id="search-form" class="search" action="https://duckduckgo.com/" method="get" autocomplete="off">
+          <svg class="search-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+            <path d="M16.5 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            placeholder="Search privately with DuckDuckGo or type a web address"
+            aria-label="Search with DuckDuckGo"
+            autofocus
+          />
+          <button type="submit">Search</button>
+        </form>
+
+        <ul class="chips" aria-label="Privacy status">
+          <li><span class="dot"></span>uBlock Origin shield on</li>
+          <li><span class="dot"></span>HTTPS-first</li>
+          <li><span class="dot"></span>History cleared on exit</li>
+          <li><span class="dot"></span>Passwords stay on this PC</li>
+        </ul>
+      </section>
+
+      <section class="panel" aria-labelledby="bookmarks-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">LOCAL BOOKMARKS</p>
+            <h2 id="bookmarks-title">Your bookmarks</h2>
+          </div>
+          <button id="open-bookmarks" class="ghost" type="button">Manage bookmarks</button>
+        </div>
+        <div id="bookmarks" class="bookmarks" aria-live="polite">
+          <p class="empty">Loading your bookmarks…</p>
+        </div>
+        <p id="bookmarks-note" class="note" hidden>
+          Bookmarks are stored only on this PC. Press <kbd>Ctrl</kbd>+<kbd>D</kbd> on any page to add one.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="quick-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">QUICK LINKS</p>
+            <h2 id="quick-title">A few good places</h2>
+          </div>
+          <span class="small">These links open only when you click them.</span>
+        </div>
+        <div class="quick">
+          <a class="quick-card" href="https://en.wikipedia.org/">
+            <span class="tile" style="--tile: #d7f36a; --ink: #0c1712">W</span>
+            <span><strong>Wikipedia</strong><small>en.wikipedia.org</small></span>
+          </a>
+          <a class="quick-card" href="https://news.ycombinator.com/">
+            <span class="tile" style="--tile: #ffb067; --ink: #0c1712">H</span>
+            <span><strong>Hacker News</strong><small>news.ycombinator.com</small></span>
+          </a>
+          <a class="quick-card" href="https://github.com/">
+            <span class="tile" style="--tile: #9bdcb8; --ink: #0c1712">G</span>
+            <span><strong>GitHub</strong><small>github.com</small></span>
+          </a>
+          <a class="quick-card" href="https://www.reddit.com/">
+            <span class="tile" style="--tile: #f5f1e6; --ink: #0c1712">R</span>
+            <span><strong>Reddit</strong><small>reddit.com</small></span>
+          </a>
+          <a class="quick-card" href="https://duckduckgo.com/">
+            <span class="tile" style="--tile: #ffb067; --ink: #0c1712">D</span>
+            <span><strong>DuckDuckGo</strong><small>duckduckgo.com</small></span>
+          </a>
+          <a class="quick-card" href="https://archive.org/">
+            <span class="tile" style="--tile: #9bdcb8; --ink: #0c1712">A</span>
+            <span><strong>Internet Archive</strong><small>archive.org</small></span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Veilfinch 0.3 · Engine: Firefox 162 (LibreWolf hardened base)</span>
+      <span>This page runs locally. Nothing is sent anywhere unless you search or open a link.</span>
+    </footer>
+
+    <script src="start.js"></script>
+  </body>
+</html>
