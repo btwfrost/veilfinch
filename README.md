@@ -23,9 +23,9 @@ checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `15a6370df3dbf514429f3b311cf57a03d3f067252bf11b13465a282f990d68be` |
-| `Veilfinch-Portable.zip` | `ac933af6f05aa9a9e94e401fa5f19920f71075b05e9107aca974c5efd99724e8` |
-| `Veilfinch-Update.zip` | `e062738554a54ef6a35eaa4e4dacf3bae627d0d30a4c51f8a3ea977155c56c9f` |
+| `Veilfinch-Setup.exe` | `50ec1cbfd4b1bc8efcb627a7fccbf6daa2bdfc273ffe4745e8506a869199a191` |
+| `Veilfinch-Portable.zip` | `f60a1b3e404be95bf3256d173ecd4b08a0d7c3244b6215be87a5cf887f6c2248` |
+| `Veilfinch-Update.zip` | `ece7eed4d3fb71327e8f431335b07dbac958f4fd30d8f561e19aa06e7d6f60f8` |
 
 ## What is new in 0.3.1
 
@@ -39,11 +39,12 @@ checksums:
   an about Veilfinch page, `Services.appinfo.name` is `Veilfinch`, and no
   "LibreWolf" or "Firefox" name is left in the en-US browser/toolkit UI text.
   Settings, error pages, DevTools pages and default bookmarks say Veilfinch.
-- **Sites see the Veilfinch name**: the launcher sets the user agent to
+- **Veilfinch token in the user agent**: the launcher sets the user agent to
   `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1`.
-  It keeps the Firefox token for compatibility, so pages that show
-  "Device: PC Firefox - Web Browser" from the user agent (sign-in and security
-  checks) show Veilfinch there.
+  The Firefox token stays first so sites keep working. **Not verified:** pages
+  that read only the product token (for example a sign-in page showing
+  "Device: PC Firefox - Web Browser") may still show Firefox; no real site was
+  tested for that label. Changing the product token would risk site sniffing.
 - **Netflix / streaming "session expired" fix**: LibreWolf turns Resist
   Fingerprinting (RFP) on, and streaming sites reject sessions under RFP. Veilfinch
   now leaves `privacy.resistFingerprinting` off by default and keeps Firefox's
@@ -54,8 +55,9 @@ checksums:
   `userDisabled=false`, active, and the uBlock button is in the `nav-bar`
   placement. (It looks dim only on the Veilfinch start page and other protected
   local pages, where Firefox does not let extensions run - normal on websites.)
-- **Light and Dark themes you choose**: Settings > Appearance > Theme works
-  (System / Light / Dark via the built-in Light and Dark themes). `userChrome.css`
+- **Light and Dark themes you choose**: menu > Add-ons and themes (Ctrl+Shift+A)
+  > Themes offers Default (follows Windows), Light and Dark (Settings >
+  Appearance links to the same page). `userChrome.css`
   now has two palettes: Night Ink (dark) and Warm Paper (light), and the check
   switches the real themes and reads the toolbar colours of each.
 - **New start page**: cleaner and lighter - one search box, six compact quick
@@ -257,6 +259,10 @@ Ctrl+Shift+Delete.
 - The website's demo is a static simulation, not the browser.
 - Windows 10, ARM64, touch, screen readers, multi-monitor and code-signing were
   not tested. The build is unsigned.
+- Windows shell surfaces were not opened in a real desktop session by the
+  automated checks: the pinned taskbar/Start tile art, toast notifications and
+  launching `private_browsing.exe` directly. If an old pin still shows
+  LibreWolf, unpin it, sign out and in, and pin the new Veilfinch shortcut.
 - The legal pages are templates, not legal advice; they do not guarantee legal
   protection.
 
@@ -295,9 +301,10 @@ Ctrl+Shift+Delete.
   `scripts/check-engine-updates.mjs` (`npm run engine:check`) runs daily in
   `.github/workflows/engine-update-check.yml`, compares the pinned engine with the
   latest LibreWolf release (+SHA-256), the latest Firefox release and the newest
-  Mozilla security advisories, exits 1 when an update is due, and the workflow
-  opens an issue titled "Engine security update due" (GitHub also sends a failure
-  e-mail). When it fires, bump the pinned version/SHA-256 in
+  Mozilla security advisories, exits 1 when an update is due (opens "Engine
+  security update due") and exits 2 when a source cannot be read and no update
+  is confirmed (opens "Engine update check failed"); GitHub also sends a failure
+  e-mail for the failed run. When it fires, bump the pinned version/SHA-256 in
   `scripts/build-gecko.ps1`, rebuild, rerun the checks and publish. Procedure,
   limits and targets: `docs/engine-updates.md`.
 - To ship a new version: build, upload the three assets to a GitHub release with

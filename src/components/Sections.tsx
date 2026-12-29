@@ -687,7 +687,7 @@ const FAQS = [
   },
   {
     q: 'Can I pick a light or dark theme?',
-    a: 'Yes. Settings > Appearance > Theme offers System, Light and Dark. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The browser identifies itself as Firefox 162 with a Veilfinch token, and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
+    a: 'Yes. Menu > Add-ons and themes (Ctrl+Shift+A) > Themes offers Default (follows Windows), Light and Dark; Settings > Appearance links to the same page. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The user agent is Firefox 162 with an added Veilfinch/0.3.1 token (sites that read only the Firefox token may still say Firefox), and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
   },
   {
     q: 'Does private browsing hide my IP address?',

@@ -1,6 +1,6 @@
 {
   "version": "0.3.1",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "e062738554a54ef6a35eaa4e4dacf3bae627d0d30a4c51f8a3ea977155c56c9f",
+  "sha256": "ece7eed4d3fb71327e8f431335b07dbac958f4fd30d8f561e19aa06e7d6f60f8",
   "notes": "Veilfinch 0.3.1: complete Veilfinch branding (taskbar/Start pin, Private windows, About window, Task Manager) and the Veilfinch name in the user agent; Netflix/streaming 'session expired' fix (Resist Fingerprinting off, targeted Fingerprinting Protection on); uBlock Origin enabled and pinned by default; Light and Dark browser themes plus a new clean start page with Auto/Light/Dark; normal windows keep cookies and history when Veilfinch closes; automated engine security update check (maintainer side)."
 }

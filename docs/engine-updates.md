@@ -69,19 +69,28 @@ design.
 Exit codes: `0` engine current (a newer Firefox release without a newer security
 advisory is reported as a note, not a failure), `1` update due (newer LibreWolf tag,
 pinned SHA-256 does not match the published one, or a newer Firefox security
-advisory than the bundled Firefox version), `2` the check could not reach or parse
-a source. The job is run every day at 06:17 UTC and on demand in GitHub Actions
-(`.github/workflows/engine-update-check.yml`). On failure GitHub sends the owner a
-failure e-mail and the workflow opens an issue titled "Engine security update due"
-(or comments on the existing open one) with the check output and run link.
+advisory than the bundled Firefox version; a confirmed update wins over a failed
+source), `2` the check could not reach or parse a source and no update was
+confirmed.
+
+The job runs every day at 06:17 UTC and on demand in GitHub Actions
+(`.github/workflows/engine-update-check.yml`). Exit `1` fails the run and opens or
+comments on an issue titled "Engine security update due"; exit `2` fails the run
+and opens or comments on a separate issue titled "Engine update check failed" (a
+check outage is not reported as an update). GitHub also sends the owner a failure
+e-mail for the failed run. The issue text includes the check output and a run
+link.
 
 Limits of the check: it compares version numbers and the advisory list only; it does
 not read the LibreWolf release notes, does not track LibreWolf-specific advisories,
-does not watch ESR lines, and does not rebuild or publish anything. A LibreWolf
-build can take hours to days after a Firefox release, so the check can report
-`0` while a Firefox security release is out and LibreWolf has not shipped yet (the
-note names the newer Firefox version). If the check itself cannot reach the
-internet, it exits `2` and the workflow still fails, so a broken check is noticed.
+does not watch ESR lines, and does not rebuild or publish anything. As soon as a
+new Firefox advisory is listed, exit `1` fires even if LibreWolf has not shipped a
+build with it yet - that is the period when the fix exists upstream but is not yet
+available to Veilfinch. The only notification is the GitHub workflow: scheduled
+workflows are paused by GitHub after 60 days without repository activity (a push,
+manual run or workflow edit turns the schedule back on), and the failure-issue
+branch was not exercised against a real failing run in CI; the exit-1 path was
+tested locally with a simulated newer pin.
 
 ## Update procedure (manual, today)
 

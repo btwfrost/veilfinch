@@ -298,10 +298,17 @@ def patch_xul_identity(engine_dir):
             if count:
                 out = out.replace(old, new)
                 total += count
+        # Any remaining exact "LibreWolf" text (error hints such as
+        # "Maybe try to reinstall LibreWolf?", shortcut names) has the same length.
+        extra = out.count(b"LibreWolf")
+        if extra:
+            out = out.replace(b"LibreWolf", b"Veilfinch")
         if out != data:
             f.seek(0)
             f.write(out)
-    print(f"patch-xul: {path}: {total} app-name string(s) changed")
+    print(f"patch-xul: {path}: {total + extra} app-name string(s) changed")
+    if total + extra == 0:
+        print("patch-xul: WARNING no compiled app-name strings found in xul.dll (upstream layout changed?)")
 
     # The small engine launcher carries the compiled app data (remoting name + name)
     # that Services.appinfo reports, plus the side-by-side manifest text.
@@ -321,11 +328,17 @@ def patch_xul_identity(engine_dir):
         if count:
             out = out.replace(old, new)
             exe_total += count
+    extra = out.count(b"LibreWolf")
+    if extra:
+        out = out.replace(b"LibreWolf", b"Veilfinch")
+        exe_total += extra
     if exe_total:
         with open(exe_path, "r+b") as f:
             f.seek(0)
             f.write(out)
     print(f"patch-xul: {exe_path}: {exe_total} compiled app-data string(s) changed")
+    if exe_total == 0:
+        print("patch-xul: WARNING no compiled app-data strings found in veilfinch-engine.exe (upstream layout changed?)")
 
 
 def brand_scan(engine_dir):

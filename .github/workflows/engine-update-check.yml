@@ -2,10 +2,14 @@ name: Engine security update check
 
 # Compares the engine pinned in scripts/build-gecko.ps1 with the latest LibreWolf
 # release, the latest Firefox release and the newest Mozilla security advisories.
-# A failing run means an engine security update is due (or the check could not
-# reach its sources); GitHub sends a failure e-mail to the repository owner and
-# the job opens (or updates) an issue with the details.
+# Exit code 1 = an engine update is due (title "Engine security update due");
+# exit code 2 = the check could not reach or read a source (title "Engine update
+# check failed"); exit code 0 = engine current. Non-zero exit codes fail the run
+# (GitHub sends a failure e-mail to the repository owner) and open or update an
+# issue with the details.
 # Manual run: Actions -> "Engine security update check" -> Run workflow.
+# Note: GitHub pauses scheduled workflows after 60 days without repository
+# activity; a manual run, a push or a workflow edit turns the schedule back on.
 # See docs/engine-updates.md.
 
 on:
@@ -30,42 +34,67 @@ jobs:
 
       - name: Compare bundled engine with LibreWolf and Firefox security releases
         id: check
-        run: node scripts/check-engine-updates.mjs
+        run: |
+          set +e
+          node scripts/check-engine-updates.mjs
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
 
-      - name: Open or update a reminder issue when an update is due
-        if: failure()
+      - name: Open or update a reminder issue when an engine update is due
+        if: steps.check.outputs.exit_code == '1'
         uses: actions/github-script@v7
+        env:
+          ISSUE_TITLE: Engine security update due
+          ISSUE_KIND: An engine update is due
         with:
           script: |
             const fs = require('fs');
-            const title = 'Engine security update due';
+            const title = process.env.ISSUE_TITLE;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            let body = `The automated engine check failed on ${new Date().toISOString()}.\n\nSee the run log: ${runUrl}\n\nFollow \`docs/engine-updates.md\` to update the bundled engine.\n`;
+            let body = `${process.env.ISSUE_KIND} (check run on ${new Date().toISOString()}).\n\nSee the run log: ${runUrl}\n\nFollow \`docs/engine-updates.md\`: bump \`$EngineVersion\` and \`$lwSha\` in \`scripts/build-gecko.ps1\`, rebuild, run the checks, then publish.\n`;
             try {
               const summary = process.env.GITHUB_STEP_SUMMARY;
               if (summary && fs.existsSync(summary)) {
                 body += `\n\`\`\`\n${fs.readFileSync(summary, 'utf8').replace(/```/g, "'''")}\n\`\`\`\n`;
               }
             } catch (e) {}
-            const open = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              per_page: 100,
-            });
+            const open = await github.rest.issues.listForRepo({ owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100 });
             const existing = open.data.find((i) => i.title === title && !i.pull_request);
             if (existing) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.number,
-                body,
-              });
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body });
             } else {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title,
-                body,
-              });
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
             }
+
+      - name: Open or update an issue when the check itself could not run
+        if: steps.check.outputs.exit_code == '2'
+        uses: actions/github-script@v7
+        env:
+          ISSUE_TITLE: Engine update check failed
+          ISSUE_KIND: The engine update check could not finish and did not confirm an update (network or page-format error)
+        with:
+          script: |
+            const fs = require('fs');
+            const title = process.env.ISSUE_TITLE;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            let body = `${process.env.ISSUE_KIND} (check run on ${new Date().toISOString()}).\n\nSee the run log: ${runUrl}\n\nThis is not an update notice by itself; fix the check source first.\n`;
+            try {
+              const summary = process.env.GITHUB_STEP_SUMMARY;
+              if (summary && fs.existsSync(summary)) {
+                body += `\n\`\`\`\n${fs.readFileSync(summary, 'utf8').replace(/```/g, "'''")}\n\`\`\`\n`;
+              }
+            } catch (e) {}
+            const open = await github.rest.issues.listForRepo({ owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100 });
+            const existing = open.data.find((i) => i.title === title && !i.pull_request);
+            if (existing) {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body });
+            } else {
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
+            }
+
+      - name: Fail the run when action is needed
+        if: steps.check.outputs.exit_code != '0'
+        run: |
+          echo "Engine check exit code: ${{ steps.check.outputs.exit_code }} (1 = update due, 2 = check failed)"
+          exit 1

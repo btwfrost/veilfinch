@@ -562,7 +562,7 @@ try {
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
   const ua = await asyncEval('return navigator.userAgent;');
-  check('Browser reports Firefox 162 engine plus the Veilfinch name (Device: PC Veilfinch)', /Firefox\/162\.0/.test(ua) && /Veilfinch\/0\.3\.1/.test(ua), ua);
+  check('Browser reports Firefox 162 engine plus the Veilfinch token in the user agent', /Firefox\/162\.0/.test(ua) && /Veilfinch\/0\.3\.1/.test(ua), ua);
 
   /* 5. Password manager, autofill and DRM defaults in the shipped config layer.
    * (WebDriver forces the same prefs to false on its default branch while a test
@@ -637,8 +637,10 @@ try {
     `userDisabled=${ublockUi.userDisabled}, appDisabled=${ublockUi.appDisabled}, active=${ublockUi.active}, pinned=${ublockUi.pinned}`
   );
 
-  // Browser theme switch (Settings > Appearance > Theme): Light and Dark built-in themes
-  // exist and userChrome.css changes the toolbar colours for each.
+  // Browser theme switch (menu > Add-ons and themes > Themes; Settings > Appearance links
+  // to it): Light and Dark built-in themes exist and userChrome.css changes the toolbar
+  // colours for each. The check enables the real theme add-ons via AddonManager; the
+  // about:addons Themes list itself was not clicked through by this script.
   let themeSwitch = null;
   try {
     themeSwitch = await chromeEval(

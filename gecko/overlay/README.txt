@@ -78,8 +78,9 @@ Protection and the rest of the hardening still apply in both kinds of window.
 
 THEMES AND START PAGE
 ---------------------
-- Browser chrome: choose System, Light or Dark in Settings > Appearance > Theme
-  (or the menu > Themes / Add-ons and themes). Veilfinch's own colours follow the
+- Browser chrome: open menu > Add-ons and themes (Ctrl+Shift+A) > Themes and
+  choose System (Default), Light or Dark; Settings > Appearance has a "Manage
+  Veilfinch themes" link to that page. Veilfinch's own colours follow the
   choice: Night Ink (dark green, cream text, lime accent) in dark mode, Warm Paper
   (warm off-white, dark green text) in light mode. If a future engine version
   changes its internal selectors, the browser still works; only the colours fall
@@ -90,7 +91,7 @@ THEMES AND START PAGE
   system fonts and loads nothing from the internet; it shows a "Private window"
   badge in Private windows. Press / to jump to the search box.
 - The start page and the browser theme are separate: the page button changes only
-  the page; the browser chrome follows Settings > Appearance > Theme.
+  the page; the browser chrome follows the theme chosen on that page.
 
 
 WHAT WORKS (AND HOW IT WAS CHECKED)
@@ -102,8 +103,10 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   text files, and the logos, wordmark and private-window pictures are Veilfinch
   art. The user agent is the Firefox 162 one plus a Veilfinch token:
     Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1
-  so sites that show "Device: PC Firefox - Web Browser" from the user agent show
-  Veilfinch. Internal engine names (librewolf.cfg, librewolf.* prefs) and the
+  The Firefox token stays first so sites keep working; pages that read only the
+  product token (for example a sign-in page showing "Device: PC Firefox - Web
+  Browser") may still say Firefox - that wording was not tested on a real site.
+  Internal engine names (librewolf.cfg, librewolf.* prefs) and the
   LibreWolf/Firefox credits (LICENSE-NOTICES.txt, about:buildconfig, DevTools
   credits) stay, because this is LibreWolf and Firefox (MPL-2.0) underneath.
 - Firefox add-ons: add-ons from addons.mozilla.org install and run as in Firefox
@@ -263,8 +266,12 @@ WHAT THIS BUILD DOES NOT DO
   own updater is off (policies); Veilfinch's updater only fetches Veilfinch builds.
 - Windows 10, ARM64, touch, screen readers and multi-monitor setups were not tested.
 - Internal engine identifiers still use the upstream name (librewolf.cfg,
-  librewolf.* preferences, some LibreWolf/Firefox credits pages). Credits:
-  LICENSE-NOTICES.txt.
+  librewolf.* preferences, the about:librewolf protocol and a few fallback/error
+  strings). Credits: LICENSE-NOTICES.txt.
+- Windows shell surfaces (pinned taskbar tile, Start tile, toasts, and launching
+  private_browsing.exe on its own) were not opened in a real desktop session by
+  the automated checks. If a pin still shows the old name/icon, unpin it, sign
+  out and in again, and pin the new Veilfinch shortcut.
 - Legal documents (veilfinch.com/legal/terms.html, privacy.html) are plain-language
   templates for an early prototype and are not legal advice.
 

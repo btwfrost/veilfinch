@@ -11,7 +11,7 @@
  * Exit codes:
  *   0  engine is current (or only a non-security Firefox release is newer)
  *   1  a LibreWolf/Firefox security update is due (or the pinned SHA is wrong)
- *   2  the check could not run (network or page format error)
+ *   2  the check could not finish and no update was confirmed (network or page format error)
  *
  * Usage: node scripts/check-engine-updates.mjs [--json]
  * Run daily by .github/workflows/engine-update-check.yml; see docs/engine-updates.md.
@@ -96,7 +96,7 @@ async function main() {
     checkedAt: new Date().toISOString(),
     pinned,
     libreWolf: { latestTag: null, expectedSha: null, shaMatches: null, error: null },
-    firefox: { latestRelease: null, latestSecurityDriven: null, esr: null, baseOfLatest: null, error: null },
+    firefox: { latestRelease: null, latestSecurityDriven: null, esr: null, error: null },
     advisories: { latestFirefoxAdvisory: null, advisoriesSeen: [], error: null },
     updateDue: false,
     securityUpdateDue: false,
@@ -141,9 +141,6 @@ async function main() {
     const versions = JSON.parse(await fetchText(URLS.firefoxVersions, 'Firefox versions'));
     result.firefox.latestRelease = versions.LATEST_FIREFOX_VERSION || null;
     result.firefox.esr = versions.FIREFOX_ESR || null;
-    if (result.firefox.latestRelease) {
-      result.firefox.baseOfLatest = result.firefox.latestRelease.split('.')[0];
-    }
     try {
       const releases = JSON.parse(await fetchText(URLS.firefoxReleases, 'Firefox release metadata'));
       const entry = releases.releases && releases.releases[`firefox-${result.firefox.latestRelease}`];
@@ -184,20 +181,24 @@ async function main() {
       `Firefox ${result.firefox.latestRelease} is released${result.firefox.latestSecurityDriven === true ? ' (flagged security-driven)' : ''}, but the newest Firefox security advisory is for ${result.advisories.latestFirefoxAdvisory || 'an older version'} (already in the bundled Firefox ${pinned.baseFirefox}). No security update is due from Mozilla; update when LibreWolf ships ${result.firefox.latestRelease}.`
     );
   }
-  // Newer LibreWolf that also carries a security fix is already counted above.
+  // Newer LibreWolf is already counted above.
   if (result.libreWolfUpdateDue && result.libreWolf.latestTag && !result.securityUpdateDue) {
     result.notes.push(`LibreWolf ${result.libreWolf.latestTag} includes Firefox ${result.libreWolf.latestTag.split('-')[0]}; it is a regular engine update, not a newer security advisory.`);
   }
+  if (result.updateDue && fetchFailed) {
+    result.notes.push('One or more sources could not be read, but an update is already confirmed from the sources that answered; fix the failed source separately.');
+  }
 
   result.updateDue = result.libreWolfUpdateDue || result.securityUpdateDue;
-  result.exitCode = fetchFailed ? 2 : result.updateDue ? 1 : 0;
+  // A confirmed update wins over a failed source: 1 = update due, 2 = nothing confirmed but the check is incomplete.
+  result.exitCode = result.updateDue ? 1 : fetchFailed ? 2 : 0;
 
   const lines = [];
   lines.push(`Veilfinch engine security update check — ${result.checkedAt}`);
   lines.push(`Bundled engine: LibreWolf ${pinned.engineVersion} (Firefox ${pinned.baseFirefox}), pinned SHA-256 ${pinned.lwSha}`);
   lines.push(`LibreWolf latest: ${result.libreWolf.latestTag || 'unknown'}` + (result.libreWolf.expectedSha ? `, published SHA-256 ${result.libreWolf.expectedSha} (${result.libreWolf.shaMatches ? 'matches the pin' : 'DIFFERS from the pin'})` : ''));
   lines.push(`Firefox latest: ${result.firefox.latestRelease || 'unknown'}${result.firefox.latestSecurityDriven === true ? ' (security-driven)' : ''}; ESR ${result.firefox.esr || 'unknown'}`);
-  lines.push(`Newest Firefox security advisory: ${result.advisories.latestFirefoxAdvisory || 'unknown'}`);
+  lines.push(`Newest Firefox security advisory: ${result.advisories.latestFirefoxAdvisory || 'unknown'}${result.advisories.advisoriesSeen.length ? ` (latest advisories seen: Firefox ${result.advisories.advisoriesSeen.join(', ')})` : ''}`);
   if (result.libreWolf.error) lines.push(`ERROR LibreWolf: ${result.libreWolf.error}`);
   if (result.firefox.error) lines.push(`ERROR Firefox versions: ${result.firefox.error}`);
   if (result.advisories.error) lines.push(`ERROR Mozilla advisories: ${result.advisories.error}`);
