@@ -15,15 +15,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyInformationalVersion("0.3.0 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyInformationalVersion("0.3.1 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.0";
+        internal const string AppVersion = "0.3.1";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -100,7 +100,7 @@ namespace Veilfinch
             PrimeProfileIfNeeded(engineExe, engineDir, profileDir);
 
             SyncBrandingFiles(engineDir, profileDir);
-            WriteUserJs(profileDir);
+            WriteUserJs(profileDir, engineDir);
             if (prepareOnly) return 0;
 
             StringBuilder argLine = new StringBuilder();
@@ -684,7 +684,39 @@ namespace Veilfinch
             }
         }
 
-        private static void WriteUserJs(string profileDir)
+        // Reads the Gecko version from engine/application.ini (for example 162.0.1).
+        private static string ReadEngineVersion(string engineDir)
+        {
+            try
+            {
+                string ini = Path.Combine(engineDir, "application.ini");
+                if (!File.Exists(ini)) return null;
+                Match m = Regex.Match(File.ReadAllText(ini, Encoding.UTF8), @"(?m)^Version=([0-9]+\.[0-9]+(?:\.[0-9]+)?)");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Browser name shown by websites ("Device: PC Firefox - Web Browser" on sign-in
+        // pages) comes from the user agent. Keep the Firefox token for compatibility and
+        // add the Veilfinch name and version, for example:
+        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1
+        private static string BuildUserAgent(string engineDir)
+        {
+            string engineVersion = ReadEngineVersion(engineDir);
+            string rv = "162.0";
+            if (!string.IsNullOrEmpty(engineVersion))
+            {
+                string[] parts = engineVersion.Split('.');
+                if (parts.Length >= 2) rv = parts[0] + "." + parts[1];
+            }
+            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:" + rv + ") Gecko/20100101 Firefox/" + rv + " Veilfinch/" + AppVersion;
+        }
+
+        private static void WriteUserJs(string profileDir, string engineDir)
         {
             string uuid = ReadStartPageUuid(Path.Combine(profileDir, "prefs.js"));
             string homepage = string.IsNullOrEmpty(uuid)
@@ -697,6 +729,10 @@ namespace Veilfinch
             sb.AppendLine("user_pref(\"browser.newtab.preload\", false);");
             sb.AppendLine("user_pref(\"browser.startup.page\", 1);");
             sb.AppendLine("user_pref(\"browser.startup.homepage\", \"" + homepage + "\");");
+            // Normal windows keep cookies, history and logins like an everyday browser.
+            sb.AppendLine("user_pref(\"privacy.sanitize.sanitizeOnShutdown\", false);");
+            sb.AppendLine("user_pref(\"network.cookie.lifetimePolicy\", 0);");
+            sb.AppendLine("user_pref(\"general.useragent.override\", \"" + BuildUserAgent(engineDir) + "\");");
             File.WriteAllText(Path.Combine(profileDir, "user.js"), sb.ToString(), new UTF8Encoding(false));
         }
 

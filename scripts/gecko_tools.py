@@ -4,24 +4,28 @@
 Subcommands:
   pack-xpi <src_dir> <out.xpi>
   patch-omni <browser_omni.ja> <brand_dir> [overlay_dir] [toolkit_omni.ja]
+  brand-scan <engine_dir>
+  patch-xul <engine_dir>
   zip-dist <stage_root> <out.zip> <top_folder_name>
   zip-payload <app_dir> <out.zip>
 
 Only the Python standard library is used.
 """
 
+import base64
+import json
 import os
 import re
-import shutil
 import sys
 import tempfile
 import zipfile
 
-BRAND_ICON_MAP = {
+BRAND_DIR_ICONS = {
     "chrome/browser/content/branding/about-logo.png": "veilfinch-icon-192.png",
     "chrome/browser/content/branding/about-logo@2x.png": "veilfinch-icon-512.png",
     "chrome/browser/content/branding/about-logo-private.png": "veilfinch-icon-192.png",
     "chrome/browser/content/branding/about-logo-private@2x.png": "veilfinch-icon-512.png",
+    "chrome/browser/content/branding/about.png": "veilfinch-icon-128.png",
     "chrome/browser/content/branding/icon16.png": "veilfinch-icon-16.png",
     "chrome/browser/content/branding/icon32.png": "veilfinch-icon-32.png",
     "chrome/browser/content/branding/icon48.png": "veilfinch-icon-48.png",
@@ -31,17 +35,48 @@ BRAND_ICON_MAP = {
 
 BRAND_FTL_RE = re.compile(r"^localization/[^/]+/branding/brand\.ftl$")
 
-# Text files where the fork name "LibreWolf" is shown to the user. Every
-# occurrence is replaced with "Veilfinch" so the whole browser chrome (Settings,
-# error pages, about dialog, page titles) carries the Veilfinch name.
-BRAND_TEXT_EXTS = (".ftl", ".dtd", ".properties", ".html", ".xhtml")
+# Text files where the fork name "LibreWolf" or "Firefox" is shown to the user.
+# Capitalised names are replaced with "Veilfinch" so Settings, error pages, the
+# About dialog, DevTools pages and private windows carry the Veilfinch name.
+# Lower-case identifiers (librewolf.cfg, librewolf.* prefs) stay untouched.
+BRAND_TEXT_EXTS = (".ftl", ".dtd", ".properties", ".html", ".xhtml", ".js", ".mjs", ".css")
 BRAND_TEXT_SKIP = ("chrome/toolkit/content/global/librewolf.html",)
+# Files where the public Mozilla product names stay (Mozilla Relay, Mozilla VPN...).
+FIREFOX_TEXT_SKIP = ("localization/en-US/toolkit/branding/brandings.ftl",)
 
 # Chrome-privileged helper page the launcher loads once to prepare a new profile.
 PRIME_FILES = {
     "chrome/browser/content/browser/veilfinch-prime.html": "veilfinch-prime.html",
     "chrome/browser/content/browser/veilfinch-prime.js": "veilfinch-prime.js",
 }
+
+# Veilfinch artwork that replaces LibreWolf/Firefox logos and private-window art.
+OVERLAY_ASSETS = {
+    "chrome/browser/content/branding/firefox-wordmark.svg": "brand-wordmark.svg",
+    "chrome/browser/content/branding/about-wordmark.svg": "brand-wordmark.svg",
+    "chrome/browser/skin/classic/browser/privatebrowsing/pbm-logo.svg": "private-window.svg",
+    "chrome/browser/skin/classic/browser/privatebrowsing/favicon.svg": "private-window.svg",
+    "chrome/browser/skin/classic/browser/privateBrowsing.svg": "private-window.svg",
+    "chrome/browser/skin/classic/browser/privatebrowsing/fox-tail.svg": "private-tail.svg",
+    "chrome/browser/skin/classic/browser/privatebrowsing/kit-pbw.svg": "private-promo.svg",
+    "chrome/browser/content/browser/assets/private-promo-asset.svg": "private-promo.svg",
+    "chrome/browser/content/activity-stream/data/content/assets/splash-logo.svg": "private-window.svg",
+}
+
+# Toolkit pages replaced by Veilfinch versions (about:librewolf quote page).
+TOOLKIT_OVERLAY_FILES = {
+    "chrome/toolkit/content/global/librewolf.html": "about-veilfinch.html",
+    "chrome/toolkit/content/global/aboutLibreWolf.css": "about-veilfinch.css",
+    "localization/en-US/toolkit/about/aboutLibreWolf.ftl": "about-veilfinch.ftl",
+}
+
+ABOUT_DIALOG_FTL_NEW = (
+    b"about-librewolf = Veilfinch is a private browser for Windows, built on the Firefox 162 engine "
+    b"with a hardened LibreWolf base. Normal windows work like an everyday browser; Private windows keep nothing."
+)
+ABOUT_DIALOG_LINE_RE = re.compile(rb"(?m)^about-librewolf = .*$")
+# Our own about page (replaces the old LibreWolf quote page) credits the engine on purpose.
+BRAND_SCAN_SKIP = ("localization/en-US/toolkit/about/aboutLibreWolf.ftl", "localization/en-US/browser/aboutDialog.ftl")
 
 
 def pack_xpi(src_dir, out_xpi):
@@ -61,10 +96,10 @@ def pack_xpi(src_dir, out_xpi):
 
 
 def _rewrite_zip(omni_path, transform):
-    """Rewrites one omni.ja. transform(name, data, existing) returns new bytes or None."""
+    """Rewrites one omni.ja. transform(name, data, existing, stats) returns new bytes or None."""
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".ja", dir=os.path.dirname(os.path.abspath(omni_path)))
     os.close(tmp_fd)
-    stats = {"brand_text": 0, "brand_ftl": 0, "brand_files": 0, "added": 0, "replaced": []}
+    stats = {"brand_text": 0, "brand_ftl": 0, "brand_files": 0, "firefox_text": 0, "added": 0, "replaced": []}
     try:
         with zipfile.ZipFile(omni_path, "r") as zin, zipfile.ZipFile(
             tmp_path, "w", zipfile.ZIP_DEFLATED, compresslevel=5
@@ -101,13 +136,44 @@ def _rewrite_zip(omni_path, transform):
     return stats
 
 
+def _is_en_us_ui(name):
+    low = name.lower()
+    if not low.endswith((".ftl", ".dtd", ".properties", ".html", ".xhtml")):
+        return False
+    return low.startswith("localization/en-us/") or low.startswith("chrome/en-us/")
+
+
+def _brand_text(name, data, stats):
+    """Capitalised LibreWolf/Firefox -> Veilfinch in user-visible UI text files."""
+    if name in BRAND_TEXT_SKIP:
+        return data
+    if not name.endswith(BRAND_TEXT_EXTS):
+        return data
+    out = data
+    if b"LibreWolf" in out:
+        out = out.replace(b"LibreWolf", b"Veilfinch")
+        stats["brand_text"] += 1
+    if _is_en_us_ui(name) and name not in FIREFOX_TEXT_SKIP and b"Firefox" in out:
+        out = out.replace(b"Firefox", b"Veilfinch")
+        stats["firefox_text"] += 1
+    return out
+
+
 def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     replacements = {}
     with open(os.path.join(brand_dir, "veilfinch-mark.svg"), "rb") as f:
         replacements["chrome/browser/content/branding/about-logo.svg"] = f.read()
-    for entry, icon_name in BRAND_ICON_MAP.items():
+    for entry, icon_name in BRAND_DIR_ICONS.items():
         with open(os.path.join(brand_dir, icon_name), "rb") as f:
             replacements[entry] = f.read()
+    if overlay_dir:
+        for entry, file_name in OVERLAY_ASSETS.items():
+            with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                replacements[entry] = f.read()
+
+    # About dialog: our mark in #left and the Veilfinch accent colour.
+    with open(os.path.join(brand_dir, "veilfinch-mark.svg"), "rb") as f:
+        mark_b64 = base64.b64encode(f.read()).decode("ascii")
 
     prime_files = {}
     if overlay_dir:
@@ -120,42 +186,186 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
         if name in replacements:
             stats["replaced"].append(name)
             return replacements[name]
+        if name == "chrome/browser/content/browser/aboutDialog.css":
+            new = re.sub(
+                rb'url\("data:image/svg\+xml;base64,[^"]*"\)',
+                lambda _m: b'url("data:image/svg+xml;base64,' + mark_b64.encode("ascii") + b'")',
+                data,
+                count=1,
+            )
+            if new != data:
+                new = new.replace(b"#00acff", b"#d7f36a")
+                stats["replaced"].append(name)
+                return new
+            return None
+        if name == "chrome/browser/content/browser/aboutDialog.xhtml":
+            new = data.replace(b"https://librewolf.net/", b"https://veilfinch.com/").replace(b">https://librewolf.net<", b">veilfinch.com<")
+            if new != data:
+                stats["replaced"].append(name)
+                return new
+            return None
+        if name == "chrome/browser/content/browser/aboutDialog.js":
+            new = data.replace(b"https://librewolf.dev/api/v1/repos/librewolf/source/releases", b"https://veilfinch.com/")
+            if new != data:
+                stats["brand_text"] += 1
+                return new
+            return None
+        if name == "chrome/browser/skin/classic/browser/privatebrowsing/aboutPrivateBrowsing.css":
+            new = data.replace(b"#25003e", b"#0c1712")
+            if new != data:
+                stats["brand_text"] += 1
+                return new
+            return None
+        if name == "localization/en-US/browser/aboutDialog.ftl":
+            new = data.replace(b"LibreWolf", b"Veilfinch").replace(b"Firefox", b"Veilfinch")
+            new = ABOUT_DIALOG_LINE_RE.sub(lambda _m: ABOUT_DIALOG_FTL_NEW, new)
+            if new != data:
+                stats["brand_text"] += 1
+            return new if new != data else None
         if BRAND_FTL_RE.match(name) and b"LibreWolf" in data:
             stats["brand_ftl"] += 1
             stats["replaced"].append(name)
             return data.replace(b"LibreWolf", b"Veilfinch")
-        if name.endswith(BRAND_TEXT_EXTS) and name not in BRAND_TEXT_SKIP and b"LibreWolf" in data:
-            stats["brand_text"] += 1
-            return data.replace(b"LibreWolf", b"Veilfinch")
-        return None
+        new = _brand_text(name, data, stats)
+        return new if new != data else None
 
     transform_browser.additions = dict(prime_files)
     stats = _rewrite_zip(omni_path, transform_browser)
     replacement_names = set(replacements) | set(prime_files)
     missing = sorted(n for n in replacement_names - set(prime_files) if n not in stats["replaced"])
     described = ("replaced {brand_files} branding files, {brand_ftl} brand.ftl files, {brand_text} other UI text files, "
-                 "added {added} new files").format(
+                 "{firefox_text} Firefox text files, added {added} new files").format(
         brand_files=len([n for n in stats["replaced"] if n in replacements]),
-        brand_ftl=stats["brand_ftl"], brand_text=stats["brand_text"], added=stats["added"])
+        brand_ftl=stats["brand_ftl"], brand_text=stats["brand_text"],
+        firefox_text=stats["firefox_text"], added=stats["added"])
     print(f"patch-omni: {omni_path}: {described}")
     if missing:
         print("patch-omni: WARNING missing entries: " + ", ".join(missing))
 
-    # ---- toolkit omni.ja: aboutLibreWolf / librewolf.html / global strings ----
+    # ---- toolkit omni.ja: AppConstants, about page, Mozilla/Firefox text ----
     if toolkit_omni and os.path.exists(toolkit_omni):
-        tk_text = {"n": 0}
+        toolkit_replacements = {}
+        if overlay_dir:
+            for entry, file_name in TOOLKIT_OVERLAY_FILES.items():
+                with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                    toolkit_replacements[entry] = f.read()
 
         def transform_toolkit(name, data, existing, stats):
-            if name.endswith(BRAND_TEXT_EXTS) and name not in BRAND_TEXT_SKIP and b"LibreWolf" in data:
-                stats["brand_text"] += 1
-                return data.replace(b"LibreWolf", b"Veilfinch")
-            return None
+            if name in toolkit_replacements:
+                stats["replaced"].append(name)
+                return toolkit_replacements[name]
+            if name == "modules/AppConstants.sys.mjs":
+                new = data.replace(b'MOZ_APP_NAME: "librewolf"', b'MOZ_APP_NAME: "veilfinch"')
+                new = new.replace(b"MOZ_APP_BASENAME: \"LibreWolf\"", b"MOZ_APP_BASENAME: \"Veilfinch\"")
+                new = new.replace(b"MOZ_APP_DISPLAYNAME_DO_NOT_USE: \"LibreWolf\"", b"MOZ_APP_DISPLAYNAME_DO_NOT_USE: \"Veilfinch\"")
+                if new != data:
+                    stats["brand_text"] += 1
+                return new if new != data else None
+            if name == "defaults/pref/local-settings.js":
+                return None
+            new = _brand_text(name, data, stats)
+            return new if new != data else None
 
         transform_toolkit.additions = {}
         tk_stats = _rewrite_zip(toolkit_omni, transform_toolkit)
-        print(f"patch-omni: {toolkit_omni}: replaced {tk_stats['brand_text']} UI text files")
+        print(f"patch-omni: {toolkit_omni}: replaced {len(tk_stats['replaced'])} files, "
+              f"{tk_stats['brand_text']} LibreWolf text files, {tk_stats['firefox_text']} Firefox text files")
 
     return 0
+
+
+def patch_xul_identity(engine_dir):
+    """Replaces the compile-time app-name strings in xul.dll (same byte length).
+
+    LibreWolf builds its name into xul.dll, so Services.appinfo.name stayed
+    "LibreWolf" (restart dialog, task manager, crash reports) even after
+    application.ini was changed. The strings are plain data, and Veilfinch has the
+    same length as LibreWolf, so a byte-for-byte swap is safe.
+    """
+    path = os.path.join(engine_dir, "xul.dll")
+    pairs = [
+        (b"LibreWolf\x00", b"Veilfinch\x00"),
+        (b"\x00net.librewolf\x00", b"\x00net.veilfinch\x00"),
+        (b"\x00librewolf\x00", b"\x00veilfinch\x00"),
+    ]
+    total = 0
+    with open(path, "r+b") as f:
+        data = f.read()
+        out = data
+        for old, new in pairs:
+            assert len(old) == len(new)
+            count = out.count(old)
+            if count:
+                out = out.replace(old, new)
+                total += count
+        if out != data:
+            f.seek(0)
+            f.write(out)
+    print(f"patch-xul: {path}: {total} app-name string(s) changed")
+
+    # The small engine launcher carries the compiled app data (remoting name + name)
+    # that Services.appinfo reports, plus the side-by-side manifest text.
+    exe_path = os.path.join(engine_dir, "veilfinch-engine.exe")
+    with open(exe_path, "rb") as f:
+        data = f.read()
+    out = data
+    exe_pairs = [
+        (b"librewolf\x00" + b"\x00" * 6 + b"LibreWolf\x00", b"veilfinch\x00" + b"\x00" * 6 + b"Veilfinch\x00"),
+        (b'name="LibreWolf"', b'name="Veilfinch"'),
+        (b"<description>LibreWolf</description>", b"<description>Veilfinch</description>"),
+    ]
+    exe_total = 0
+    for old, new in exe_pairs:
+        assert len(old) == len(new)
+        count = out.count(old)
+        if count:
+            out = out.replace(old, new)
+            exe_total += count
+    if exe_total:
+        with open(exe_path, "r+b") as f:
+            f.seek(0)
+            f.write(out)
+    print(f"patch-xul: {exe_path}: {exe_total} compiled app-data string(s) changed")
+
+
+def brand_scan(engine_dir):
+    """Scans the patched engine for checks (used by scripts/verify-gecko.mjs)."""
+    browser_jar = os.path.join(engine_dir, "browser", "omni.ja")
+    toolkit_jar = os.path.join(engine_dir, "omni.ja")
+    out = {"librewolf_ui": [], "firefox_ui": [], "assets": {}, "app_constants": False,
+           "about_dialog": False, "about_page": False, "theme_css": False}
+    for path in (browser_jar, toolkit_jar):
+        z = zipfile.ZipFile(path)
+        for n in z.namelist():
+            if not _is_en_us_ui(n) or n in BRAND_SCAN_SKIP:
+                continue
+            t = z.read(n).decode("utf-8", "replace")
+            if "LibreWolf" in t:
+                out["librewolf_ui"].append(n)
+            if "Firefox" in t and n not in FIREFOX_TEXT_SKIP:
+                out["firefox_ui"].append(n)
+    bz = zipfile.ZipFile(browser_jar)
+    for entry in sorted(set(OVERLAY_ASSETS) | set(BRAND_DIR_ICONS)):
+        if entry in bz.namelist():
+            data = bz.read(entry)
+            out["assets"][entry] = bool(b"veilfinch" in data.lower()) if entry.endswith(".svg") else len(data) > 0
+        else:
+            out["assets"][entry] = False
+    if "chrome/browser/content/browser/aboutDialog.xhtml" in bz.namelist():
+        t = bz.read("chrome/browser/content/browser/aboutDialog.xhtml").decode("utf-8", "replace")
+        out["about_dialog"] = "veilfinch.com" in t and "librewolf.net" not in t.lower()
+    tz = zipfile.ZipFile(toolkit_jar)
+    if "modules/AppConstants.sys.mjs" in tz.namelist():
+        t = tz.read("modules/AppConstants.sys.mjs").decode("utf-8", "replace")
+        out["app_constants"] = 'MOZ_APP_NAME: "veilfinch"' in t and 'MOZ_APP_BASENAME: "Veilfinch"' in t
+    if "localization/en-US/toolkit/about/aboutLibreWolf.ftl" in tz.namelist():
+        t = tz.read("localization/en-US/toolkit/about/aboutLibreWolf.ftl").decode("utf-8", "replace")
+        out["about_page"] = "veilfinch.com" in t and "Book of" not in t
+    for p in (os.path.join(engine_dir, "distribution", "veilfinch", "chrome", "userChrome.css"),):
+        if os.path.exists(p):
+            t = open(p, encoding="utf-8").read()
+            out["theme_css"] = "prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
+    return out
 
 
 def zip_dist(stage_root, out_zip, top_name):
@@ -222,6 +432,10 @@ def main(argv):
             argv[4] if len(argv) >= 5 else None,
             argv[5] if len(argv) == 6 else None,
         )
+    elif cmd == "brand-scan" and len(argv) == 3:
+        print(json.dumps(brand_scan(argv[2])))
+    elif cmd == "patch-xul" and len(argv) == 3:
+        patch_xul_identity(argv[2])
     elif cmd == "zip-dist" and len(argv) == 5:
         zip_dist(argv[2], argv[3], argv[4])
     elif cmd == "zip-payload" and len(argv) == 4:

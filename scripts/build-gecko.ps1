@@ -1,4 +1,4 @@
-# Builds the Veilfinch 0.3 "Firefox engine" prototype:
+# Builds the Veilfinch 0.3.1 "Firefox engine" prototype:
 #   - downloads the official LibreWolf portable ZIP (verified with the upstream SHA-256),
 #     the signed AMO add-ons uBlock Origin and ClearURLs, and the test dependencies used
 #     by scripts/verify-gecko.mjs (geckodriver + two CC0 sample videos)
@@ -17,7 +17,7 @@
 
 param(
     [string]$EngineVersion = "162.0.1-1",
-    [string]$AppVersion = "0.3.0",
+    [string]$AppVersion = "0.3.1",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,
@@ -94,9 +94,9 @@ $srcEngine = Join-Path $unpack "librewolf-$EngineVersion\LibreWolf"
 if (-not (Test-Path $srcEngine)) { throw "Unexpected LibreWolf archive layout." }
 Move-Item $srcEngine $engine
 
-Write-Host "== 3/11 Brand the engine"
+Write-Host "== 3/11 Brand the engine (files, icons, app info, private window, taskbar art)"
 Rename-Item (Join-Path $engine "librewolf.exe") "veilfinch-engine.exe"
-Copy-Item (Join-Path $brand "favicon.ico") (Join-Path $engine "librewolf.ico") -Force
+Remove-Item (Join-Path $engine "librewolf.ico") -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $brand "favicon.ico") (Join-Path $engine "veilfinch.ico") -Force
 $exeVersion = "$AppVersion.0"
 
@@ -105,12 +105,76 @@ $exeVersion = "$AppVersion.0"
     --set-file-version $exeVersion `
     --set-product-version $exeVersion `
     --set-version-string "ProductName" "Veilfinch" `
-    --set-version-string "FileDescription" "Veilfinch browser engine (Firefox 162 / Gecko)" `
-    --set-version-string "CompanyName" "Veilfinch prototype" `
-    --set-version-string "LegalCopyright" "Engine: LibreWolf / Mozilla Firefox, MPL-2.0. Veilfinch prototype $AppVersion." `
+    --set-version-string "FileDescription" "Veilfinch browser (Firefox 162 / Gecko)" `
+    --set-version-string "CompanyName" "Veilfinch" `
+    --set-version-string "LegalCopyright" "Engine: LibreWolf / Mozilla Firefox, MPL-2.0. Veilfinch $AppVersion." `
     --set-version-string "InternalName" "veilfinch-engine" `
     --set-version-string "OriginalFilename" "veilfinch-engine.exe"
 if ($LASTEXITCODE -ne 0) { throw "rcedit failed." }
+
+# private_browsing.exe opens Private windows directly; give it the Veilfinch icon and name.
+& $rcedit (Join-Path $engine "private_browsing.exe") `
+    --set-icon (Join-Path $brand "favicon.ico") `
+    --set-file-version $exeVersion `
+    --set-product-version $exeVersion `
+    --set-version-string "ProductName" "Veilfinch" `
+    --set-version-string "FileDescription" "Veilfinch Private Window" `
+    --set-version-string "CompanyName" "Veilfinch" `
+    --set-version-string "LegalCopyright" "Engine: LibreWolf / Mozilla Firefox, MPL-2.0. Veilfinch $AppVersion." `
+    --set-version-string "InternalName" "private_browsing" `
+    --set-version-string "OriginalFilename" "private_browsing.exe"
+if ($LASTEXITCODE -ne 0) { throw "rcedit failed for private_browsing.exe." }
+
+# application.ini is what the engine reports as its name (restart dialog, task manager,
+# crash reports, taskbar groups). It said LibreWolf before.
+$appIniPath = Join-Path $engine "application.ini"
+$appIni = [IO.File]::ReadAllText($appIniPath)
+foreach ($pair in @(@("Vendor", "Veilfinch"), @("Name", "Veilfinch"), @("RemotingName", "veilfinch"), @("Profile", "veilfinch"))) {
+    $key = $pair[0]; $val = $pair[1]
+    if ($appIni -match "(?m)^$key=.*$") {
+        $appIni = [regex]::Replace($appIni, "(?m)^$key=.*$", "$key=$val")
+    } else {
+        $appIni = [regex]::Replace($appIni, "(?m)^\[App\]\r?$", "[App]`r`n$key=$val")
+    }
+}
+[IO.File]::WriteAllText($appIniPath, $appIni, (New-Object Text.UTF8Encoding($false)))
+
+# Start menu / taskbar / pinned tile art (Windows VisualElements = square logos).
+$visSrc = Join-Path $gecko "overlay\visual"
+$visDst = Join-Path $engine "browser\VisualElements"
+New-Item -ItemType Directory -Path $visDst -Force | Out-Null
+foreach ($f in @("VisualElements_150.png", "VisualElements_70.png", "PrivateBrowsing_150.png", "PrivateBrowsing_70.png")) {
+    Copy-Item (Join-Path $visSrc $f) (Join-Path $visDst $f) -Force
+}
+foreach ($manifest in @("firefox.VisualElementsManifest.xml", "private_browsing.VisualElementsManifest.xml")) {
+    $mp = Join-Path $engine $manifest
+    if (Test-Path $mp) {
+        $xml = [IO.File]::ReadAllText($mp).Replace("#14171a", "#0c1712").Replace("#1c1b22", "#0c1712")
+        [IO.File]::WriteAllText($mp, $xml, (New-Object Text.UTF8Encoding($false)))
+    }
+}
+# Windows reads the manifest named after the executable; veilfinch-engine.exe used to be
+# librewolf.exe, which is why pinned tiles still showed the LibreWolf name and logo.
+$engineManifest = Join-Path $engine "firefox.VisualElementsManifest.xml"
+if (Test-Path $engineManifest) {
+    Copy-Item $engineManifest (Join-Path $engine "veilfinch-engine.VisualElementsManifest.xml") -Force
+}
+$launcherManifest = @"
+<Application xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>
+  <VisualElements
+      ShowNameOnSquare150x150Logo='on'
+      Square150x150Logo='browser\VisualElements\VisualElements_150.png'
+      Square70x70Logo='browser\VisualElements\VisualElements_70.png'
+      ForegroundText='light'
+      BackgroundColor='#0c1712'/>
+</Application>
+"@
+[IO.File]::WriteAllText((Join-Path $engine "veilfinch-engine.VisualElementsManifest.xml"), $launcherManifest, (New-Object Text.UTF8Encoding($false)))
+
+# Services.appinfo.name is compiled into xul.dll by LibreWolf; swap the same-length
+# app-name strings so the engine reports Veilfinch (restart dialog, Task Manager).
+& python $tools patch-xul $engine
+if ($LASTEXITCODE -ne 0) { throw "xul.dll identity patch failed." }
 
 Write-Host "== 4/11 Add Veilfinch preferences and extensions"
 Add-Content -Path (Join-Path $engine "librewolf.cfg") -Value (Get-Content (Join-Path $gecko "overlay\veilfinch.cfg") -Raw -Encoding UTF8) -Encoding UTF8
@@ -182,7 +246,7 @@ if (-not $SkipZip) {
 }
 
 Write-Host "== 11/11 Build summary"
-Write-Host "App version $AppVersion, engine $EngineVersion (Firefox 162 / LibreWolf)."
+Write-Host "App version $AppVersion, engine $EngineVersion (Firefox 162 / LibreWolf base)."
 if (Test-Path $setupOut) { Write-Host ("Installer: " + $setupOut + " (" + [math]::Round((Get-Item $setupOut).Length / 1MB, 1) + " MB)") }
 if (Test-Path $zipOut) { Write-Host ("Portable ZIP: " + $zipOut + " (" + [math]::Round((Get-Item $zipOut).Length / 1MB, 1) + " MB)") }
 if (Test-Path (Join-Path $StageRoot "payload.zip")) { Write-Host ("Update payload: " + (Join-Path $StageRoot "payload.zip")) }

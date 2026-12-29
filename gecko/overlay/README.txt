@@ -1,18 +1,19 @@
-VEILFINCH 0.3 for Windows - "Firefox engine" prototype
-======================================================
+VEILFINCH 0.3.1 for Windows - "Firefox engine" prototype
+========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
 
 Veilfinch runs on a real Firefox engine (Gecko 162, through the open-source
-LibreWolf hardened build). Normal windows behave like a fast everyday browser:
-history, cookies, site logins, saved passwords, bookmarks, search suggestions and
-the disk cache are kept between restarts. Private windows (Ctrl+Shift+P) keep no
-history, no search or form history, no cookies and no site data, and uBlock Origin,
-ClearURLs and the Veilfinch start page still protect them.
+LibreWolf 162.0.1-1 hardened build). Normal windows behave like a fast everyday
+browser: history, cookies, site logins, saved passwords, bookmarks, search
+suggestions and the disk cache are kept between restarts. Private windows
+(Ctrl+Shift+P) keep no history, no search or form history, no cookies and no site
+data, and uBlock Origin, ClearURLs and the Veilfinch start page still protect them.
 
-Veilfinch adds its own name and icon everywhere, a Night Ink theme, a start page,
-a launcher with an updater ("Restart to update"), a single-file installer, and
-privacy defaults on top of the engine.
+Veilfinch adds its own name and icon everywhere (window, taskbar and Start pin,
+Private windows, About window, Task Manager), Light and Dark themes, a clean
+start page, a launcher with an updater ("Restart to update"), a single-file
+installer, and privacy defaults on top of the engine.
 
 This is an unsigned early build, not a finished product. Read the whole file and
 veilfinch.com/legal before you use it with anything important.
@@ -20,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.0.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.1.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, and starts Veilfinch. Your profile stays in that folder and is kept when
 you run the installer again. No administrator rights are needed.
@@ -28,6 +29,11 @@ you run the installer again. No administrator rights are needed.
 Portable ZIP: extract the whole folder to a place you can write to (Documents or
 Desktop, not Program Files) and run Veilfinch.exe. The profile is in
 Profiles\Default inside that folder.
+
+Already pinned LibreWolf or an older Veilfinch to the taskbar? Unpin the old
+shortcut and pin the new Veilfinch shortcut from the Start menu or the installer.
+Program files are renamed (librewolf.exe is now veilfinch-engine.exe), so an old
+pin can still point at the old name.
 
 On the very first start the launcher prepares the profile hidden for a few seconds
 (installs the bundled add-ons, sets the start page as homepage), then the browser
@@ -61,23 +67,57 @@ Private windows (Ctrl+Shift+P, or menu > New private window):
   - Saved passwords and bookmarks (stored on this PC) are still available when you
     ask for them; nothing from the Private window is saved back.
 
-Encrypted DNS, strict tracking protection, HTTPS-Only mode, Resist Fingerprinting
-and the rest of the hardening still apply in both kinds of window.
+"Clear history and data when Veilfinch closes" and LibreWolf's old clear-on-shutdown
+defaults are switched off on every start (also in profiles made by older builds),
+so normal windows always keep cookies and history. Only Private windows keep
+nothing.
+
+Encrypted DNS, strict tracking protection, HTTPS-Only mode, targeted Fingerprinting
+Protection and the rest of the hardening still apply in both kinds of window.
+
+
+THEMES AND START PAGE
+---------------------
+- Browser chrome: choose System, Light or Dark in Settings > Appearance > Theme
+  (or the menu > Themes / Add-ons and themes). Veilfinch's own colours follow the
+  choice: Night Ink (dark green, cream text, lime accent) in dark mode, Warm Paper
+  (warm off-white, dark green text) in light mode. If a future engine version
+  changes its internal selectors, the browser still works; only the colours fall
+  back to the standard theme.
+- Start page: a clean, local page with one search box (DuckDuckGo), six compact
+  quick links, your latest 8 bookmarks (updated live) and a small theme button
+  (Auto > Light > Dark). The choice is saved on this PC. The page uses Windows
+  system fonts and loads nothing from the internet; it shows a "Private window"
+  badge in Private windows. Press / to jump to the search box.
+- The start page and the browser theme are separate: the page button changes only
+  the page; the browser chrome follows Settings > Appearance > Theme.
 
 
 WHAT WORKS (AND HOW IT WAS CHECKED)
 -----------------------------------
-- Branding: the browser says Veilfinch in the title bar, the Settings page, the
-  About window, error pages and the start page. Veilfinch still stands on LibreWolf
-  and Firefox (MPL-2.0); LICENSE-NOTICES.txt credits them and lists the changes.
+- Branding: the browser says Veilfinch in the title bar, taskbar/Start pin, Private
+  windows, Settings, the About window, the about:librewolf page (now an about
+  Veilfinch page), error pages, Task Manager (Services.appinfo.name) and the start
+  page. No "LibreWolf" or "Firefox" name is left in the en-US browser/toolkit UI
+  text files, and the logos, wordmark and private-window pictures are Veilfinch
+  art. The user agent is the Firefox 162 one plus a Veilfinch token:
+    Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1
+  so sites that show "Device: PC Firefox - Web Browser" from the user agent show
+  Veilfinch. Internal engine names (librewolf.cfg, librewolf.* prefs) and the
+  LibreWolf/Firefox credits (LICENSE-NOTICES.txt, about:buildconfig, DevTools
+  credits) stay, because this is LibreWolf and Firefox (MPL-2.0) underneath.
 - Firefox add-ons: add-ons from addons.mozilla.org install and run as in Firefox
   (only the three bundled add-ons were exercised in the build check). Open menu
   (three lines) > Add-ons and themes, or Ctrl+Shift+A. Bundled:
-    * uBlock Origin 1.78.2 - blocks ads, trackers and malware hosts. Scored 100/100
-      on adblock-tester.com in the live check. Runs in Private windows too.
+    * uBlock Origin 1.78.2 - blocks ads, trackers and malware hosts. Installed
+      enabled and pinned on the toolbar by default; scored 100/100 on
+      adblock-tester.com in the live check. Runs in Private windows too.
+      (The uBlock button looks grey/dim on the Veilfinch start page and on other
+      browsers' protected pages: Firefox does not let extensions run on its own
+      local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.0 - the local start page (search, quick links and your
-      bookmarks, updated live). Managed by policy; stays installed.
+    * Veilfinch Start 0.3.1 - the local start page (search, quick links, your
+      bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
   Ctrl+B for the toolbar. Your latest bookmarks appear on the start page.
@@ -109,9 +149,16 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   these formats and plays. Widevine DRM is switched on and works in our tests:
   the engine downloaded the Widevine component on demand (version 4.10.3112.0) and
   played an encrypted Shaka Player demo stream (license acquired, 6.78 s played).
-  Netflix, Spotify and Disney+ were not tested with an account. (WebDriver test
-  tools switch off the component update manager, so the build check tests
-  Widevine with a direct launch.)
+- Streaming sites such as Netflix: LibreWolf turns Resist Fingerprinting (RFP) on.
+  RFP makes the browser report rounded screen sizes, a fake timezone and blocked
+  APIs, and streaming sites then reject the session ("session expired", automatic
+  sign-out). Veilfinch leaves RFP OFF by default and keeps Firefox's targeted
+  Fingerprinting Protection (FPP), so sign-in sessions are not broken this way.
+  Netflix was not tested with an account in this build (no test account); the
+  cause of the sign-out is fixed, but account playback itself is unverified. If
+  you prefer the stronger RFP protection, set privacy.resistFingerprinting to true
+  in about:config - some sites, including streaming services, may then sign you
+  out again.
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
   memory media cache, 8 connections per server and session saving once a minute.
   A small headless benchmark against stock Firefox 162 on one PC
@@ -122,15 +169,15 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   This is not a speed win and "faster" remains a goal, not a measured fact.
 - Standard browser features: tabs, downloads, print, PDF viewer, reader mode,
   DuckDuckGo search, translator, bookmarks, history, zoom, developer tools.
-- Settings: every Firefox setting works (Ctrl+,). The Settings page and About
-  window carry the Veilfinch name and icon.
+- Settings: every Firefox setting works (Ctrl+,). The Settings page, the About
+  window and the theme picker carry the Veilfinch name and icons.
 
 
 UPDATES ("RESTART TO UPDATE")
 ----------------------------
 At every start Veilfinch.exe checks https://veilfinch.com/updates/stable.json (also
 when you plan to use only Private windows; the request contains no browsing data,
-only an IP address and the Veilfinch-Updater user agent). The manifest must name an
+only an IP address and a Veilfinch-Updater user agent). The manifest must name an
 https:// URL and a 64-character SHA-256 checksum; anything else is rejected as
 bad-manifest. If a newer version exists the launcher downloads the update ZIP,
 checks its SHA-256 and shows a notification-area icon: "Restart to update to X".
@@ -147,6 +194,15 @@ update is not code-signed, so HTTPS plus the SHA-256 in the manifest is the
 integrity check.
 Without internet, Veilfinch starts normally and silently skips the update check.
 
+Engine security updates (Firefox/LibreWolf): an automated check
+(scripts\check-engine-updates.mjs, run daily by the GitHub workflow
+.github\workflows\engine-update-check.yml and by "npm run engine:check") compares
+the bundled engine with the latest LibreWolf release and its SHA-256, the latest
+Firefox release and the newest Mozilla security advisories. When an update is due
+the workflow fails (GitHub sends a failure e-mail and the job opens a reminder
+issue); the maintainer then follows docs\engine-updates.md. The check only tells
+the maintainer; it does not change your browser.
+
 
 WHAT THE LAUNCHER MANAGES
 -------------------------
@@ -155,9 +211,11 @@ On every start Veilfinch.exe:
   - writes engine\distribution\policies.json so the bundled add-ons load from this
     folder (move or rename the folder freely);
   - copies the theme (distribution\veilfinch\chrome\userChrome.css) into the
-    profile's chrome folder (Night Ink colours);
+    profile's chrome folder (Night Ink in dark mode, Warm Paper in light mode);
   - rewrites the profile's user.js (browser.newtab.preload=false,
-    browser.startup.page=1, browser.startup.homepage = Veilfinch start page).
+    browser.startup.page=1, browser.startup.homepage = Veilfinch start page,
+    clear-on-shutdown off, cookies kept until their own expiry date, and the user
+    agent with the Veilfinch/0.3.1 token).
 Other settings you change in Settings or about:config are not touched. Editing
 user.js or the theme by hand lasts until the next start.
 Command-line helpers (for testers): --prepare-only, --check-update, --apply-update.
@@ -168,10 +226,13 @@ Environment variables: VEILFINCH_PROFILE_DIR (profile folder), VEILFINCH_UPDATE_
 HARDENING (kept on top of LibreWolf's privacy base)
 ---------------------------------------------------
 - Enhanced Tracking Protection: Strict; total cookie protection; query-parameter
-  stripping; trimmed Referer; WebRTC local-IP protection; session-store privacy 2.
-- Resist Fingerprinting on; telemetry, studies, Firefox Home / sponsored content,
-  Pocket, Mozilla suggestions, "More from Mozilla", AI chat and smart features off
-  (many locked by policy); Firefox Accounts / Sync off.
+  stripping; trimmed Referer; WebRTC local-IP protection; session store saves
+  session data for the same site (browser.sessionstore.privacy_level = 1).
+- Targeted Fingerprinting Protection (FPP) on in normal and Private windows; Resist
+  Fingerprinting off by default (see "Streaming sites such as Netflix" above).
+  Telemetry, studies, Firefox Home / sponsored content, Pocket, Mozilla
+  suggestions, "More from Mozilla", AI chat and smart features are off (many locked
+  by policy); Firefox Accounts / Sync off.
 - HTTPS-Only mode; encrypted DNS (DNS-over-HTTPS) to Quad9 with system fallback
   (network.trr.mode = 2) - changeable in Settings.
 - Three protection layers: uBlock Origin, Firefox tracking protection (Strict) and
@@ -191,17 +252,19 @@ same. Use a normal website (adblock-tester.com) to see uBlock at work.
 WHAT THIS BUILD DOES NOT DO
 ---------------------------
 - Paid DRM streaming (Netflix, Spotify, Disney+ ...) was not tested with an
-  account. Widevine works in our tests (see "Video" above).
+  account. Widevine works in our tests and the Resist Fingerprinting cause of
+  Netflix "session expired" is removed, but account playback itself is unverified.
 - It does not hide your IP address. No VPN or relay is included.
 - Chrome extensions do not run (Firefox engine).
 - Not a new engine: Firefox 162 via LibreWolf 162.0.1-1, with Veilfinch's launcher,
-  branding, prefs, theme, policies, installer, updater and start page. Deeper engine
-  work and Veilfinch encrypted sync are future work.
+  branding, prefs, themes, policies, installer, updater and start page. Deeper
+  engine work and Veilfinch encrypted sync are future work.
 - No independent security audit; unsigned; no Microsoft Store listing. Firefox's
   own updater is off (policies); Veilfinch's updater only fetches Veilfinch builds.
 - Windows 10, ARM64, touch, screen readers and multi-monitor setups were not tested.
-- A few LibreWolf links in the Help menu and the LibreWolf FAQ page still mention
-  LibreWolf and are credited as such.
+- Internal engine identifiers still use the upstream name (librewolf.cfg,
+  librewolf.* preferences, some LibreWolf/Firefox credits pages). Credits:
+  LICENSE-NOTICES.txt.
 - Legal documents (veilfinch.com/legal/terms.html, privacy.html) are plain-language
   templates for an early prototype and are not legal advice.
 
@@ -224,21 +287,25 @@ SMOKE TEST (for testers)
 ------------------------
 scripts\verify-gecko.mjs prepares a fresh profile with the real launcher
 (Veilfinch.exe --prepare-only), starts the engine through geckodriver and checks:
-first-run add-on install, start page, theme, hardening prefs, normal-mode settings
-(history kept, cookies kept, disk cache on, search suggestions on, private search
-suggestions off), uBlock Origin / ClearURLs / start page allowed in Private windows,
-Firefox 162 identity, password and DRM config defaults, codecs and real MP4/WebM
-playback, uBlock Origin on adblock-tester.com, ClearURLs stripping, saved-login
-storage and form autofill, bookmarks, history kept after a clean shutdown, data
-persisted across a restart, Veilfinch branding in the engine UI (no "LibreWolf" in
-the checked strings), and the updater (check -> download -> apply) with a local test
-manifest (the test payload contains a real Veilfinch.exe at its root; bad or
-missing SHA-256, non-https URLs and Profiles overwrite attempts are rejected), and a
-live Private window opened through the browser that leaves no history or cookies.
-It also checks Widevine DRM with a direct launch (no WebDriver): the CDM downloads
-and the key system is granted. Import is tested separately by
-scripts\verify-import.mjs (real wizard against synthetic Chrome and Edge profiles)
-and speed by scripts\benchmark.mjs; results are in the project README.md.
+first-run add-on install, start page (copy, clean layout with no web fonts, theme
+switch Auto/Light/Dark, private badge only in Private windows), uBlock Origin
+enabled and pinned on the toolbar, browser theme switch with the Light and Dark
+built-in themes (light + dark toolbar colours from userChrome.css), hardening prefs,
+normal-mode settings (history kept, cookies kept, cookie lifetime, disk cache on,
+search suggestions on, private search suggestions off), Resist Fingerprinting off
+with FPP on, user agent with the Veilfinch token, branding scan (no LibreWolf or
+Firefox names in en-US UI text, Veilfinch brand art, About dialog, about page,
+AppConstants, application.ini, taskbar tile manifests), runtime app name and window
+title, password and DRM config defaults, codecs and real MP4/WebM playback, uBlock
+Origin on adblock-tester.com, ClearURLs stripping, saved-login storage and form
+autofill, bookmarks, history kept after a clean shutdown, data persisted across a
+restart, a live Private window opened through the browser that leaves no history
+or cookies, the updater (check -> download -> apply) with a local test manifest,
+the automated engine security update check (scripts\check-engine-updates.mjs), and
+Widevine DRM with a direct launch (no WebDriver): the CDM downloads and the key
+system is granted. Import is tested separately by scripts\verify-import.mjs (real
+wizard against synthetic Chrome and Edge profiles) and speed by
+scripts\benchmark.mjs; results are in the project README.md.
 
 
 CREDITS, LICENCE AND STATUS
@@ -246,13 +313,13 @@ CREDITS, LICENCE AND STATUS
 Engine and hardening base: LibreWolf 162.0.1-1 and Mozilla Firefox 162 (MPL-2.0).
 Add-ons: uBlock Origin 1.78.2 (GPL-3.0-or-later, unmodified signed XPI from
 addons.mozilla.org), ClearURLs 1.28.0 (LGPL-3.0, unmodified signed XPI).
-Fonts in the start page: Bricolage Grotesque, Manrope, Instrument Serif, JetBrains
-Mono (SIL OFL 1.1). Veilfinch's own code is MIT-licensed (see the GitHub repo
+The start page uses Windows system fonts only; no web fonts are bundled.
+Veilfinch's own code is MIT-licensed (see the GitHub repo
 github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 
 "Veilfinch" and veilfinch.com: the domain veilfinch.com is registered and serves
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.0 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.1 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

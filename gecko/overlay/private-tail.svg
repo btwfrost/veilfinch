@@ -1,0 +1,13 @@
+<!-- veilfinch brand asset: subtle background curve for the private window page -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" preserveAspectRatio="xMaxYMax slice"><title>Veilfinch</title>
+  <defs>
+    <radialGradient id="vf-bg" cx="82%" cy="88%" r="80%">
+      <stop offset="0" stop-color="#d7f36a" stop-opacity="0.16"/>
+      <stop offset="0.55" stop-color="#9bdcb8" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#0c1712" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#vf-bg)"/>
+  <path d="M600 300C520 268 486 204 500 118C548 178 588 216 600 230Z" fill="#d7f36a" fill-opacity="0.08"/>
+  <path d="M600 376C500 352 440 300 412 224C470 262 540 286 600 292Z" fill="#9bdcb8" fill-opacity="0.07"/>
+</svg>

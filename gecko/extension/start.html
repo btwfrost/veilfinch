@@ -3,36 +3,40 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Veilfinch — Start page</title>
     <link rel="icon" href="mark.svg" />
     <link rel="stylesheet" href="start.css" />
   </head>
   <body>
-    <div class="glow" aria-hidden="true"></div>
-    <div class="grid" aria-hidden="true"></div>
-
-    <header class="top">
-      <div class="brand">
-        <img src="mark.svg" alt="" width="34" height="34" />
-        <span class="brand-name">veilfinch</span>
+    <header class="bar">
+      <span class="brand">
+        <img src="mark.svg" alt="" width="26" height="26" />
+        <span>Veilfinch</span>
+      </span>
+      <div class="bar-right">
+        <span id="private-badge" class="badge" hidden>Private window</span>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Theme: Auto" title="Theme: Auto">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path
+              d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
       </div>
-      <span class="pill"><span class="dot"></span>NORMAL + PRIVATE</span>
-      <span class="tagline">Everyday browsing. Private when you want it.</span>
     </header>
 
-    <main>
-      <section class="hero">
-        <p class="eyebrow">YOUR VEILFINCH START PAGE</p>
-        <h1>Normal when you want it.<br /><em>Private when you need it.</em></h1>
-        <p class="lead">
-          Normal windows keep your history, cookies, logins and bookmarks on this PC. Private
-          windows (Ctrl+Shift+P) keep no history, no search history and no cookies — and uBlock
-          Origin still blocks ads and trackers there. ClearURLs strips tracking parameters from
-          the links you open.
-        </p>
+    <main class="wrap">
+      <h1 class="sr-only">Veilfinch start page</h1>
 
+      <section class="search-wrap" aria-label="Search">
         <form id="search-form" class="search" action="https://duckduckgo.com/" method="get" autocomplete="off">
-          <svg class="search-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
             <path d="M16.5 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
@@ -40,76 +44,58 @@
             id="q"
             name="q"
             type="search"
-            placeholder="Search with DuckDuckGo or type a web address"
+            placeholder="Search with DuckDuckGo or enter a web address"
             aria-label="Search with DuckDuckGo"
             autofocus
           />
           <button type="submit">Search</button>
         </form>
-
-        <ul class="chips" aria-label="Privacy status">
-          <li><span class="dot"></span>uBlock Origin in normal + Private</li>
-          <li><span class="dot"></span>HTTPS-first</li>
-          <li><span class="dot"></span>Private windows leave nothing</li>
-          <li><span class="dot"></span>Passwords stay on this PC</li>
-        </ul>
+        <p class="tagline">Search, quick links and your bookmarks. Nothing loads from the internet on this page.</p>
       </section>
 
-      <section class="panel" aria-labelledby="bookmarks-title">
-        <div class="panel-head">
-          <div>
-            <p class="eyebrow">LOCAL BOOKMARKS</p>
-            <h2 id="bookmarks-title">Your bookmarks</h2>
-          </div>
-          <button id="open-bookmarks" class="ghost" type="button">Manage bookmarks</button>
+      <nav class="quick" aria-label="Quick links">
+        <a class="quick-link" href="https://en.wikipedia.org/">
+          <span class="letter tone-0" aria-hidden="true">W</span><span>Wikipedia</span>
+        </a>
+        <a class="quick-link" href="https://news.ycombinator.com/">
+          <span class="letter tone-1" aria-hidden="true">H</span><span>Hacker News</span>
+        </a>
+        <a class="quick-link" href="https://github.com/">
+          <span class="letter tone-2" aria-hidden="true">G</span><span>GitHub</span>
+        </a>
+        <a class="quick-link" href="https://www.reddit.com/">
+          <span class="letter tone-0" aria-hidden="true">R</span><span>Reddit</span>
+        </a>
+        <a class="quick-link" href="https://duckduckgo.com/">
+          <span class="letter tone-2" aria-hidden="true">D</span><span>DuckDuckGo</span>
+        </a>
+        <a class="quick-link" href="https://archive.org/">
+          <span class="letter tone-1" aria-hidden="true">A</span><span>Internet Archive</span>
+        </a>
+      </nav>
+
+      <section class="bookmarks-section" aria-labelledby="bookmarks-title">
+        <div class="section-head">
+          <h2 id="bookmarks-title">Bookmarks</h2>
+          <button id="open-bookmarks" class="text-btn" type="button">Manage bookmarks</button>
         </div>
         <div id="bookmarks" class="bookmarks" aria-live="polite">
           <p class="empty">Loading your bookmarks…</p>
         </div>
         <p id="bookmarks-note" class="note" hidden>
-          Bookmarks are stored only on this PC. Press <kbd>Ctrl</kbd>+<kbd>D</kbd> on any page to add one.
+          Bookmarks are saved on this PC only. Press <kbd>Ctrl</kbd>+<kbd>D</kbd> on any page to add one.
         </p>
       </section>
 
-      <section class="panel" aria-labelledby="quick-title">
-        <div class="panel-head">
-          <div>
-            <p class="eyebrow">QUICK LINKS</p>
-            <h2 id="quick-title">A few good places</h2>
-          </div>
-          <span class="small">These links open only when you click them.</span>
-        </div>
-        <div class="quick">
-          <a class="quick-card" href="https://en.wikipedia.org/">
-            <span class="tile" style="--tile: #d7f36a; --ink: #0c1712">W</span>
-            <span><strong>Wikipedia</strong><small>en.wikipedia.org</small></span>
-          </a>
-          <a class="quick-card" href="https://news.ycombinator.com/">
-            <span class="tile" style="--tile: #ffb067; --ink: #0c1712">H</span>
-            <span><strong>Hacker News</strong><small>news.ycombinator.com</small></span>
-          </a>
-          <a class="quick-card" href="https://github.com/">
-            <span class="tile" style="--tile: #9bdcb8; --ink: #0c1712">G</span>
-            <span><strong>GitHub</strong><small>github.com</small></span>
-          </a>
-          <a class="quick-card" href="https://www.reddit.com/">
-            <span class="tile" style="--tile: #f5f1e6; --ink: #0c1712">R</span>
-            <span><strong>Reddit</strong><small>reddit.com</small></span>
-          </a>
-          <a class="quick-card" href="https://duckduckgo.com/">
-            <span class="tile" style="--tile: #ffb067; --ink: #0c1712">D</span>
-            <span><strong>DuckDuckGo</strong><small>duckduckgo.com</small></span>
-          </a>
-          <a class="quick-card" href="https://archive.org/">
-            <span class="tile" style="--tile: #9bdcb8; --ink: #0c1712">A</span>
-            <span><strong>Internet Archive</strong><small>archive.org</small></span>
-          </a>
-        </div>
-      </section>
+      <p class="privacy-line">
+        Normal when you want it: this browser keeps history, cookies, logins and bookmarks on this PC.
+        Private windows keep nothing — no history, no cookies, and uBlock Origin still blocks ads and
+        trackers there.
+      </p>
     </main>
 
     <footer>
-      <span>Veilfinch 0.3 · Engine: Firefox 162 (LibreWolf hardened base)</span>
+      <span>Veilfinch 0.3.1</span>
       <span>This page runs locally. Nothing is sent anywhere unless you search or open a link.</span>
     </footer>
 

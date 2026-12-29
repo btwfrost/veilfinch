@@ -1,8 +1,13 @@
 # Engine security updates: plan for Veilfinch
 
-Status: **plan, not automation**. Today engine updates are a manual process for
-one maintainer. This page says how a Firefox security fix reaches Veilfinch,
-what to do step by step, what targets to aim for, and what is still missing.
+Status: **automated detection, manual update**. A scheduled check
+(`scripts/check-engine-updates.mjs`, run daily by
+`.github/workflows/engine-update-check.yml`) compares the pinned engine with the
+latest LibreWolf release and the latest Mozilla Firefox security advisories, and
+fails (sending a GitHub e-mail and opening a reminder issue) when an engine update
+is due. Rebuilding, verifying and publishing stay manual for one maintainer. This
+page says how a Firefox security fix reaches Veilfinch, what to do step by step,
+what targets to aim for, and what is still missing.
 
 ## What Veilfinch ships
 
@@ -33,8 +38,8 @@ what to do step by step, what targets to aim for, and what is still missing.
    advisory page). LibreWolf usually ships within hours to a few days of a
    Firefox release. Some LibreWolf releases also contain LibreWolf-specific
    fixes or preference changes.
-3. **Veilfinch** follows LibreWolf. There is no automatic notification today;
-   checking is manual.
+3. **Veilfinch** follows LibreWolf. A daily automated check watches both upstream
+   sources (see "Automated update check" below); the rebuild itself is manual.
 
 ## The gap we must be honest about
 
@@ -46,6 +51,37 @@ stays open). For a critical, actively exploited bug this gap can be days. A
 future version can shorten the last step (see "Automation options") but cannot
 make it zero without a signed auto-update path or a different engine-update
 design.
+
+## Automated update check (built)
+
+`scripts/check-engine-updates.mjs` (also `npm run engine:check`) reads
+`$EngineVersion` and `$lwSha` from `scripts/build-gecko.ps1` and compares them with:
+
+- the latest LibreWolf release tag (`https://librewolf.dev/api/v1/repos/librewolf/bsys6/releases/latest`)
+  and the published SHA-256 of its Windows portable ZIP
+  (`https://dl.librewolf.net/librewolf/<tag>/librewolf-<tag>-windows-x86_64-portable.zip.sha256sum`);
+- the latest stable Firefox release (`https://product-details.mozilla.org/1.0/firefox_versions.json`)
+  and its `is_security_driven` flag (`https://product-details.mozilla.org/1.0/firefox.json`);
+- the newest stable Firefox advisory title on
+  `https://www.mozilla.org/en-US/security/advisories/` ("Security Vulnerabilities
+  fixed in Firefox X"; ESR and Thunderbird advisories are ignored).
+
+Exit codes: `0` engine current (a newer Firefox release without a newer security
+advisory is reported as a note, not a failure), `1` update due (newer LibreWolf tag,
+pinned SHA-256 does not match the published one, or a newer Firefox security
+advisory than the bundled Firefox version), `2` the check could not reach or parse
+a source. The job is run every day at 06:17 UTC and on demand in GitHub Actions
+(`.github/workflows/engine-update-check.yml`). On failure GitHub sends the owner a
+failure e-mail and the workflow opens an issue titled "Engine security update due"
+(or comments on the existing open one) with the check output and run link.
+
+Limits of the check: it compares version numbers and the advisory list only; it does
+not read the LibreWolf release notes, does not track LibreWolf-specific advisories,
+does not watch ESR lines, and does not rebuild or publish anything. A LibreWolf
+build can take hours to days after a Firefox release, so the check can report
+`0` while a Firefox security release is out and LibreWolf has not shipped yet (the
+note names the newer Firefox version). If the check itself cannot reach the
+internet, it exits `2` and the workflow still fails, so a broken check is noticed.
 
 ## Update procedure (manual, today)
 
@@ -129,13 +165,13 @@ slips, say so in the release notes.
 
 ## Automation options for later
 
-None of these are built yet. They are listed in the order that gives the most
-value for the least risk:
+These are listed in the order that gives the most value for the least risk:
 
-1. **Watch and notify (low effort, no risk).** A local script or scheduled job
-   that checks the LibreWolf latest release version against `$EngineVersion` in
-   `build-gecko.ps1`, plus the Mozilla security advisories feed, and opens an
-   issue or prints a reminder. Removes the "we did not notice" gap.
+1. **Watch and notify (built, see "Automated update check").** The daily GitHub
+   Actions job compares the LibreWolf latest release and SHA-256 plus the Mozilla
+   security advisories with the pinned engine and opens a reminder issue. Removes
+   the "we did not notice" gap. Still open: a notification outside GitHub (for
+   example an e-mail to another address) and watching LibreWolf's own advisories.
 2. **Hash and version check in the build script (small).** When a version is
    bumped, have the script fail if the LibreWolf SHA-256 is not the one fetched
    from LibreWolf's release metadata (manual copy/paste errors).

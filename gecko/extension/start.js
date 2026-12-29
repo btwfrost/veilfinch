@@ -1,12 +1,80 @@
 'use strict';
 
 (function () {
-  var TILE_COLORS = ['#d7f36a', '#ffb067', '#9bdcb8', '#f5f1e6'];
+  var THEME_KEY = 'veilfinch.start.theme';
+  var THEME_ICONS = {
+    auto: '<circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4Z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    dark: '<path d="M20 14.6A8.4 8.4 0 0 1 9.4 4a8.4 8.4 0 1 0 10.6 10.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  };
+  var THEME_ORDER = ['auto', 'light', 'dark'];
+
   var bookmarksEl = document.getElementById('bookmarks');
   var noteEl = document.getElementById('bookmarks-note');
   var manageBtn = document.getElementById('open-bookmarks');
   var searchInput = document.getElementById('q');
+  var themeBtn = document.getElementById('theme-toggle');
+  var privateBadge = document.getElementById('private-badge');
+  var root = document.documentElement;
+  var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
+  /* ---------- Theme: Auto / Light / Dark ---------- */
+  function storedTheme() {
+    try {
+      var value = window.localStorage.getItem(THEME_KEY);
+      if (THEME_ORDER.indexOf(value) >= 0) return value;
+    } catch (error) {}
+    return 'auto';
+  }
+
+  function resolvedTheme(mode) {
+    if (mode === 'light' || mode === 'dark') return mode;
+    return media && media.matches ? 'dark' : 'light';
+  }
+
+  function applyTheme(mode) {
+    root.setAttribute('data-theme', resolvedTheme(mode));
+    if (!themeBtn) return;
+    var label = 'Theme: ' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' (click to change)';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.title = label;
+    themeBtn.setAttribute('data-mode', mode);
+    var icon = themeBtn.querySelector('svg');
+    if (icon) icon.innerHTML = THEME_ICONS[mode];
+  }
+
+  var currentMode = storedTheme();
+  applyTheme(currentMode);
+
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      currentMode = THEME_ORDER[(THEME_ORDER.indexOf(currentMode) + 1) % THEME_ORDER.length];
+      try {
+        window.localStorage.setItem(THEME_KEY, currentMode);
+      } catch (error) {}
+      applyTheme(currentMode);
+    });
+  }
+
+  if (media) {
+    var onSchemeChange = function () {
+      if (currentMode === 'auto') applyTheme('auto');
+    };
+    if (media.addEventListener) media.addEventListener('change', onSchemeChange);
+    else if (media.addListener) media.addListener(onSchemeChange);
+  }
+
+  /* ---------- Private window marker ---------- */
+  var isPrivate = false;
+  try {
+    isPrivate = !!(typeof browser !== 'undefined' && browser.extension && browser.extension.inIncognitoContext);
+  } catch (error) {}
+  if (isPrivate) {
+    document.body.classList.add('private');
+    if (privateBadge) privateBadge.hidden = false;
+  }
+
+  /* ---------- Bookmarks ---------- */
   function hostOf(url) {
     try {
       return new URL(url).hostname.replace(/^www\./, '');
@@ -27,12 +95,12 @@
     card.title = item.title + ' — ' + item.url;
 
     var tile = document.createElement('span');
-    tile.className = 'tile';
+    tile.className = 'letter tone-' + (index % 3);
+    tile.setAttribute('aria-hidden', 'true');
     tile.textContent = letterOf(item.title, item.url);
-    tile.style.setProperty('--tile', TILE_COLORS[index % TILE_COLORS.length]);
-    tile.style.setProperty('--ink', '#0c1712');
 
     var text = document.createElement('span');
+    text.className = 'bm-text';
     var strong = document.createElement('strong');
     strong.textContent = item.title || hostOf(item.url);
     var small = document.createElement('small');
@@ -117,10 +185,15 @@
     });
   }
 
+  /* ---------- Keyboard shortcuts ---------- */
   document.addEventListener('keydown', function (event) {
-    if (event.key === '/' && document.activeElement !== searchInput) {
+    var active = document.activeElement;
+    if (event.key === '/' && active !== searchInput) {
       event.preventDefault();
       searchInput.focus();
+    } else if (event.key === 'Escape' && active === searchInput) {
+      searchInput.value = '';
+      searchInput.blur();
     }
   });
 

@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Veilfinch Start",
-  "version": "0.3.0",
-  "description": "Veilfinch private start page: DuckDuckGo search, quick links and your local bookmarks.",
+  "version": "0.3.1",
+  "description": "Veilfinch start page: DuckDuckGo search, quick links, your local bookmarks and a Light, Dark or Auto theme.",
   "browser_specific_settings": {
     "gecko": {
       "id": "veilfinch-start@veilfinch.local",

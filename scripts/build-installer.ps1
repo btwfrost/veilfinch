@@ -1,6 +1,6 @@
 # Builds the single-file Veilfinch installer EXE and the update payload from a staged build:
 #   - <StageRoot>\payload.zip                       (app files, no Profiles / updates; also used by the updater)
-#   - public\downloads\Veilfinch-Setup-0.3.0.exe   (installer with payload.zip embedded)
+#   - public\downloads\Veilfinch-Setup-0.3.1.exe   (installer with payload.zip embedded)
 #
 # Usage (usually called by build-gecko.ps1; can be run alone after a build):
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1
@@ -8,7 +8,7 @@
 # Requirements: Windows 10/11 x64, Python 3, .NET Framework csc.exe.
 
 param(
-    [string]$Version = "0.3.0",
+    [string]$Version = "0.3.1",
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [string]$OutFile = ""
 )

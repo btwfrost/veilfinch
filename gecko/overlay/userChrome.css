@@ -1,90 +1,193 @@
 /* Veilfinch 0.3 — userChrome theme (managed by the Veilfinch launcher).
- * Paints the browser chrome in the Veilfinch palette (Night Ink + Lark Lime)
- * on top of the engine's dark theme. If a future engine version changes its
- * selectors, the browser still works; only these colours would fall back. */
+ *
+ * Follows the browser theme the user picks in Settings > Appearance > Theme
+ * (System, Light or Dark): Night Ink in dark mode, Warm Paper in light mode.
+ * If a future engine version changes its selectors, the browser still works;
+ * only these colours would fall back.
+ */
 
 :root {
-  --lwt-accent-color: #0b1510 !important;
-  --lwt-accent-color-inactive: #0b1510 !important;
-  --lwt-text-color: #f5f1e6 !important;
-  --toolbar-bgcolor: #0f1d17 !important;
-  --toolbar-color: #f5f1e6 !important;
-  --lwt-toolbarbutton-icon-fill: #e6e1d2 !important;
-  --toolbarbutton-icon-fill: #e6e1d2 !important;
-  --lwt-toolbarbutton-icon-fill-attention: #d7f36a !important;
-  --toolbarbutton-icon-fill-attention: #d7f36a !important;
-  --tab-selected-bgcolor: #1a2c23 !important;
-  --lwt-selected-tab-background-color: #1a2c23 !important;
-  --lwt-tab-text: #b8c5bb !important;
-  --tab-selected-textcolor: #f5f1e6 !important;
-  --lwt-toolbar-field-background-color: #13241c !important;
-  --lwt-toolbar-field-color: #f5f1e6 !important;
-  --lwt-toolbar-field-border-color: transparent !important;
-  --lwt-toolbar-field-focus: #182c22 !important;
-  --lwt-toolbar-field-highlight: #d7f36a !important;
-  --toolbar-field-background-color: #13241c !important;
-  --toolbar-field-color: #f5f1e6 !important;
-  --toolbar-field-focus-background-color: #182c22 !important;
-  --toolbar-field-focus-color: #f5f1e6 !important;
-  --toolbar-field-border-color: transparent !important;
-  --urlbar-box-bgcolor: #13241c !important;
-  --urlbar-box-hover-bgcolor: #1b3227 !important;
-  --tab-line-color: #d7f36a !important;
-  --focus-outline-color: #d7f36a !important;
-  --lwt-tabs-border-color: transparent !important;
-  --tabs-border-color: transparent !important;
-  --lwt-additional-images: none !important;
-  --panel-background: #10201a !important;
-  --panel-color: #f5f1e6 !important;
-  --panel-border-color: #22382d !important;
-  --arrowpanel-background: #10201a !important;
-  --arrowpanel-color: #f5f1e6 !important;
-  --arrowpanel-border-color: #22382d !important;
-  --chrome-content-separator-color: #1c2f26 !important;
+  color-scheme: light dark;
 }
 
-#navigator-toolbox {
-  background-image: none !important;
-  background-color: #0b1510 !important;
+/* ---------- Dark theme: Night Ink + Lark Lime ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lwt-accent-color: #0b1510 !important;
+    --lwt-accent-color-inactive: #0b1510 !important;
+    --lwt-text-color: #f5f1e6 !important;
+    --toolbar-bgcolor: #0f1d17 !important;
+    --toolbar-color: #f5f1e6 !important;
+    --lwt-toolbarbutton-icon-fill: #e6e1d2 !important;
+    --toolbarbutton-icon-fill: #e6e1d2 !important;
+    --lwt-toolbarbutton-icon-fill-attention: #d7f36a !important;
+    --toolbarbutton-icon-fill-attention: #d7f36a !important;
+    --tab-selected-bgcolor: #1a2c23 !important;
+    --lwt-selected-tab-background-color: #1a2c23 !important;
+    --lwt-tab-text: #b8c5bb !important;
+    --tab-selected-textcolor: #f5f1e6 !important;
+    --lwt-toolbar-field-background-color: #13241c !important;
+    --lwt-toolbar-field-color: #f5f1e6 !important;
+    --lwt-toolbar-field-border-color: transparent !important;
+    --lwt-toolbar-field-focus: #182c22 !important;
+    --lwt-toolbar-field-highlight: #d7f36a !important;
+    --toolbar-field-background-color: #13241c !important;
+    --toolbar-field-color: #f5f1e6 !important;
+    --toolbar-field-focus-background-color: #182c22 !important;
+    --toolbar-field-focus-color: #f5f1e6 !important;
+    --toolbar-field-border-color: transparent !important;
+    --urlbar-box-bgcolor: #13241c !important;
+    --urlbar-box-hover-bgcolor: #1b3227 !important;
+    --tab-line-color: #d7f36a !important;
+    --focus-outline-color: #d7f36a !important;
+    --lwt-tabs-border-color: transparent !important;
+    --tabs-border-color: transparent !important;
+    --lwt-additional-images: none !important;
+    --panel-background: #10201a !important;
+    --panel-color: #f5f1e6 !important;
+    --panel-border-color: #22382d !important;
+    --arrowpanel-background: #10201a !important;
+    --arrowpanel-color: #f5f1e6 !important;
+    --arrowpanel-border-color: #22382d !important;
+    --chrome-content-separator-color: #1c2f26 !important;
+    --toolbar-bg-image: none !important;
+    --lwt-toolbar-field-highlight-text: #0b1510 !important;
+  }
+
+  #navigator-toolbox {
+    background-image: none !important;
+    background-color: #0b1510 !important;
+  }
+
+  #TabsToolbar,
+  #nav-bar {
+    background-image: none !important;
+    background-color: #0f1d17 !important;
+  }
+
+  #nav-bar {
+    border-top: 1px solid #1c2f26 !important;
+    box-shadow: none !important;
+  }
+
+  .tab-background:not([selected="true"]) {
+    background-color: transparent !important;
+  }
+
+  .tab-background[selected="true"] {
+    background-color: #1a2c23 !important;
+    background-image: none !important;
+    outline: 1px solid rgba(215, 243, 106, 0.22) !important;
+    outline-offset: -1px;
+  }
+
+  .tabbrowser-tab:not([selected="true"]) .tab-label {
+    color: #b8c5bb !important;
+  }
+
+  #urlbar:not([open]) > #urlbar-background,
+  #searchbar {
+    background-color: #13241c !important;
+    border-color: transparent !important;
+  }
+
+  #urlbar:not([open]) > #urlbar-background:hover {
+    background-color: #16291f !important;
+  }
+
+  #urlbar[open] > #urlbar-background {
+    background-color: #10201a !important;
+    border-color: rgba(215, 243, 106, 0.35) !important;
+  }
 }
 
-#TabsToolbar {
-  background-color: #0b1510 !important;
-}
+/* ---------- Light theme: Warm Paper + Deep Pine ---------- */
+@media (prefers-color-scheme: light) {
+  :root {
+    --lwt-accent-color: #efe9dc !important;
+    --lwt-accent-color-inactive: #f3eee3 !important;
+    --lwt-text-color: #12211a !important;
+    --toolbar-bgcolor: #faf6ec !important;
+    --toolbar-color: #12211a !important;
+    --lwt-toolbarbutton-icon-fill: #2a3d33 !important;
+    --toolbarbutton-icon-fill: #2a3d33 !important;
+    --lwt-toolbarbutton-icon-fill-attention: #3f6b2f !important;
+    --toolbarbutton-icon-fill-attention: #3f6b2f !important;
+    --tab-selected-bgcolor: #ffffff !important;
+    --lwt-selected-tab-background-color: #ffffff !important;
+    --lwt-tab-text: #44574c !important;
+    --tab-selected-textcolor: #12211a !important;
+    --lwt-toolbar-field-background-color: #ffffff !important;
+    --lwt-toolbar-field-color: #12211a !important;
+    --lwt-toolbar-field-border-color: rgba(12, 23, 18, 0.16) !important;
+    --lwt-toolbar-field-focus: #ffffff !important;
+    --lwt-toolbar-field-highlight: #d7f36a !important;
+    --toolbar-field-background-color: #ffffff !important;
+    --toolbar-field-color: #12211a !important;
+    --toolbar-field-focus-background-color: #ffffff !important;
+    --toolbar-field-focus-color: #12211a !important;
+    --toolbar-field-border-color: rgba(12, 23, 18, 0.16) !important;
+    --urlbar-box-bgcolor: #f2eee3 !important;
+    --urlbar-box-hover-bgcolor: #e9e3d4 !important;
+    --tab-line-color: #4c7a33 !important;
+    --focus-outline-color: #4c6a2e !important;
+    --lwt-tabs-border-color: transparent !important;
+    --tabs-border-color: transparent !important;
+    --lwt-additional-images: none !important;
+    --panel-background: #ffffff !important;
+    --panel-color: #12211a !important;
+    --panel-border-color: rgba(12, 23, 18, 0.14) !important;
+    --arrowpanel-background: #ffffff !important;
+    --arrowpanel-color: #12211a !important;
+    --arrowpanel-border-color: rgba(12, 23, 18, 0.14) !important;
+    --chrome-content-separator-color: rgba(12, 23, 18, 0.14) !important;
+    --toolbar-bg-image: none !important;
+    --lwt-toolbar-field-highlight-text: #12211a !important;
+  }
 
-#nav-bar {
-  background-color: #0f1d17 !important;
-  background-image: none !important;
-  border-top: 1px solid #1c2f26 !important;
-  box-shadow: none !important;
-}
+  #navigator-toolbox {
+    background-image: none !important;
+    background-color: #efe9dc !important;
+  }
 
-.tab-background:not([selected="true"]) {
-  background-color: transparent !important;
-}
+  #TabsToolbar {
+    background-color: #efe9dc !important;
+  }
 
-.tab-background[selected="true"] {
-  background-color: #1a2c23 !important;
-  background-image: none !important;
-  outline: 1px solid rgba(215, 243, 106, 0.22) !important;
-  outline-offset: -1px;
-}
+  #nav-bar {
+    background-image: none !important;
+    background-color: #faf6ec !important;
+    border-top: 1px solid rgba(12, 23, 18, 0.1) !important;
+    box-shadow: none !important;
+  }
 
-.tabbrowser-tab:not([selected="true"]) .tab-label {
-  color: #b8c5bb !important;
-}
+  .tab-background:not([selected="true"]) {
+    background-color: transparent !important;
+  }
 
-#urlbar:not([open]) > #urlbar-background,
-#searchbar {
-  background-color: #13241c !important;
-  border-color: transparent !important;
-}
+  .tab-background[selected="true"] {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    outline: 1px solid rgba(12, 23, 18, 0.1) !important;
+    outline-offset: -1px;
+  }
 
-#urlbar:not([open]) > #urlbar-background:hover {
-  background-color: #16291f !important;
-}
+  .tabbrowser-tab:not([selected="true"]) .tab-label {
+    color: #44574c !important;
+  }
 
-#urlbar[open] > #urlbar-background {
-  background-color: #10201a !important;
-  border-color: rgba(215, 243, 106, 0.35) !important;
+  #urlbar:not([open]) > #urlbar-background,
+  #searchbar {
+    background-color: #ffffff !important;
+    border-color: rgba(12, 23, 18, 0.14) !important;
+  }
+
+  #urlbar:not([open]) > #urlbar-background:hover {
+    background-color: #ffffff !important;
+  }
+
+  #urlbar[open] > #urlbar-background {
+    background-color: #ffffff !important;
+    border-color: rgba(76, 122, 51, 0.45) !important;
+  }
 }

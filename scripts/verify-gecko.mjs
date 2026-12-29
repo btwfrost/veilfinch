@@ -320,7 +320,7 @@ function queryDb(dbFile, sql, params = []) {
  */
 function cfgLastSetting(cfgText, pref) {
   const escaped = pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(defaultPref|lockPref)\\(\"${escaped}\",\\s*([^)]+?)\\);`, 'g');
+  const re = new RegExp(`(defaultPref|pref|lockPref)\\(\"${escaped}\",\\s*([^)]+?)\\);`, 'g');
   let last = null;
   let m;
   while ((m = re.exec(cfgText))) last = { kind: m[1], value: m[2].trim() };
@@ -342,6 +342,7 @@ try {
   check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondMs < 5000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}`);
   const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
   check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
+  check('user.js keeps normal-window data and adds the Veilfinch user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0 Veilfinch\/0\.3\.1"\);/.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
   let addonsOnDisk = [];
   try {
     addonsOnDisk = JSON.parse(readFileSync(join(profileDir, 'extensions.json'), 'utf8')).addons || [];
@@ -386,41 +387,51 @@ try {
   );
   check('Browser starts in a normal window (not permanent private mode)', privatePolicy.permanentPrivate === false && privatePolicy.autostart === false, `permanentPrivate=${privatePolicy.permanentPrivate}, autostart=${privatePolicy.autostart}`);
 
-  // Branding: the engine's own en-US UI strings (Settings, error pages, About, titles)
-  // must say Veilfinch. Scanned inside browser/omni.ja and the toolkit omni.ja.
-  const brandPy = [
-    'import zipfile, re, sys, json',
-    'out = {}',
-    'for path, label in [(sys.argv[1], "browser"), (sys.argv[2], "toolkit")]:',
-    '    z = zipfile.ZipFile(path)',
-    '    files = 0; vf = 0; hits = []',
-    '    for n in z.namelist():',
-    '        low = n.lower()',
-    '        if not low.endswith((".ftl", ".dtd", ".properties", ".html", ".xhtml")): continue',
-    '        if "/en-us/" not in low or low.endswith("librewolf.html"): continue',
-    '        if not (low.startswith("localization/") or low.startswith("chrome/en-us/")): continue',
-    '        files += 1',
-    '        t = z.read(n).decode("utf-8", "replace")',
-    '        if "Veilfinch" in t: vf += 1',
-    '        c = t.count("LibreWolf")',
-    '        if c: hits.append(n + ":" + str(c))',
-    '    out[label] = {"files": files, "veilfinch": vf, "hits": hits}',
-    'print(json.dumps(out))',
-  ].join('\n');
-  const brandRun = spawnSync('python', ['-c', brandPy, join(STAGE, 'engine', 'browser', 'omni.ja'), join(STAGE, 'engine', 'omni.ja')], { encoding: 'utf8' });
+  // Branding: no LibreWolf or Firefox names in the engine's en-US UI strings, brand
+  // art, About dialog, about:librewolf page, AppConstants, application.ini and taskbar
+  // tiles. Scanned by scripts/gecko_tools.py brand-scan (browser + toolkit omni.ja).
+  const brandRun = spawnSync('python', [join(HERE, 'gecko_tools.py'), 'brand-scan', join(STAGE, 'engine')], { encoding: 'utf8' });
   let brand = null;
   try {
     brand = JSON.parse((brandRun.stdout || '').trim());
   } catch {
     brand = null;
   }
-  const bHits = brand ? [...brand.browser.hits, ...brand.toolkit.hits] : ['scan failed'];
+  const brandMissingAssets = brand ? Object.entries(brand.assets).filter(([, ok]) => !ok).map(([k]) => k) : ['scan failed'];
   check(
-    'Engine UI strings say Veilfinch (en-US browser + toolkit omni.ja)',
-    Boolean(brand) && brand.browser.files > 50 && brand.toolkit.files > 20 && brand.browser.veilfinch >= 5 && brand.toolkit.veilfinch >= 2 && bHits.length === 0,
-    brand ? `browser ${brand.browser.files} files/${brand.browser.veilfinch} Veilfinch, toolkit ${brand.toolkit.files} files/${brand.toolkit.veilfinch} Veilfinch, LibreWolf left: ${bHits.length}` : `scan error: ${(brandRun.stderr || '').slice(0, 200)}`
+    'Engine UI text says Veilfinch: no LibreWolf or Firefox names left in en-US browser + toolkit strings',
+    Boolean(brand) && brand.librewolf_ui.length === 0 && brand.firefox_ui.length === 0,
+    brand ? `LibreWolf hits: ${brand.librewolf_ui.length}, Firefox hits: ${brand.firefox_ui.length}${brand.librewolf_ui.length + brand.firefox_ui.length ? ' (' + [...brand.librewolf_ui, ...brand.firefox_ui].slice(0, 6).join(', ') + ')' : ''}` : `scan error: ${(brandRun.stderr || '').slice(0, 200)}`
   );
-  if (bHits.length) note('LibreWolf strings still in engine en-US text files', bHits.slice(0, 8).join(', '));
+  check(
+    'Brand art is Veilfinch: logo, wordmark, private-window pictures and app icons',
+    Boolean(brand) && brandMissingAssets.length === 0,
+    brand ? `${Object.keys(brand.assets).length - brandMissingAssets.length}/${Object.keys(brand.assets).length} brand files carry the Veilfinch art${brandMissingAssets.length ? '; missing: ' + brandMissingAssets.slice(0, 6).join(', ') : ''}` : 'scan failed'
+  );
+  check(
+    'App identity is Veilfinch: AppConstants, About dialog link, about page and theme CSS',
+    Boolean(brand) && brand.app_constants && brand.about_dialog && brand.about_page && brand.theme_css,
+    brand ? `appConstants=${brand.app_constants}, aboutDialog=${brand.about_dialog}, aboutPage=${brand.about_page}, themeCss=${brand.theme_css}` : 'scan failed'
+  );
+  const appIni = readFileSync(join(STAGE, 'engine', 'application.ini'), 'utf8');
+  check(
+    'application.ini reports Veilfinch (Name, RemotingName, Profile)',
+    /^Name=Veilfinch$/m.test(appIni) && /^RemotingName=veilfinch$/m.test(appIni) && /^Profile=veilfinch$/m.test(appIni),
+    (appIni.match(/^Name=.*$/m) || [''])[0]
+  );
+  const visManifest = existsSync(join(STAGE, 'engine', 'veilfinch-engine.VisualElementsManifest.xml')) ? readFileSync(join(STAGE, 'engine', 'veilfinch-engine.VisualElementsManifest.xml'), 'utf8') : '';
+  const visArtOk = ['VisualElements_150.png', 'VisualElements_70.png', 'PrivateBrowsing_150.png', 'PrivateBrowsing_70.png'].every((f) => existsSync(join(STAGE, 'engine', 'browser', 'VisualElements', f)));
+  check(
+    'Taskbar / Start tile art and manifests use Veilfinch art and #0c1712 (no librewolf.ico)',
+    visArtOk && visManifest.includes("BackgroundColor='#0c1712'") && visManifest.includes('veilfinch') === false && visManifest.includes('VisualElements_150.png') && !existsSync(join(STAGE, 'engine', 'librewolf.ico')),
+    `visual elements present=${visArtOk}, engine manifest=${visManifest ? 'present' : 'missing'}, librewolf.ico=${existsSync(join(STAGE, 'engine', 'librewolf.ico')) ? 'present' : 'absent'}`
+  );
+  const appInfo = await chromeEval('return { name: Services.appinfo.name, version: Services.appinfo.version, appName: AppConstants.MOZ_APP_NAME, base: AppConstants.MOZ_APP_BASENAME, title: document.title };');
+  check(
+    'Engine reports itself as Veilfinch at runtime (Services.appinfo.name and window title)',
+    appInfo.name === 'Veilfinch' && appInfo.appName === 'veilfinch' && appInfo.base === 'Veilfinch' && /^Veilfinch/.test(appInfo.title) && !/librewolf/i.test(appInfo.title),
+    JSON.stringify(appInfo)
+  );
 
   const newTab = await chromeEval(
     `const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs");
@@ -432,10 +443,45 @@ try {
   check('userChrome theme copied into profile', existsSync(join(profileDir, 'chrome', 'userChrome.css')), '');
   const startHtmlPath = join(ROOT, 'gecko', 'extension', 'start.html');
   const startHtml = existsSync(startHtmlPath) ? readFileSync(startHtmlPath, 'utf8') : '';
+  const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.1/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
+  );
+  check(
+    'Start page is self-contained and clean: no web fonts or external assets, has theme switch and private badge',
+    /id="theme-toggle"/.test(startHtml) && /id="private-badge"/.test(startHtml) && /data-theme/.test(startCss) && /prefers-color-scheme: dark/.test(startCss) && !/fonts\.googleapis|fonts\.gstatic|@font-face|\.woff/i.test(startHtml + startCss) && !existsSync(join(ROOT, 'gecko', 'extension', 'fonts')),
+    ''
+  );
+
+  // Start page theme switch: Auto -> Light -> Dark, saved in localStorage.
+  await goto(prime.homePage, 1200);
+  const startUi = await asyncEval(
+    `const btn = document.getElementById("theme-toggle");
+     const root = document.documentElement;
+     const before = { theme: root.getAttribute("data-theme"), mode: btn ? btn.getAttribute("data-mode") : null, bg: getComputedStyle(document.body).backgroundColor };
+     if (!btn) return { ok: false, before };
+     btn.click();
+     const after1 = { theme: root.getAttribute("data-theme"), mode: btn.getAttribute("data-mode"), bg: getComputedStyle(document.body).backgroundColor };
+     btn.click();
+     const after2 = { theme: root.getAttribute("data-theme"), mode: btn.getAttribute("data-mode"), bg: getComputedStyle(document.body).backgroundColor };
+     const saved = localStorage.getItem("veilfinch.start.theme");
+     const privateMarked = document.body.classList.contains("private");
+     const badgeHidden = document.getElementById("private-badge").hidden;
+     // Reset to Auto for the rest of the run.
+     btn.click();
+     return { ok: true, before, after1, after2, saved, privateMarked, badgeHidden };`
+  );
+  check(
+    'Start page theme switch works (Auto -> Light -> Dark) and changes the colours',
+    startUi.ok && startUi.after1.mode === 'light' && startUi.after1.theme === 'light' && startUi.after2.mode === 'dark' && startUi.after2.theme === 'dark' && startUi.after1.bg !== startUi.after2.bg && startUi.saved === 'dark',
+    startUi.ok ? `bg ${startUi.before.bg} -> ${startUi.after1.bg} (light) -> ${startUi.after2.bg} (dark)` : 'theme button missing'
+  );
+  check(
+    'Normal tab on the start page is not marked as a Private window',
+    startUi.ok && startUi.privateMarked === false && startUi.badgeHidden === true,
+    `privateClass=${startUi.privateMarked}, badgeHidden=${startUi.badgeHidden}`
   );
 
   /* 4. Hardening prefs + browser identity */
@@ -446,7 +492,7 @@ try {
      return {
        eme: g("media.eme.enabled"), widevine: g("media.gmp-widevinecdm.enabled"), emeApproval: g("media.eme.require-app-approval"),
        trrMode: i("network.trr.mode"), trrUri: s("network.trr.uri"),
-       rfp: g("privacy.resistFingerprinting"), cbCategory: s("browser.contentblocking.category"),
+       rfp: g("privacy.resistFingerprinting"), fpp: g("privacy.fingerprintingProtection"), cookLifetime: i("network.cookie.lifetimePolicy"), sessionPrivacy: i("browser.sessionstore.privacy_level"), cbCategory: s("browser.contentblocking.category"),
        sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"),
        clearHistory: g("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads"), clearCookies: g("privacy.clearOnShutdown_v2.cookiesAndStorage"),
        clearForm: g("privacy.clearOnShutdown_v2.historyFormDataAndDownloads"), clearCache: g("privacy.clearOnShutdown_v2.cache"), clearSite: g("privacy.clearOnShutdown_v2.siteSettings"),
@@ -461,7 +507,16 @@ try {
   );
   check('Widevine DRM enabled in prefs', prefs.eme === true && prefs.widevine === true && prefs.emeApproval === false, `eme=${prefs.eme}, widevine=${prefs.widevine}`);
   check('DNS-over-HTTPS set to Quad9 (mode 2)', prefs.trrMode === 2 && prefs.trrUri === 'https://dns.quad9.net/dns-query', `mode ${prefs.trrMode}, ${prefs.trrUri}`);
-  check('Resist Fingerprinting on', prefs.rfp === true, '');
+  check(
+    'Resist Fingerprinting off (fixes Netflix "session expired"), targeted FPP on instead',
+    prefs.rfp === false && prefs.fpp === true,
+    `privacy.resistFingerprinting=${prefs.rfp}, privacy.fingerprintingProtection=${prefs.fpp}`
+  );
+  check(
+    'Cookies keep their own expiry date and sessions are saved per site (normal browser behaviour)',
+    prefs.cookLifetime === 0 && prefs.sessionPrivacy === 1,
+    `network.cookie.lifetimePolicy=${prefs.cookLifetime}, browser.sessionstore.privacy_level=${prefs.sessionPrivacy}`
+  );
   check('Enhanced Tracking Protection is Strict', prefs.cbCategory === 'strict', `browser.contentblocking.category=${prefs.cbCategory}`);
   check('HTTPS-Only mode on', prefs.httpsOnly === true, '');
   check(
@@ -507,12 +562,14 @@ try {
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
   const ua = await asyncEval('return navigator.userAgent;');
-  check('Browser reports Firefox 162 engine', /Firefox\/162\.0/.test(ua), ua);
+  check('Browser reports Firefox 162 engine plus the Veilfinch name (Device: PC Veilfinch)', /Firefox\/162\.0/.test(ua) && /Veilfinch\/0\.3\.1/.test(ua), ua);
 
   /* 5. Password manager, autofill and DRM defaults in the shipped config layer.
    * (WebDriver forces the same prefs to false on its default branch while a test
    * session runs, so the effective product defaults are read from the config.) */
   const cfgText = readFileSync(join(STAGE, 'engine', 'librewolf.cfg'), 'utf8');
+  // Prefs that protect saved data in normal windows are set as user prefs on every start
+  // (kind 'pref'), so an old profile cannot keep clearing cookies/history on exit.
   const cfgExpect = [
     ['signon.rememberSignons', 'true'],
     ['signon.autofillForms', 'true'],
@@ -520,14 +577,20 @@ try {
     ['extensions.formautofill.creditCards.enabled', 'true'],
     ['media.eme.enabled', 'true'],
     ['media.gmp-widevinecdm.enabled', 'true'],
+    ['media.gmp-manager.updateEnabled', 'true'],
     ['browser.newtab.preload', 'false'],
     ['xpinstall.signatures.required', 'false'],
-    ['privacy.sanitize.sanitizeOnShutdown', 'false'],
-    ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false'],
-    ['privacy.clearOnShutdown_v2.cookiesAndStorage', 'false'],
-    ['privacy.clearOnShutdown_v2.historyFormDataAndDownloads', 'false'],
-    ['privacy.clearOnShutdown_v2.cache', 'false'],
+    ['privacy.resistFingerprinting', 'false'],
+    ['privacy.fingerprintingProtection', 'true'],
+    ['privacy.sanitize.sanitizeOnShutdown', 'false', 'pref'],
+    ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false', 'pref'],
+    ['privacy.clearOnShutdown_v2.cookiesAndStorage', 'false', 'pref'],
+    ['privacy.clearOnShutdown_v2.historyFormDataAndDownloads', 'false', 'pref'],
+    ['privacy.clearOnShutdown_v2.cache', 'false', 'pref'],
+    ['privacy.clearOnShutdown_v2.siteSettings', 'false', 'pref'],
+    ['network.cookie.lifetimePolicy', '0', 'pref'],
     ['browser.privatebrowsing.autostart', 'false'],
+    ['browser.sessionstore.privacy_level', '1'],
     ['places.history.enabled', 'true'],
     ['browser.formfill.enable', 'true'],
     ['browser.search.suggest.enabled', 'true'],
@@ -537,13 +600,75 @@ try {
     ['browser.cache.disk.enable', 'true'],
     ['browser.cache.disk.capacity', '512000'],
     ['browser.sessionstore.interval', '60000'],
-    ['media.gmp-manager.updateEnabled', 'true'],
+    ['app.support.baseURL', '"https://veilfinch.com/"'],
   ];
   const cfgBad = [];
-  for (const [pref, want] of cfgExpect) {
+  for (const [pref, want, kind = 'defaultPref'] of cfgExpect) {
     const got = cfgLastSetting(cfgText, pref);
-    if (!got || got.kind !== 'defaultPref' || got.value !== want) cfgBad.push(`${pref}=${got ? got.kind + ':' + got.value : 'missing'}`);
+    if (!got || got.kind !== kind || got.value !== want) cfgBad.push(`${pref}=${got ? got.kind + ':' + got.value : 'missing'}`);
   }
+  check(
+    'uBlock Origin is installed enabled by default and pinned on the toolbar',
+    (() => {
+      try {
+        const pol = JSON.parse(readFileSync(join(STAGE, 'engine', 'distribution', 'policies.json'), 'utf8'));
+        const ext = pol.policies.ExtensionSettings || {};
+        const ub = Object.entries(ext).find(([k]) => k === 'uBlock0@raymondhill.net');
+        const active = addons[UBLOCK_ID] && addons[UBLOCK_ID].active === true;
+        return Boolean(ub && ub[1].installation_mode === 'normal_installed' && ub[1].private_browsing === true && active);
+      } catch {
+        return false;
+      }
+    })(),
+    `policy normal_installed + private_browsing, active=${Boolean(addons[UBLOCK_ID] && addons[UBLOCK_ID].active)}`
+  );
+  const ublockUi = await chromeEval(
+    `const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+     const a = await AddonManager.getAddonByID("uBlock0@raymondhill.net");
+     const st = JSON.parse(Services.prefs.getStringPref("browser.uiCustomization.state", "{}"));
+     const placements = st.placements || {};
+     const nav = placements["nav-bar"] || [];
+     const widget = a && a.id === "uBlock0@raymondhill.net" ? "ublock0_raymondhill_net-browser-action" : "";
+     return { userDisabled: a ? a.userDisabled : null, appDisabled: a ? a.appDisabled : null, active: a ? a.isActive : null, pinned: nav.indexOf("ublock0_raymondhill_net-browser-action") >= 0, widget };`
+  );
+  check(
+    'uBlock Origin is enabled for the user (not disabled) and pinned in the toolbar',
+    ublockUi.userDisabled === false && ublockUi.appDisabled === false && ublockUi.active === true && ublockUi.pinned === true,
+    `userDisabled=${ublockUi.userDisabled}, appDisabled=${ublockUi.appDisabled}, active=${ublockUi.active}, pinned=${ublockUi.pinned}`
+  );
+
+  // Browser theme switch (Settings > Appearance > Theme): Light and Dark built-in themes
+  // exist and userChrome.css changes the toolbar colours for each.
+  let themeSwitch = null;
+  try {
+    themeSwitch = await chromeEval(
+      `const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+       const light = await AddonManager.getAddonByID("firefox-compact-light@mozilla.org");
+       const dark = await AddonManager.getAddonByID("firefox-compact-dark@mozilla.org");
+       const fallback = await AddonManager.getAddonByID("default-theme@mozilla.org");
+       const readColors = () => {
+         const cs = getComputedStyle(document.documentElement);
+         const nb = document.getElementById("nav-bar");
+         return { toolbarBg: nb ? getComputedStyle(nb).backgroundColor : "", accent: cs.getPropertyValue("--lwt-accent-color").trim(), field: cs.getPropertyValue("--lwt-toolbar-field-background-color").trim() };
+       };
+       await light.enable();
+       await new Promise((r) => setTimeout(r, 1500));
+       const lightColors = readColors();
+       await dark.enable();
+       await new Promise((r) => setTimeout(r, 1500));
+       const darkColors = readColors();
+       if (fallback) await fallback.enable();
+       await new Promise((r) => setTimeout(r, 1000));
+       return { light: light ? light.isActive : null, dark: dark ? dark.isActive : null, lightColors, darkColors, restored: Services.prefs.getStringPref("extensions.activeThemeID", "") };`
+    );
+  } catch (error) {
+    note('Theme switch test', String((error && error.message) || error).slice(0, 200));
+  }
+  check(
+    'Built-in Light and Dark themes exist and switch the browser chrome colours (userChrome.css light + dark)',
+    Boolean(themeSwitch) && themeSwitch.lightColors.toolbarBg === 'rgb(250, 246, 236)' && themeSwitch.darkColors.toolbarBg === 'rgb(15, 29, 23)' && themeSwitch.lightColors.field !== themeSwitch.darkColors.field,
+    themeSwitch ? `light toolbar ${themeSwitch.lightColors.toolbarBg} / field ${themeSwitch.lightColors.field}, dark toolbar ${themeSwitch.darkColors.toolbarBg} / field ${themeSwitch.darkColors.field}` : 'theme probe failed'
+  );
   check('Ask to save passwords is on (config default)', cfgLastSetting(cfgText, 'signon.rememberSignons')?.value === 'true', '');
   check('Password autofill is on (config default)', cfgLastSetting(cfgText, 'signon.autofillForms')?.value === 'true', '');
   check('Address and credit-card autofill are on (config default)', cfgLastSetting(cfgText, 'extensions.formautofill.addresses.enabled')?.value === 'true' && cfgLastSetting(cfgText, 'extensions.formautofill.creditCards.enabled')?.value === 'true', '');
@@ -811,7 +936,7 @@ try {
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.0', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.1', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/nosha.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/update.zip`, notes: 'test update without checksum' });
@@ -849,7 +974,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.0', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.1', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -903,6 +1028,19 @@ try {
       `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}", .old ${existsSync(join(fakeApp, 'Veilfinch.exe.old')) ? 'still present' : 'removed'}`
     );
   }
+  /* 12b. Automated engine security update check (scripts/check-engine-updates.mjs). */
+  {
+    const upd = spawnSync(process.execPath, [join(HERE, 'check-engine-updates.mjs')], { encoding: 'utf8', timeout: 90000 });
+    const updOut = (upd.stdout || '').trim();
+    const updOk = upd.status === 0 || upd.status === 1;
+    check(
+      'Engine security update check runs (compares bundled engine with LibreWolf and Firefox releases)',
+      updOk && /LibreWolf latest:/.test(updOut) && /Newest Firefox security advisory:/.test(updOut) && /RESULT:/.test(updOut),
+      upd.status === 0 ? 'engine current' : upd.status === 1 ? 'update due' : `exit ${upd.status}: ${(upd.stderr || updOut).slice(0, 160)}`
+    );
+    if (upd.status === 1) note('Engine security update due', updOut.split('\n').filter((l) => /^  - /.test(l)).join(' | ').slice(0, 300));
+  }
+
   /* 13. Widevine/DRM with a direct launch (no WebDriver). geckodriver forces
    * media.gmp-manager.updateEnabled=false, which stops the on-demand CDM download
    * (stock Firefox fails the same way inside WebDriver), so the browser is started

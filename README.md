@@ -12,18 +12,67 @@
 Veilfinch runs on a real Firefox engine (Gecko 162, through the open-source
 LibreWolf 162.0.1-1 hardened build). Veilfinch adds a branded launcher with an
 updater ("Restart to update"), a single-file installer, preferences for normal
-and Private browsing, Veilfinch branding in the engine UI, a Night Ink theme, a
-local start page and a static website. It is an **unsigned early build**, not a
-finished product. It has had no independent security audit.
+and Private browsing, complete Veilfinch branding (window, taskbar/Start pin,
+Private windows, About window, user agent), Light and Dark themes, a clean local
+start page, an automated engine security update check and a static website. It is
+an **unsigned early build**, not a finished product. It has had no independent
+security audit.
 
 The latest release assets were published on 29 December 2026 with these SHA-256
 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `e3545a5aef4fd0bafd99e55ee21a3dbf204b09a01775358ae0260aab2b89d169` |
-| `Veilfinch-Portable.zip` | `f652bd344b416c2bd1d0f289ce1d6220c90916e6407c78ea4685427233b02913` |
-| `Veilfinch-Update.zip` | `ffed9e3299c059d3c379da1f472a061966efda79cd39c002cf7546b2ea4b9a4f` |
+| `Veilfinch-Setup.exe` | `15a6370df3dbf514429f3b311cf57a03d3f067252bf11b13465a282f990d68be` |
+| `Veilfinch-Portable.zip` | `ac933af6f05aa9a9e94e401fa5f19920f71075b05e9107aca974c5efd99724e8` |
+| `Veilfinch-Update.zip` | `e062738554a54ef6a35eaa4e4dacf3bae627d0d30a4c51f8a3ea977155c56c9f` |
+
+## What is new in 0.3.1
+
+- **Branding everywhere**: the remaining LibreWolf/Firefox names and logos are
+  gone from what users see. Pinning the browser to the taskbar or Start now shows
+  Veilfinch (the engine executable is `veilfinch-engine.exe` with Veilfinch
+  VisualElements art and manifests; the `LibreWolf` name embedded in the launcher
+  and `xul.dll` was swapped for `Veilfinch`), `private_browsing.exe` and the
+  Private windows show Veilfinch art and wording (wordmark, mark, tail, promo),
+  the About dialog links to veilfinch.com, the old `about:librewolf` quote page is
+  an about Veilfinch page, `Services.appinfo.name` is `Veilfinch`, and no
+  "LibreWolf" or "Firefox" name is left in the en-US browser/toolkit UI text.
+  Settings, error pages, DevTools pages and default bookmarks say Veilfinch.
+- **Sites see the Veilfinch name**: the launcher sets the user agent to
+  `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1`.
+  It keeps the Firefox token for compatibility, so pages that show
+  "Device: PC Firefox - Web Browser" from the user agent (sign-in and security
+  checks) show Veilfinch there.
+- **Netflix / streaming "session expired" fix**: LibreWolf turns Resist
+  Fingerprinting (RFP) on, and streaming sites reject sessions under RFP. Veilfinch
+  now leaves `privacy.resistFingerprinting` off by default and keeps Firefox's
+  targeted Fingerprinting Protection (FPP) on. Netflix playback with an account
+  was **not** tested (no account); the known cause of the sign-out is removed.
+- **uBlock Origin on and pinned by default**: verified through the real profile:
+  policy `normal_installed`, `private_browsing: true`, AddonManager reports
+  `userDisabled=false`, active, and the uBlock button is in the `nav-bar`
+  placement. (It looks dim only on the Veilfinch start page and other protected
+  local pages, where Firefox does not let extensions run - normal on websites.)
+- **Light and Dark themes you choose**: Settings > Appearance > Theme works
+  (System / Light / Dark via the built-in Light and Dark themes). `userChrome.css`
+  now has two palettes: Night Ink (dark) and Warm Paper (light), and the check
+  switches the real themes and reads the toolbar colours of each.
+- **New start page**: cleaner and lighter - one search box, six compact quick
+  links, a bookmarks list, a small Auto/Light/Dark theme button, a Private-window
+  badge, system fonts only (web fonts and the fonts folder removed), nothing
+  loaded from the internet.
+- **Normal windows stay normal**: "clear history/data on close" and LibreWolf's
+  clear-on-shutdown defaults are now set as user prefs on every start (also for
+  profiles made by older builds), cookies keep their own expiry date
+  (`network.cookie.lifetimePolicy=0`), session store saves per site
+  (`browser.sessionstore.privacy_level=1`). Private windows keep nothing.
+- **Automated engine security update check**: `scripts/check-engine-updates.mjs`
+  (`npm run engine:check`) compares the pinned engine with the latest LibreWolf
+  release (tag + SHA-256), the latest Firefox release and the newest Mozilla
+  security advisories. `.github/workflows/engine-update-check.yml` runs it daily
+  and opens an issue (plus GitHub's failure e-mail) when an update is due. See
+  `docs/engine-updates.md`.
 
 ## What is new in 0.3
 
@@ -98,7 +147,7 @@ on first run.
 | Saved passwords / bookmarks | Kept | Kept, available on request |
 | Search suggestions | On (DuckDuckGo) | Off |
 | uBlock Origin, ClearURLs, Veilfinch Start | Active | Active |
-| Strict ETP, HTTPS-Only, DoH (Quad9), RFP | On | On |
+| Strict ETP, HTTPS-Only, DoH (Quad9), FPP (Resist Fingerprinting off) | On | On |
 
 Delete normal-window data any time in Settings > Privacy & Security or with
 Ctrl+Shift+Delete.
@@ -106,13 +155,31 @@ Ctrl+Shift+Delete.
 ## What works (checked by the scripts in `scripts/`)
 
 - Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
-  0.3.0. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
+  0.3.1. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
   windows (`privateBrowsingAllowed === true`); the browser starts in normal mode.
-- Veilfinch start page as new tab and homepage; Night Ink `userChrome.css` theme
-  applied; hidden first-run preparation runs once and is idempotent.
-- Hardening prefs: DNS-over-HTTPS to Quad9 (mode 2), Resist Fingerprinting,
-  Enhanced Tracking Protection Strict, HTTPS-Only, unsigned add-ons allowed, no
-  Firefox Account / telemetry / studies.
+- uBlock Origin is on and pinned by default: policy `normal_installed` +
+  `private_browsing`, AddonManager `userDisabled=false`, `appDisabled=false`,
+  active, and its button is in the saved `nav-bar` placements.
+- Veilfinch start page as new tab and homepage (copy checked: normal + Private, no
+  "cleared on exit" text); clean layout check (no web fonts or external assets,
+  theme button and private badge present, `fonts/` folder removed); the start page
+  theme button cycles Auto -> Light -> Dark, changes the page colours and saves the
+  choice; a normal tab is not marked private. Hidden first-run preparation runs
+  once and is idempotent.
+- Themes: built-in Light and Dark themes exist; the check switches the real themes
+  through AddonManager and reads the chrome colours: light toolbar
+  `rgb(250, 246, 236)` (Warm Paper), dark toolbar `rgb(15, 29, 23)` (Night Ink).
+- Hardening prefs: DNS-over-HTTPS to Quad9 (mode 2), Resist Fingerprinting **off**
+  with targeted Fingerprinting Protection (FPP) on, Enhanced Tracking Protection
+  Strict, HTTPS-Only, unsigned add-ons allowed, no Firefox Account / telemetry /
+  studies.
+- Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`, all
+  `privacy.clearOnShutdown_v2.*=false`, `network.cookie.lifetimePolicy=0`,
+  `browser.sessionstore.privacy_level=1`, session data saved per site; the
+  clear-on-shutdown prefs are forced as user prefs in the config layer.
+- Identity: user agent contains `Firefox/162.0 Veilfinch/0.3.1`;
+  `Services.appinfo.name` is `Veilfinch` (window title starts with Veilfinch);
+  `application.ini` has Name/RemotingName/Profile = Veilfinch/veilfinch.
 - Normal mode: no clear-on-shutdown; history, form history, search suggestions
   on; address-bar search suggestions on in the shipped config; Private search
   suggestions off; disk cache on (512000 KB); migration prefs on.
@@ -140,10 +207,17 @@ Ctrl+Shift+Delete.
 - Password manager stores a login and autofills the login form; bookmark saved
   and survives restart; saved login survives restart; history and cookies are
   kept after a clean shutdown; profile keeps `logins.db` and `key4.db`.
-- Branding scan: in the en-US UI text files of `browser/omni.ja` and the toolkit
-  `omni.ja` there are **0** "LibreWolf" strings left; Veilfinch appears in both.
-- Start page copy in `gecko/extension/start.html` says normal + Private, not the
-  0.2 "history cleared on exit" text.
+- Branding scan (`scripts/gecko_tools.py brand-scan`): **0** "LibreWolf" and **0**
+  "Firefox" names left in the en-US UI text files of `browser/omni.ja` and the
+  toolkit `omni.ja` (our own about page strings name the upstream engine on
+  purpose and are excluded); 19/19 brand files (icons, logo, wordmark,
+  private-window art, About logo) carry Veilfinch art; AppConstants,
+  About-dialog link, about page and theme CSS pass; taskbar tile art and the
+  `veilfinch-engine.VisualElementsManifest.xml` use `#0c1712` and `librewolf.ico`
+  is absent.
+- Automated engine check: `scripts/check-engine-updates.mjs` runs inside the
+  engine check and reports "engine current" (LibreWolf 162.0.1-1 with matching
+  SHA-256; Firefox 162.0.2 is out without a newer security advisory yet).
 - Updater CLI against a local test server, using a payload that contains a real
   `Veilfinch.exe` at its root like the shipped update: `uptodate`; missing or
   malformed `sha256` and non-https URLs rejected as `bad-manifest`; wrong SHA-256
@@ -155,8 +229,10 @@ Ctrl+Shift+Delete.
 ### What does not work, or was not verified
 
 - **Paid streaming services were not tested with an account.** Widevine works in
-  our tests (see above), but no Netflix, Spotify or Disney+ account was used, so
-  playback on those services is unverified.
+  our tests (see above) and the Resist Fingerprinting setting that caused Netflix
+  "session expired" sign-outs is now off by default, but no Netflix, Spotify or
+  Disney+ account was used, so account playback is unverified. If you turn RFP
+  back on in about:config, streaming sites may reject the session again.
 - **Not faster than Firefox in our benchmark.** `scripts/benchmark.mjs` ran
   headless against stock Firefox 162.0.2 on one PC: startup (1481 vs 1545 ms),
   JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) were about equal; Firefox
@@ -173,10 +249,11 @@ Ctrl+Shift+Delete.
 - Chrome extensions do not run (Firefox engine).
 - No VPN/relay; your IP is visible to sites. No Veilfinch account or sync.
 - No Safe Browsing lookups (LibreWolf base): phishing warnings are off.
-- Some LibreWolf credits/links remain in Help-menu links and the LibreWolf FAQ
-  page (credited in `NOTICE.md`); internal app name `Services.appinfo.name` is
-  still "LibreWolf" (it is why geckodriver's "new window" call is unavailable in
-  automation).
+- Internal engine names stay upstream on purpose: `librewolf.cfg`, `librewolf.*`
+  preferences, the `about:librewolf` protocol name and LibreWolf/Firefox credits
+  (LICENSE-NOTICES, about:buildconfig, DevTools credits, `Services.appinfo.vendor`
+  = Mozilla). An old taskbar pin to `librewolf.exe` or an older Veilfinch keeps
+  its old name/icon until you unpin it and pin the new shortcut.
 - The website's demo is a static simulation, not the browser.
 - Windows 10, ARM64, touch, screen readers, multi-monitor and code-signing were
   not tested. The build is unsigned.
@@ -189,14 +266,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.0). The manifest must
+- The launcher compares `version` with its own version (0.3.1). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. If newer, it downloads `url` into
@@ -214,10 +291,15 @@ Ctrl+Shift+Delete.
   `--apply-update` (writes `updates\apply-status.txt`: `applied:<v>`, `none`,
   `failed`). Environment overrides: `VEILFINCH_UPDATE_URL`,
   `VEILFINCH_PROFILE_DIR`, `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`.
-- **Engine security updates** are a manual process today: when LibreWolf publishes
-  a build with Firefox security fixes, bump the pinned version/SHA-256 in
-  `scripts/build-gecko.ps1`, rebuild, rerun the checks and publish. Plan, targets
-  and automation ideas: `docs/engine-updates.md`.
+- **Engine security updates** are detected automatically and applied manually:
+  `scripts/check-engine-updates.mjs` (`npm run engine:check`) runs daily in
+  `.github/workflows/engine-update-check.yml`, compares the pinned engine with the
+  latest LibreWolf release (+SHA-256), the latest Firefox release and the newest
+  Mozilla security advisories, exits 1 when an update is due, and the workflow
+  opens an issue titled "Engine security update due" (GitHub also sends a failure
+  e-mail). When it fires, bump the pinned version/SHA-256 in
+  `scripts/build-gecko.ps1`, rebuild, rerun the checks and publish. Procedure,
+  limits and targets: `docs/engine-updates.md`.
 - To ship a new version: build, upload the three assets to a GitHub release with
   the fixed asset names `Veilfinch-Setup.exe`, `Veilfinch-Portable.zip`,
   `Veilfinch-Update.zip` (the update zip is the payload zip = app files without
@@ -231,7 +313,10 @@ Ctrl+Shift+Delete.
 - `src/` + `public/` is a Vite + React + TypeScript single page. `npm run build`
   outputs `dist/` (about 2.6 MB: static files, brand assets, legal pages, update
   feed, brand-kit ZIP). Big binaries are **not** in the repository or in `dist`.
-- **No GitHub Actions** are used. The repository has no `.github/workflows`.
+- **One GitHub Actions workflow**: `.github/workflows/engine-update-check.yml`
+  runs the engine security update check daily (06:17 UTC) and on demand. It needs
+  no secrets; it has read access to the repository and may open issues. No other
+  workflows exist; building and publishing stay manual.
 - Cloudflare Pages project `veilfinch` is connected to this GitHub repository
   (production branch `main`). Cloudflare's own builder runs `npm run build` and
   publishes `dist` on pushes to `main`; the repo contains no workflows. A manual
@@ -261,10 +346,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-gecko.ps1
 
 `build-gecko.ps1` downloads the LibreWolf portable ZIP (SHA-256 checked) plus
 signed uBlock Origin / ClearURLs XPIs, stages the engine in
-`%TEMP%\vf-gecko-build\Veilfinch`, brands it (icons, version strings, en-US UI
-strings in both `omni.ja` files), writes prefs/policies/theme/start page, compiles
+`%TEMP%\vf-gecko-build\Veilfinch`, brands it (icons, wordmark/private-window art,
+About dialog, about page, en-US UI text in both `omni.ja` files, `application.ini`,
+compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
+manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.0.exe`) and packs `Veilfinch-Portable-0.3.0.zip` into
+`Veilfinch-Setup-0.3.1.exe`) and packs `Veilfinch-Portable-0.3.1.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -272,9 +359,10 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 65 checks (engine, DRM, updater, Private window)
+node scripts/verify-gecko.mjs            # 79 checks (branding, themes, engine check, DRM, updater, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
+node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)
 node scripts/benchmark.mjs               # headless benchmark against stock Firefox
 node scripts/verify-site.mjs http://127.0.0.1:5179   # against `npm run dev` or preview
 ```
@@ -302,8 +390,9 @@ gecko/launcher/       VeilfinchLauncher.cs (start, prepare, updater, tray)
 gecko/installer/      VeilfinchSetup.cs (single-file installer)
 gecko/overlay/        veilfinch.cfg, policies.template.json, userChrome.css, primer, docs
 gecko/extension/      Veilfinch Start new-tab page extension
-scripts/              build-gecko.ps1, build-installer.ps1, gecko_tools.py, verify-gecko.mjs, verify-drm-play.mjs, verify-import.mjs, benchmark.mjs, verify-site.mjs
-docs/                 brand kit notes, benchmark.md (benchmark method + results), engine-updates.md (security update plan)
+.github/workflows/    engine-update-check.yml (daily engine security update check)
+scripts/              build-gecko.ps1, build-installer.ps1, gecko_tools.py, check-engine-updates.mjs, verify-gecko.mjs, verify-drm-play.mjs, verify-import.mjs, benchmark.mjs, verify-site.mjs
+docs/                 brand kit notes, benchmark.md (benchmark method + results), engine-updates.md (security update procedure + automation)
 ```
 
 ## Your data and uninstall

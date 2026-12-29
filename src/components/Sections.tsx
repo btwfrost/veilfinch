@@ -563,7 +563,7 @@ const LIMITS = [
   {
     icon: LockKeyhole,
     title: 'DRM streaming (Netflix and similar)',
-    body: 'Paid streaming needs Widevine DRM. In our test the engine downloaded Widevine and played an encrypted demo stream, but we did not test Netflix, Spotify or Disney+ with an account. Check your service before you rely on it. YouTube plays.',
+    body: 'Paid streaming needs Widevine DRM. In our test the engine downloaded Widevine and played an encrypted demo stream, but we did not test Netflix, Spotify or Disney+ with an account. Veilfinch turns Resist Fingerprinting off by default (it causes streaming sites to report "session expired"), but check your service before you rely on it. YouTube plays.',
   },
   {
     icon: Monitor,
@@ -649,9 +649,10 @@ export function PrivacyPromise() {
             })}
           </ul>
           <p className="limits-foot">
-            <b>Before version 1.0:</b> code signing, a fully rebranded engine, wider speed and DRM
-            service tests and an independent security audit. The 0.3 prototype runs on the
-            Firefox 162 engine via LibreWolf and has had no audit yet.
+            <b>Before version 1.0:</b> code signing, deeper engine work of our own, wider speed
+            and DRM service tests and an independent security audit. The 0.3 prototype runs on the
+            Firefox 162 engine via LibreWolf, carries Veilfinch branding throughout and has had
+            no audit yet.
           </p>
         </Reveal>
       </div>
@@ -685,6 +686,10 @@ const FAQS = [
     a: 'While Veilfinch runs it checks veilfinch.com/updates/stable.json. If a newer version exists it downloads the update, checks its SHA-256, and shows a notification-area icon: Restart to update. Choose Restart and Veilfinch closes, installs the update and reopens; choose Later and it installs on the next start. Updates never touch your profile. There is no silent update while the browser stays open, and the build is not code-signed, so the HTTPS manifest and SHA-256 are the integrity check.',
   },
   {
+    q: 'Can I pick a light or dark theme?',
+    a: 'Yes. Settings > Appearance > Theme offers System, Light and Dark. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The browser identifies itself as Firefox 162 with a Veilfinch token, and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
+  },
+  {
     q: 'Does private browsing hide my IP address?',
     a: 'No. Sites still see your IP address unless you use a VPN or relay. Veilfinch includes no VPN or relay, so Private windows hide your local history but not your IP address.',
   },
@@ -694,11 +699,11 @@ const FAQS = [
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). We did not test Netflix, Spotify or Disney+ with an account, so try your service before you rely on it. Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.',
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Resist Fingerprinting, which made streaming sites report session expired, is off by default in 0.3.1. We did not test Netflix, Spotify or Disney+ with an account, so try your service before you rely on it. Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.'
   },
   {
     q: 'When will version 1.0 launch?',
-    a: 'Not before the engine is fully rebranded, fast security updates, code signing, an independent security audit and a clear privacy policy are in place. We will not invent a date.',
+    a: 'Not before deep engine work of our own, fast security updates, code signing, an independent security audit and a clear privacy policy are in place. Veilfinch now carries its own name and art throughout the browser, and a daily automated check tells the maintainer when a Firefox or LibreWolf security update is due. We will not invent a date.'
   },
 ];
 

@@ -401,7 +401,8 @@ async function runStartupMigration(sessionId, ffProfilePath) {
      const errors = [];
      let startErr = null;
      try {
-       MigrationUtils.asyncStartupMigration(startup, "librewolf", fixture).catch((e) => { startErr = String(e); });
+       // The Firefox profile migrator source key follows the app name (Services.appinfo.name) in lower case.
+       MigrationUtils.asyncStartupMigration(startup, "veilfinch", fixture).catch((e) => { startErr = String(e); });
      } catch (e) { startErr = String(e); }
      let w = null;
      for (let i = 0; i < 120 && !w; i++) {
@@ -476,8 +477,8 @@ try {
            return m;
          };
          const { MigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/MigrationUtils.sys.mjs");
-         const ff = await MigrationUtils.getMigrator("librewolf");
-         const ffSelectable = await MigrationUtils.getMigrator("librewolf-selectable-profile");
+         const ff = await MigrationUtils.getMigrator("veilfinch");
+         const ffSelectable = await MigrationUtils.getMigrator("veilfinch-selectable-profile");
          const chrome = await MigrationUtils.getMigrator("chrome");
          return { ff: Boolean(ff), ffSelectable: Boolean(ffSelectable), chrome: Boolean(chrome) };`,
         [ffFixture, chromeData, noSuchPath]
@@ -486,7 +487,7 @@ try {
       await endSession(sid);
     }
     console.log('Normal-session source availability:', JSON.stringify(avail));
-    check('Normal Import browser data wizard: Firefox/LibreWolf profile is NOT an available source', avail.ff === false && avail.ffSelectable === false, `librewolf=${avail.ff}, librewolf-selectable-profile=${avail.ffSelectable}`);
+    check('Normal Import browser data wizard: Firefox/LibreWolf (own app) profile is NOT an available source', avail.ff === false && avail.ffSelectable === false, `veilfinch=${avail.ff}, veilfinch-selectable-profile=${avail.ffSelectable}`);
     check('Normal Import browser data wizard: Chrome fixture IS an available source', avail.chrome === true, 'chrome=true');
   }
 
@@ -545,7 +546,7 @@ try {
     }
     if (wiz.fatal) throw new Error('Chrome wizard: ' + JSON.stringify({ fatal: wiz.fatal, keys: wiz.keys, seen: wiz.seen, errors: wiz.errors }));
     console.log('Chrome wizard:', JSON.stringify({ done: wiz.done, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
-    check('Chrome -> Veilfinch: wizard offers bookmarks and history, not cookies, tabs or a Firefox/LibreWolf source', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION') && wiz.keys.includes('chrome') && !wiz.keys.some((k) => String(k).startsWith('librewolf')), `offered: ${wiz.labels.join(', ')}; sources: ${wiz.keys.join(', ')}`);
+    check('Chrome -> Veilfinch: wizard offers bookmarks and history, not cookies, tabs or a Firefox/LibreWolf source', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION') && wiz.keys.includes('chrome') && !wiz.keys.some((k) => String(k).startsWith('veilfinch') || String(k).startsWith('librewolf')), `offered: ${wiz.labels.join(', ')}; sources: ${wiz.keys.join(', ')}`);
     check('Chrome -> Veilfinch: wizard completes', wiz.done === true && wiz.progress.length > 0 && wiz.progress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | '));
     const bm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Chrome fixture bookmark'");
     check('Chrome -> Veilfinch: bookmark imported', bm.length === 1 && bm[0].url === 'https://example.org/chrome-fixture-bookmark', bm.length ? bm[0].url : 'not found');
