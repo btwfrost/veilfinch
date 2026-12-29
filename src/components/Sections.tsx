@@ -667,7 +667,7 @@ const FREE_FEATURES = [
   'Normal windows + Private windows',
   'uBlock Origin in both, Private included',
   'ClearURLs link cleaning',
-  'Import bookmarks, history, cookies and passwords',
+  'Import from Firefox, Chrome & Edge (varies by browser)',
   'Saved passwords, bookmarks and autofill',
   'Firefox add-ons supported',
   'Single .exe installer with Restart to update',
