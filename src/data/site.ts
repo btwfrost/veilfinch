@@ -13,14 +13,13 @@ export const NAV_LINKS = [
   { label: 'Features', href: '#features' },
   { label: 'Compare', href: '#compare' },
   { label: 'Privacy', href: '#privacy' },
-  { label: 'Pricing', href: '#pricing' },
   { label: 'FAQ', href: '#faq' },
 ];
 
 export const TRUST_POINTS = [
   'Normal + Private windows',
   'uBlock Origin in Private windows too',
-  'Import from Chrome, Firefox & Edge',
+  'Import from Chrome & Edge',
   'Restart to update',
   'Firefox add-ons work',
   'No account needed',
@@ -33,8 +32,8 @@ export const PROTOTYPE_FEATURES = [
   'uBlock Origin + strict tracking protection in both',
   'ClearURLs link cleaning',
   'Firefox add-ons from addons.mozilla.org',
-  'Import from Firefox, Chrome & Edge (varies by browser)',
+  'Import from Chrome & Edge (bookmarks and history)',
   'Saved passwords, bookmarks and autofill',
   'HTTPS-Only mode and Quad9 encrypted DNS',
-  'MP4 and WebM video — YouTube plays; DRM streaming not yet',
+  'MP4 and WebM video — YouTube plays; Widevine DRM works',
 ];

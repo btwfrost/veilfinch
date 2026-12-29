@@ -256,9 +256,9 @@ export function Features() {
               <p>
                 Firefox 162 with multi-process rendering and hardware acceleration. Veilfinch
                 switches the disk cache back on (500 MB) and saves the session once a minute
-                instead of every 15 seconds. That is tuning, not a new engine: no benchmark yet
-                shows it beating Firefox. MP4 and WebM play (YouTube works); DRM streaming does
-                not work yet.
+                instead of every 15 seconds. That is tuning, not a new engine: in our small
+                benchmark startup was about equal to Firefox and page loads were slower. MP4,
+                WebM and YouTube play; Widevine DRM works in our encrypted-stream test.
               </p>
 
               <div className="keys-demo" aria-hidden="true">
@@ -299,8 +299,8 @@ export function Features() {
           </ul>
         </Reveal>
         <p className="roadmap-line">
-          <b>Roadmap:</b> encrypted bookmark sync, browser-only Private Relay, code signing,
-          working DRM streaming and an independent security audit before version 1.0.
+          <b>Roadmap:</b> encrypted bookmark sync, code signing and an independent security audit
+          before version 1.0. Next: more DRM service tests and wider speed tests.
         </p>
       </div>
     </section>
@@ -350,14 +350,14 @@ const COMPARE_ROWS: CompareRow[] = [
   },
   {
     label: 'How it makes money',
-    veilfinch: { kind: 'text', text: 'Paid plans' },
+    veilfinch: { kind: 'text', text: 'Free prototype, no ads' },
     chrome: { kind: 'text', text: 'Advertising' },
     firefox: { kind: 'text', text: 'Search partnerships' },
     brave: { kind: 'text', text: 'Search ads and paid extras' },
   },
   {
     label: 'Price for extra privacy services',
-    veilfinch: { kind: 'text', text: 'Plus: $2.99/mo, planned' },
+    veilfinch: { kind: 'text', text: 'None sold yet' },
     chrome: { kind: 'text', text: 'Add-ons cost extra' },
     firefox: { kind: 'text', text: 'VPN add-on costs extra' },
     brave: { kind: 'text', text: 'VPN: $8.34–$9.99/mo' },
@@ -383,7 +383,7 @@ function CompareCellView({ cell }: { cell: CompareCell }) {
 const VF_WINS = [
   'uBlock Origin and strict tracking protection are on from the first launch — in normal and Private windows.',
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
-  'One .exe installer with Restart to update, plus an import tool for Chrome, Firefox and Edge.',
+  'One .exe installer with Restart to update, plus an import tool for Chrome and Edge.',
   'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
   'Encrypted DNS, HTTPS-Only, fingerprinting protection and Veilfinch branding everywhere — no ad business, no account.',
 ];
@@ -563,12 +563,12 @@ const LIMITS = [
   {
     icon: LockKeyhole,
     title: 'DRM streaming (Netflix and similar)',
-    body: 'Paid streaming needs Widevine DRM. It is switched on, but in tests the engine could not download the Widevine component, so Netflix and similar services do not work in 0.3. YouTube plays.',
+    body: 'Paid streaming needs Widevine DRM. In our test the engine downloaded Widevine and played an encrypted demo stream, but we did not test Netflix, Spotify or Disney+ with an account. Check your service before you rely on it. YouTube plays.',
   },
   {
     icon: Monitor,
     title: 'Speed',
-    body: 'Veilfinch is the Firefox 162 engine with tuned settings (disk cache on, 500 MB; fewer session saves). We have not benchmarked it against Firefox or Chrome, so we do not claim it is faster.',
+    body: 'A small headless benchmark against Firefox 162 on one PC: startup, JavaScript and DOM work were about equal; Firefox loaded our test pages faster (100 vs 68 ms local page, 1050 vs 710 ms YouTube home); Veilfinch used less memory (455 vs 668 MB). We do not claim it is faster.',
   },
   {
     icon: ShieldOff,
@@ -600,8 +600,8 @@ export function PrivacyPromise() {
             </h2>
           </div>
           <p className="section-lead">
-            A free browser often has to make money some other way. Veilfinch is paid by its
-            users. The browser has no ads, no analytics and no data business.
+            Most free browsers have to make money some other way. Veilfinch has no ads, no
+            analytics and no data business. There is no paid plan for now; the prototype is free.
           </p>
         </Reveal>
 
@@ -649,161 +649,11 @@ export function PrivacyPromise() {
             })}
           </ul>
           <p className="limits-foot">
-            <b>Before version 1.0:</b> working DRM, code signing, a fully rebranded engine, speed
-            benchmarks and an independent security audit. The 0.3 prototype runs on the Firefox
-            162 engine via LibreWolf and has had no audit yet.
+            <b>Before version 1.0:</b> code signing, a fully rebranded engine, wider speed and DRM
+            service tests and an independent security audit. The 0.3 prototype runs on the
+            Firefox 162 engine via LibreWolf and has had no audit yet.
           </p>
         </Reveal>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Pricing                                                             */
-/* ------------------------------------------------------------------ */
-
-const FREE_FEATURES = [
-  'Normal windows + Private windows',
-  'uBlock Origin in both, Private included',
-  'ClearURLs link cleaning',
-  'Import from Firefox, Chrome & Edge (varies by browser)',
-  'Saved passwords, bookmarks and autofill',
-  'Firefox add-ons supported',
-  'Single .exe installer with Restart to update',
-  'DuckDuckGo start page',
-  'Windows 10 and 11 (64-bit)',
-];
-
-const PLUS_FEATURES = [
-  'Everything in Finch',
-  'Encrypted bookmark sync — only your devices hold the key',
-  'Private Relay: hides your IP from sites, 10 GB a month',
-  'Early builds and a vote on the roadmap',
-  'Priority email support',
-];
-
-export function Pricing() {
-  const [yearly, setYearly] = useState(false);
-
-  return (
-    <section className="section section--paper" id="pricing" aria-labelledby="pricing-title">
-      <div className="container">
-        <Reveal className="section-head section-head--center">
-          <div>
-            <span className="eyebrow">04 · Pricing</span>
-            <h2 id="pricing-title">
-              Private should be cheap.
-              <br />
-              <em>Not “free” because you are the product.</em>
-            </h2>
-          </div>
-          <p className="section-lead">
-            The private browser is free. Plus adds the services that cost real money to run,
-            for less than a coffee.
-          </p>
-        </Reveal>
-
-        <Reveal className="billing-row" delay={40}>
-          <div className="billing-toggle" role="group" aria-label="Plus billing period">
-            <button
-              type="button"
-              className={!yearly ? 'is-active' : ''}
-              aria-pressed={!yearly}
-              onClick={() => setYearly(false)}
-            >
-              Monthly
-            </button>
-            <button
-              type="button"
-              className={yearly ? 'is-active' : ''}
-              aria-pressed={yearly}
-              onClick={() => setYearly(true)}
-            >
-              Yearly
-              <span>Save 33%</span>
-            </button>
-          </div>
-        </Reveal>
-
-        <div className="pricing-grid">
-          <Reveal className="price-card price-card--free" delay={40}>
-            <div className="price-head">
-              <div>
-                <span className="price-plan">Finch</span>
-                <p className="price-desc">Private browsing on your PC.</p>
-              </div>
-              <span className="price-badge">Free browser</span>
-            </div>
-            <div className="price-line">
-              <span className="price-value">$0</span>
-              <span className="price-period">forever</span>
-            </div>
-            <p className="price-sub">No account. No card. No trial countdown.</p>
-            <a href={DOWNLOAD_URL} className="btn btn--outline-ink btn--lg price-cta" download>
-              <Download size={17} strokeWidth={2.2} aria-hidden="true" />
-              Download the prototype
-            </a>
-            <div className="price-divider" />
-            <span className="price-list-title">What you get</span>
-            <ul className="price-list">
-              {FREE_FEATURES.map((feature) => (
-                <li key={feature}>
-                  <span className="price-check" aria-hidden="true">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                  {feature}
-                </li>
-              ))}
-            </ul>
-          </Reveal>
-
-          <Reveal className="price-card price-card--plus" delay={120}>
-            <div className="price-plus-glow" aria-hidden="true" />
-            <div className="price-head">
-              <div>
-                <span className="price-plan">Finch Plus</span>
-                <p className="price-desc">Privacy that follows you to every device.</p>
-              </div>
-              <span className="price-badge price-badge--lime">Planned launch price</span>
-            </div>
-            <div className="price-line" aria-live="polite">
-              <span className="price-value">{yearly ? '$24' : '$2.99'}</span>
-              <span className="price-period">{yearly ? '/ year' : '/ month'}</span>
-            </div>
-            <p className="price-sub">
-              {yearly
-                ? 'That is $2.00 a month, billed once a year.'
-                : 'Billed monthly. Cancel anytime.'}
-            </p>
-            <a href={DOWNLOAD_URL} className="btn btn--lime btn--lg price-cta" download>
-              Try the free prototype
-              <ArrowRight size={17} strokeWidth={2.4} aria-hidden="true" />
-            </a>
-            <div className="price-divider" />
-            <span className="price-list-title">What Plus will add</span>
-            <ul className="price-list">
-              {PLUS_FEATURES.map((feature) => (
-                <li key={feature}>
-                  <span className="price-check price-check--lime" aria-hidden="true">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                  {feature}
-                </li>
-              ))}
-            </ul>
-            <p className="price-foot">
-              Plus services are on the roadmap, not in today’s prototype. Billing opens at
-              launch. Prices in USD before tax.
-            </p>
-          </Reveal>
-        </div>
-
-        <p className="pricing-note">
-          <ShieldCheck size={15} strokeWidth={2.2} aria-hidden="true" />
-          No ads, ever. No data sale, ever. Plus will use a 10 GB fair-use relay limit to keep
-          the price honest; full terms will be published before billing starts.
-        </p>
       </div>
     </section>
   );
@@ -816,19 +666,19 @@ export function Pricing() {
 const FAQS = [
   {
     q: 'Can I use Veilfinch today?',
-    a: 'Yes. Download the 0.3 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox 162 engine (through the open-source LibreWolf hardened build), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. It is not a finished product: it is unsigned, paid DRM streaming does not work yet, and it has not had an independent security audit.',
+    a: 'Yes. Download the 0.3 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox 162 engine (through the open-source LibreWolf hardened build), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. It is not a finished product: it is unsigned, paid streaming services were not tested with an account, and it has not had an independent security audit.',
   },
   {
     q: 'What is the difference between normal and Private windows?',
     a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin, ClearURLs and the Veilfinch start page still run in Private windows. Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
   },
   {
-    q: 'Can I import everything from Chrome, Firefox or another browser?',
-    a: 'Settings > General > Import browser data opens Firefox’s migration wizard. What you can pick depends on the browser it comes from. From Firefox: bookmarks, browsing history, cookies, saved passwords, form data and open windows/tabs. From Chrome: bookmarks, history, form data, payment methods and matched add-ons — passwords need Chrome’s CSV export (the wizard guides you, and Passwords has Import from CSV); Chrome cookies are not imported. From Edge: bookmarks, history and reading list (plus legacy Edge passwords); modern Edge passwords and cookies are not offered. Other browsers and the HTML bookmarks file vary. The import itself was not exercised end to end in our checks.',
+    q: 'Can I import my bookmarks and history from Chrome or Edge?',
+    a: 'Settings > General > Import browser data opens Firefox’s migration wizard. In our end-to-end test, Chrome brought bookmarks and history, and Edge brought favorites (bookmarks) and history. From Chrome on Windows the wizard also offers passwords through a CSV export; we did not test that flow. Cookies and open tabs are not offered, and Firefox or LibreWolf profiles are not listed (Firefox’s own import only runs during a profile refresh, which Veilfinch does not have). Other Chromium browsers use the same engine code but were not tested.',
   },
   {
     q: 'Is it really better than Chrome or Firefox?',
-    a: 'In some ways, yes: uBlock Origin and strict tracking protection are on by default and also run in Private windows, normal and Private modes are clearly separated, importing from other browsers is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: we have not shown it is faster than Firefox (it is the same engine with tuned settings), Netflix-style DRM streaming does not work, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
+    a: 'In some ways, yes: uBlock Origin and strict tracking protection are on by default and also run in Private windows, normal and Private modes are clearly separated, importing from Chrome and Edge is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), paid streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
   },
   {
     q: 'How do updates work?',
@@ -836,23 +686,19 @@ const FAQS = [
   },
   {
     q: 'Does private browsing hide my IP address?',
-    a: 'No. Sites still see your IP address unless you use a VPN or relay. Finch Plus is planned to include a browser-only Private Relay with a 10 GB monthly allowance. That hides your IP from sites, not from every app on your PC.',
+    a: 'No. Sites still see your IP address unless you use a VPN or relay. Veilfinch includes no VPN or relay, so Private windows hide your local history but not your IP address.',
   },
   {
     q: 'What data does Veilfinch keep?',
     a: 'It depends on the window. Normal windows keep history, cookies, site logins, saved passwords, bookmarks and settings on your PC in the profile folder, and keep them until you delete them or use Clear browsing data. Private windows keep no history, search history or cookies after they close. Firefox Accounts, Mozilla Sync, telemetry and studies are off, and Veilfinch adds no analytics of its own. The update check sends only a request to veilfinch.com; DNS queries go to Quad9 through DNS-over-HTTPS by default.',
   },
   {
-    q: 'Why charge monthly when browsers are free?',
-    a: 'Free browsers usually earn money from search deals or ads. We would rather be paid by users. The core browser stays free. Plus is planned at $2.99 a month or $24 a year, and it pays for sync and relay servers.',
-  },
-  {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Paid DRM streaming (Netflix, Spotify, Disney+ and similar) does NOT work in 0.3 — Widevine is switched on, but the engine could not download the Widevine component in tests. Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.',
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). We did not test Netflix, Spotify or Disney+ with an account, so try your service before you rely on it. Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.',
   },
   {
     q: 'When will version 1.0 launch?',
-    a: 'Not before the engine is fully rebranded, fast security updates, code signing, an independent security audit and a clear privacy policy are in place. The date depends on funding and test results. We will not invent one.',
+    a: 'Not before the engine is fully rebranded, fast security updates, code signing, an independent security audit and a clear privacy policy are in place. We will not invent a date.',
   },
 ];
 
@@ -863,7 +709,7 @@ export function Faq() {
     <section className="section section--faq" id="faq" aria-labelledby="faq-title">
       <div className="container faq-grid">
         <Reveal className="faq-intro">
-          <span className="eyebrow">05 · Straight answers</span>
+          <span className="eyebrow">04 · Straight answers</span>
           <h2 id="faq-title">
             You asked.
             <br />

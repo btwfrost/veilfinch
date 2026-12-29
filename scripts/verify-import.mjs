@@ -1,0 +1,601 @@
+#!/usr/bin/env node
+/**
+ * End-to-end import check for Veilfinch 0.3.
+ *
+ * It drives the real browser migration wizard (Settings > General > Import browser
+ * data opens the same wizard) against three synthetic source profiles:
+ *   - an "old Firefox" profile created by the Veilfinch engine itself (bookmarks,
+ *     history, cookie, saved login, form history)
+ *   - a Chrome profile fixture (Bookmarks JSON, History SQLite, Local State)
+ *   - an Edge (Chromium) profile fixture (same layout under an Edge folder)
+ *
+ * The real Chrome/Edge/Firefox profile folders of the logged-in Windows user are
+ * NOT read or changed. Because Windows stores those folders in fixed locations,
+ * the test points only the profile discovery step (getDataPath / getAllProfiles)
+ * at the fixtures in %TEMP%; everything else is the shipped browser: the wizard
+ * window, resource selection, the import button, the migrator modules and the
+ * target profile on disk.
+ *
+ * Requirements: scripts/build-gecko.ps1 has run; geckodriver in %TEMP%\vf-gecko-cache.
+ * Usage: node scripts/verify-import.mjs
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..');
+const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
+const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
+const LAUNCHER = join(STAGE, 'Veilfinch.exe');
+const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+for (const [label, path] of [['launcher', LAUNCHER], ['engine', ENGINE], ['geckodriver', GECKODRIVER]]) {
+  if (!existsSync(path)) {
+    console.error(`Missing ${label}: ${path}`);
+    process.exit(2);
+  }
+}
+
+const results = [];
+const notes = [];
+function check(name, pass, detail = '') {
+  results.push({ name, pass: Boolean(pass), detail });
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+function note(name, detail = '') {
+  notes.push({ name, detail });
+  console.log(`INFO  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+/* ---------------- Local pages for the Firefox fixture ---------------- */
+const server = createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const html = (title, body, headers = {}) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.end(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`);
+  };
+  if (url.pathname === '/old-home') return html('Old Firefox home', '<h1>Old Firefox home</h1>');
+  if (url.pathname === '/old-page') return html('Old Firefox page', '<h1>Old Firefox page</h1>');
+  if (url.pathname === '/setoldcookie') return html('Old Firefox cookie', '<p>cookie set</p>', { 'Set-Cookie': 'old_cookie=fromfirefox; Max-Age=86400; Path=/; HttpOnly' });
+  res.writeHead(404);
+  res.end('not found');
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const BASE = `http://127.0.0.1:${server.address().port}`;
+
+/* ---------------- WebDriver helpers ---------------- */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createNetServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+let geckodriver = null;
+let port = 0;
+async function startGeckodriver() {
+  port = await freePort();
+  geckodriver = spawn(GECKODRIVER, ['--port', String(port), '--log', 'error'], {
+    stdio: 'ignore',
+    windowsHide: true,
+    env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
+  });
+  for (let i = 0; i < 80; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/status`);
+      if (res.ok) return;
+    } catch {
+      // not up yet
+    }
+    await sleep(200);
+  }
+  throw new Error('geckodriver did not start');
+}
+
+async function wd(method, path, body) {
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Bad WebDriver response (${res.status}): ${text.slice(0, 300)}`);
+  }
+  if (json.value && json.value.error) throw new Error(`${json.value.error}: ${json.value.message}`);
+  return json.value;
+}
+
+async function startSession(profileDir) {
+  const value = await wd('POST', '/session', {
+    capabilities: {
+      alwaysMatch: {
+        browserName: 'firefox',
+        'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', profileDir] },
+      },
+    },
+  });
+  return value.sessionId;
+}
+
+async function endSession(sessionId) {
+  try {
+    await wd('DELETE', `/session/${sessionId}`);
+  } catch {
+    // already gone
+  }
+  await sleep(700);
+}
+
+async function setContext(sessionId, context) {
+  await wd('POST', `/session/${sessionId}/moz/context`, { context });
+}
+
+async function chromeEval(sessionId, body, args = []) {
+  await setContext(sessionId, 'chrome');
+  try {
+    const script =
+      'const __cb = arguments[arguments.length - 1]; const __a = Array.prototype.slice.call(arguments, 0, arguments.length - 1); ' +
+      `(async () => { ${body} })().then((v) => __cb({ ok: true, v: v === undefined ? null : v }), (e) => __cb({ ok: false, e: String((e && e.stack) || e) }));`;
+    const res = await wd('POST', `/session/${sessionId}/execute/async`, { script, args });
+    if (!res.ok) throw new Error(res.e);
+    return res.v;
+  } finally {
+    await setContext(sessionId, 'content');
+  }
+}
+
+async function contentGoto(sessionId, url, waitMs = 600) {
+  await wd('POST', `/session/${sessionId}/url`, { url });
+  await sleep(waitMs);
+}
+
+function prepareProfile(dir) {
+  mkdirSync(dir, { recursive: true });
+  const run = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: dir } });
+  if (run.status !== 0) throw new Error(`launcher --prepare-only failed with ${run.status}`);
+}
+
+function readDb(dir, file, sql, params = []) {
+  const db = new DatabaseSync(join(dir, file), { readOnly: true });
+  try {
+    return db.prepare(sql).all(...params);
+  } finally {
+    db.close();
+  }
+}
+
+/* ---------------- Fixtures ---------------- */
+const WORK = mkdtempSync(join(tmpdir(), 'vf-import-'));
+console.log(`work folder: ${WORK}\n`);
+
+// Chrome time: microseconds since 1601-01-01.
+const chromeTime = (date = new Date()) => String((date.getTime() + 11644473600000) * 1000);
+const FIXTURE_LOGIN = { origin: 'https://old-login.example', formActionOrigin: 'https://old-login.example', username: 'olduser', password: 'oldpass-123' };
+
+async function buildFirefoxFixture() {
+  const dir = join(WORK, 'fixtures', 'firefox-profile');
+  prepareProfile(dir);
+  const sid = await startSession(dir);
+  try {
+    await contentGoto(sid, `${BASE}/old-home`, 900);
+    await contentGoto(sid, `${BASE}/old-page`, 900);
+    await contentGoto(sid, `${BASE}/setoldcookie`, 900);
+    const info = await chromeEval(
+      sid,
+      `const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+       await PlacesUtils.bookmarks.insert({ parentGuid: PlacesUtils.bookmarks.toolbarGuid, url: "https://example.org/old-firefox-bookmark", title: "Old Firefox bookmark" });
+       let formOk = true, formErr = "";
+       let FH = null;
+       try {
+         ({ FormHistory: FH } = ChromeUtils.importESModule("resource://gre/modules/FormHistory.sys.mjs"));
+         await FH.update([{ op: "add", fieldname: "oldsearch", value: "old search value" }]);
+       } catch (e) { formOk = false; formErr = String(e); }
+       const login = Components.classes["@mozilla.org/login-manager/loginInfo;1"].createInstance(Components.interfaces.nsILoginInfo);
+       login.init(__a[0].origin, __a[0].formActionOrigin, null, __a[0].username, __a[0].password, "user", "pass");
+       await Services.logins.addLoginAsync(login);
+       let formRows = -1;
+       try { if (FH) formRows = await FH.count({ fieldname: "oldsearch" }); } catch (e) { formErr += " count:" + e; }
+       return { formOk, formErr, formRows };`,
+      [FIXTURE_LOGIN]
+    );
+    note('Firefox fixture form history', JSON.stringify(info));
+  } finally {
+    await endSession(sid);
+  }
+  return dir;
+}
+
+function writeChromiumProfile(userDataDir, kind, pageTitlePrefix, bookmarkTitle, bookmarkUrl, historyUrl, historyTitle) {
+  const def = join(userDataDir, 'Default');
+  mkdirSync(def, { recursive: true });
+  writeFileSync(
+    join(userDataDir, 'Local State'),
+    JSON.stringify({ profile: { info_cache: { Default: { name: 'Veilfinch Fixture', gaia_name: '', user_name: '', gaia_id: '', is_using_default_name: true } }, last_used: 'Default' } })
+  );
+  const folder = (guid, id, name, children = []) => ({
+    children,
+    date_added: chromeTime(new Date(Date.now() - 86400000)),
+    date_last_used: '0',
+    date_modified: '0',
+    guid,
+    id,
+    name,
+    type: 'folder',
+  });
+  const bookmark = {
+    date_added: chromeTime(new Date(Date.now() - 86400000)),
+    date_last_used: '0',
+    guid: '00000000-0000-4000-a000-000000000101',
+    id: '101',
+    name: bookmarkTitle,
+    type: 'url',
+    url: bookmarkUrl,
+  };
+  writeFileSync(
+    join(def, 'Bookmarks'),
+    JSON.stringify({
+      checksum: '',
+      roots: {
+        bookmark_bar: folder('00000000-0000-4000-a000-000000000001', '1', 'Bookmarks bar', [bookmark]),
+        other: folder('00000000-0000-4000-a000-000000000002', '2', 'Other bookmarks'),
+        synced: folder('00000000-0000-4000-a000-000000000003', '3', 'Mobile bookmarks'),
+      },
+      version: 1,
+    })
+  );
+  const db = new DatabaseSync(join(def, 'History'));
+  db.exec(`
+    CREATE TABLE urls (id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL, typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+    CREATE TABLE visits (id INTEGER PRIMARY KEY AUTOINCREMENT, url INTEGER NOT NULL, visit_time INTEGER NOT NULL, from_visit INTEGER, transition INTEGER DEFAULT 0 NOT NULL, segment_id INTEGER, visit_duration INTEGER DEFAULT 0 NOT NULL);
+  `);
+  const when = chromeTime(new Date(Date.now() - 3600000));
+  db.prepare('INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) VALUES (?, ?, 1, 1, ?, 0)').run(historyUrl, historyTitle, when);
+  const urlId = db.prepare('SELECT last_insert_rowid() AS id').get().id;
+  db.prepare('INSERT INTO visits (url, visit_time, from_visit, transition, segment_id, visit_duration) VALUES (?, ?, 0, 805306368, 0, 0)').run(urlId, when); // LINK transition (0) | CHAIN_START | CHAIN_END
+  db.close();
+  return { kind, pageTitlePrefix };
+}
+
+/* ---------------- Drive the wizard ---------------- */
+/**
+ * Opens chrome://browser/content/migration/migration-dialog-window.html (the window
+ * Settings > General > Import browser data opens), selects the wanted source, ticks
+ * the wanted resources, presses Import and waits for the done event.
+ */
+async function runWizard(sessionId, wanted) {
+  return chromeEval(
+    sessionId,
+    `const wanted = __a[0];
+     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+     const { ChromeMigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/ChromeMigrationUtils.sys.mjs", { global: "shared" });
+     ChromeMigrationUtils.getDataPath = async (name) => wanted.dataPaths[name] || wanted.noSuchPath;
+     const { FirefoxProfileMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxProfileMigrator.sys.mjs", { global: "shared" });
+     FirefoxProfileMigrator.prototype.getAllProfiles = async function () {
+       const m = new Map();
+       const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+       root.initWithPath(wanted.ffProfilePath);
+       m.set(wanted.ffProfilePath, { id: wanted.ffProfilePath, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
+       return m;
+     };
+     const errors = [];
+     const addErr = (msg) => errors.push(msg);
+     Services.ww.openWindow(window, "chrome://browser/content/migration/migration-dialog-window.html", "_blank", "dialog,centerscreen,resizable=no", { options: { entrypoint: "preferences" } });
+     let w = null;
+     for (let i = 0; i < 80 && !w; i++) {
+       for (const win of Services.wm.getEnumerator(null)) {
+         if (String(win.location.href).startsWith("chrome://browser/content/migration/migration-dialog-window.html")) w = win;
+       }
+       if (!w) await sleep(250);
+     }
+     if (!w) throw new Error("wizard window did not open");
+     w.addEventListener("error", (ev) => addErr(String((ev.error && ev.error.message) || ev.message) + " @" + (ev.filename || "") + ":" + ev.lineno));
+     let stage = "load";
+     try {
+       const wiz = w.document.getElementById("wizard");
+       let sr = null;
+       for (let i = 0; i < 100; i++) {
+         sr = wiz.shadowRoot;
+         if (sr && sr.querySelectorAll("panel-list panel-item").length) break;
+         await sleep(250);
+       }
+       if (!sr) throw new Error("wizard shadow root did not load");
+       stage = "select";
+       const items = Array.from(sr.querySelectorAll("panel-list panel-item"));
+       const seenKeys = items.map((it) => it.getAttribute("key"));
+       const item = items.find((it) => {
+         if (it.getAttribute("key") !== wanted.key) return false;
+         const p = it.profile;
+         if (!p) return false;
+         if (wanted.profileId && p.id === wanted.profileId) return true;
+         if (wanted.profileName && p.name === wanted.profileName) return true;
+         return false;
+       });
+       if (!item) {
+         return {
+           fatal: "fixture profile not listed",
+           keys: seenKeys,
+           seen: items.map((it) => ({
+             key: it.getAttribute("key"),
+             hasProfile: Boolean(it.profile),
+             id: it.profile ? String(it.profile.id) : null,
+             name: it.profile ? String(it.profile.name) : null,
+           })),
+           errors,
+         };
+       }
+       stage = "click";
+       const btn = item.shadowRoot && item.shadowRoot.querySelector("button");
+       if (!btn) return { fatal: "no button in panel-item", keys: seenKeys, hasShadow: Boolean(item.shadowRoot), errors };
+       btn.click();
+       stage = "after-click";
+       await sleep(900);
+       const labels = Array.from(sr.querySelectorAll("label[data-resource-type]:not([hidden])")).map((l) => l.dataset.resourceType);
+       stage = "check";
+       for (const l of Array.from(sr.querySelectorAll("label[data-resource-type]:not([hidden])"))) {
+         const input = l.querySelector("input");
+         const want = wanted.resources.includes(l.dataset.resourceType);
+         if (input.checked !== want) input.click();
+       }
+       await sleep(400);
+       stage = "import";
+       const checked = Array.from(sr.querySelectorAll("label[data-resource-type]:not([hidden])")).filter((l) => l.querySelector("input").checked).map((l) => l.dataset.resourceType);
+       const importBtn = sr.querySelector("#import");
+       if (!importBtn || importBtn.disabled) return { fatal: "import button missing or disabled", labels, checked, errors };
+       let done = false;
+       wiz.addEventListener("MigrationWizard:DoneMigration", () => { done = true; });
+       importBtn.click();
+       stage = "wait";
+       for (let i = 0; i < 200 && !done; i++) await sleep(250);
+       await sleep(700);
+       stage = "collect";
+       const deck = sr.querySelector("named-deck");
+       const progress = Array.from(sr.querySelectorAll("div[name='page-progress'] .resource-progress-group:not([hidden])")).map((g) => {
+         const icon = g.querySelector(".progress-icon");
+         return { type: g.dataset.resourceType, state: icon ? icon.getAttribute("state") : null, text: (g.textContent || "").replace(/\s+/g, " ").trim() };
+       });
+       return { done, view: deck ? deck.getAttribute("selected-view") : null, labels, checked, progress, errors };
+     } catch (e) {
+       return { fatal: String(e), stack: String((e && e.stack) || "").slice(0, 300), stage, errors };
+     } finally {
+       try { w.close(); } catch (e) { addErr("close: " + e); }
+     }`,
+    [wanted]
+  );
+}
+
+/* ---------------- Startup migration (profile refresh path) ---------------- */
+async function runStartupMigration(sessionId, ffProfilePath) {
+  return chromeEval(
+    sessionId,
+    `const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+     const fixture = __a[0];
+     const { MigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/MigrationUtils.sys.mjs");
+     const { FirefoxProfileMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxProfileMigrator.sys.mjs");
+     FirefoxProfileMigrator.prototype.getAllProfiles = async function () {
+       const m = new Map();
+       const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+       root.initWithPath(fixture);
+       m.set(fixture, { id: fixture, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
+       return m;
+     };
+     const profDir = Services.dirsvc.get("ProfD", Ci.nsIFile);
+     const startup = { directory: profDir, doStartup() {}, undo() {} };
+     const errors = [];
+     let startErr = null;
+     try {
+       MigrationUtils.asyncStartupMigration(startup, "librewolf", fixture).catch((e) => { startErr = String(e); });
+     } catch (e) { startErr = String(e); }
+     let w = null;
+     for (let i = 0; i < 120 && !w; i++) {
+       for (const win of Services.wm.getEnumerator(null)) {
+         if (String(win.location.href).startsWith("chrome://browser/content/migration/migration-dialog-window.html")) w = win;
+       }
+       if (!w) await sleep(200);
+     }
+     if (!w) return { fatal: "startup migration dialog did not open", startErr, errors };
+     w.addEventListener("error", (ev) => errors.push(String((ev.error && ev.error.message) || ev.message)));
+     const wiz = w.document.getElementById("wizard");
+     let sr = null;
+     for (let i = 0; i < 100 && !sr; i++) { sr = wiz.shadowRoot; if (!sr) await sleep(150); }
+     if (!sr) return { fatal: "wizard shadow root did not load", startErr, errors };
+     let done = false;
+     wiz.addEventListener("MigrationWizard:DoneMigration", () => { done = true; });
+     let finishShown = false;
+     for (let i = 0; i < 240 && !done; i++) {
+       await sleep(250);
+       finishShown = Array.from(sr.querySelectorAll(".finish-button")).some((b) => !b.hidden);
+       if (finishShown && i > 8) break;
+     }
+     await sleep(800);
+     const deck = sr.querySelector("named-deck");
+     const progress = Array.from(sr.querySelectorAll("div[name='page-progress'] .resource-progress-group:not([hidden])")).map((g) => {
+       const icon = g.querySelector(".progress-icon");
+       return { type: g.dataset.resourceType, state: icon ? icon.getAttribute("state") : null, text: (g.textContent || "").trim().slice(0, 140) };
+     });
+     const out = { done: done || finishShown, startErr, errors, progress, view: deck ? deck.getAttribute("selected-view") : null };
+     try { w.close(); } catch (e) { errors.push("close: " + e); }
+     await sleep(500);
+     try { MigrationUtils.finishMigration(); } catch (e) {}
+     return out;`,
+    [ffProfilePath]
+  );
+}
+
+function flattenProgress(progress) {
+  return (progress || []).map((p) => `${p.type}:${p.state}:${p.text.slice(0, 70)}`);
+}
+
+/* ---------------- Run the imports ---------------- */
+let exitCode = 1;
+try {
+  await startGeckodriver();
+  console.log('Building fixtures...');
+  const ffFixture = await buildFirefoxFixture();
+  const chromeData = join(WORK, 'fixtures', 'chrome-userdata');
+  writeChromiumProfile(chromeData, 'Chrome', 'chrome', 'Chrome fixture bookmark', 'https://example.org/chrome-fixture-bookmark', 'https://example.org/chrome-fixture-history', 'Chrome fixture history page');
+  const edgeData = join(WORK, 'fixtures', 'edge-userdata');
+  writeChromiumProfile(edgeData, 'Edge', 'edge', 'Edge fixture favorite', 'https://example.org/edge-fixture-bookmark', 'https://example.org/edge-fixture-history', 'Edge fixture history page');
+  const noSuchPath = join(WORK, 'fixtures', 'no-such-browser');
+
+  /* ---------- 0. What does the normal wizard offer? ---------- */
+  {
+    const target = join(WORK, 'target-nofirefox');
+    prepareProfile(target);
+    const sid = await startSession(target);
+    let avail;
+    try {
+      avail = await chromeEval(
+        sid,
+        `const fixture = __a[0], chromeData = __a[1], noSuch = __a[2];
+         const { ChromeMigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/ChromeMigrationUtils.sys.mjs");
+         ChromeMigrationUtils.getDataPath = async (name) => (name === "Chrome" ? chromeData : noSuch);
+         const { FirefoxProfileMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxProfileMigrator.sys.mjs");
+         FirefoxProfileMigrator.prototype.getAllProfiles = async function () {
+           const m = new Map();
+           const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+           root.initWithPath(fixture);
+           m.set(fixture, { id: fixture, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
+           return m;
+         };
+         const { MigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/MigrationUtils.sys.mjs");
+         const ff = await MigrationUtils.getMigrator("librewolf");
+         const ffSelectable = await MigrationUtils.getMigrator("librewolf-selectable-profile");
+         const chrome = await MigrationUtils.getMigrator("chrome");
+         return { ff: Boolean(ff), ffSelectable: Boolean(ffSelectable), chrome: Boolean(chrome) };`,
+        [ffFixture, chromeData, noSuchPath]
+      );
+    } finally {
+      await endSession(sid);
+    }
+    console.log('Normal-session source availability:', JSON.stringify(avail));
+    check('Normal Import browser data wizard: Firefox/LibreWolf profile is NOT an available source', avail.ff === false && avail.ffSelectable === false, `librewolf=${avail.ff}, librewolf-selectable-profile=${avail.ffSelectable}`);
+    check('Normal Import browser data wizard: Chrome fixture IS an available source', avail.chrome === true, 'chrome=true');
+  }
+
+  /* ---------- 1. Firefox -> Veilfinch via startup migration (profile refresh path) ---------- */
+  {
+    const target = join(WORK, 'target-firefox');
+    prepareProfile(target);
+    const sid = await startSession(target);
+    let wiz;
+    try {
+      wiz = await runStartupMigration(sid, ffFixture);
+    } finally {
+      await endSession(sid);
+    }
+    if (wiz.fatal) throw new Error('Firefox startup migration: ' + JSON.stringify(wiz));
+    console.log('Firefox startup migration:', JSON.stringify({ done: wiz.done, view: wiz.view, startErr: wiz.startErr, errors: wiz.errors.slice(0, 3), progress: flattenProgress(wiz.progress) }));
+    const shownProgress = wiz.progress.filter((p) => p.type !== 'OTHERDATA');
+    check('Firefox -> Veilfinch (startup migration): auto import completes', wiz.done === true && shownProgress.length > 0 && shownProgress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | ') || 'no progress');
+    const bm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Old Firefox bookmark'");
+    check('Firefox -> Veilfinch: bookmark copied', bm.length === 1 && bm[0].url === 'https://example.org/old-firefox-bookmark', bm.length ? bm[0].url : 'not found');
+    const hist = readDb(target, 'places.sqlite', "select distinct p.url from moz_places p where p.url like ?", [`${BASE}/old-%`]);
+    check('Firefox -> Veilfinch: browsing history copied', hist.some((r) => r.url === `${BASE}/old-home`) && hist.some((r) => r.url === `${BASE}/old-page`), hist.map((r) => r.url.replace(BASE, '<local>')).join(', ') || 'not found');
+    const fh = readDb(target, 'formhistory.sqlite', "select value from moz_formhistory where fieldname = 'oldsearch'").map((r) => r.value);
+    check('Firefox -> Veilfinch: form history copied', fh.includes('old search value'), fh.join(', ') || 'not found');
+    const ck = readDb(target, 'cookies.sqlite', "select name from moz_cookies where name = 'old_cookie'");
+    check('Firefox -> Veilfinch: cookie copied in profile-refresh mode', ck.length === 1, ck.length ? 'old_cookie present' : 'not found');
+    const sessionImported = wiz.progress.some((p) => p.type === 'SESSION');
+    check('Firefox -> Veilfinch: open tabs are NOT copied unless MOZ_RESET_PROFILE_SESSION=1', !sessionImported, sessionImported ? 'SESSION appeared in progress' : 'no SESSION resource');
+    const sid2 = await startSession(target);
+    let loginCount = -1;
+    try {
+      loginCount = await chromeEval(sid2, 'const l = await Services.logins.searchLoginsAsync({ origin: __a[0] }); return l.length;', [FIXTURE_LOGIN.origin]);
+    } finally {
+      await endSession(sid2);
+    }
+    check('Firefox -> Veilfinch: saved login readable after restart', loginCount === 1, `${loginCount} login(s) for ${FIXTURE_LOGIN.origin}`);
+  }
+
+  /* ---------- 2. Chrome (Windows) -> Veilfinch via the normal wizard ---------- */
+  {
+    const target = join(WORK, 'target-chrome');
+    prepareProfile(target);
+    const sid = await startSession(target);
+    let wiz;
+    try {
+      wiz = await runWizard(sid, {
+        key: 'chrome',
+        profileId: 'Default',
+        dataPaths: { Chrome: chromeData, Edge: noSuchPath },
+        noSuchPath,
+        ffProfilePath: ffFixture,
+        resources: ['BOOKMARKS', 'HISTORY'],
+      });
+    } finally {
+      await endSession(sid);
+    }
+    if (wiz.fatal) throw new Error('Chrome wizard: ' + JSON.stringify({ fatal: wiz.fatal, keys: wiz.keys, seen: wiz.seen, errors: wiz.errors }));
+    console.log('Chrome wizard:', JSON.stringify({ done: wiz.done, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
+    check('Chrome -> Veilfinch: wizard offers bookmarks and history, not cookies or tabs', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION'), `offered: ${wiz.labels.join(', ')}`);
+    check('Chrome -> Veilfinch: wizard completes', wiz.done === true && wiz.progress.length > 0 && wiz.progress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | '));
+    const bm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Chrome fixture bookmark'");
+    check('Chrome -> Veilfinch: bookmark imported', bm.length === 1 && bm[0].url === 'https://example.org/chrome-fixture-bookmark', bm.length ? bm[0].url : 'not found');
+    const hist = readDb(target, 'places.sqlite', "select title, url from moz_places where url = 'https://example.org/chrome-fixture-history'");
+    check('Chrome -> Veilfinch: browsing history imported', hist.length === 1 && hist[0].title === 'Chrome fixture history page', hist.length ? hist[0].title : 'not found');
+    const ck = readDb(target, 'cookies.sqlite', "select name from moz_cookies where name = 'old_cookie'");
+    check('Chrome -> Veilfinch: no Firefox cookie is present for a Chrome import', ck.length === 0, ck.length ? 'unexpected cookie' : 'clean');
+  }
+
+  /* ---------- 3. Edge (Chromium) -> Veilfinch via the normal wizard ---------- */
+  {
+    const target = join(WORK, 'target-edge');
+    prepareProfile(target);
+    const sid = await startSession(target);
+    let wiz;
+    try {
+      wiz = await runWizard(sid, {
+        key: 'chromium-edge',
+        profileId: 'Default',
+        dataPaths: { Chrome: noSuchPath, Edge: edgeData },
+        noSuchPath,
+        ffProfilePath: ffFixture,
+        resources: ['BOOKMARKS', 'HISTORY'],
+      });
+    } finally {
+      await endSession(sid);
+    }
+    if (wiz.fatal) throw new Error('Edge wizard: ' + JSON.stringify({ fatal: wiz.fatal, keys: wiz.keys, seen: wiz.seen, errors: wiz.errors }));
+    console.log('Edge wizard:', JSON.stringify({ done: wiz.done, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
+    check('Edge -> Veilfinch: wizard offers favorites and history, not cookies or tabs', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION'), `offered: ${wiz.labels.join(', ')}`);
+    check('Edge -> Veilfinch: wizard completes', wiz.done === true && wiz.progress.length > 0 && wiz.progress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | '));
+    const bm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Edge fixture favorite'");
+    check('Edge -> Veilfinch: favorite imported', bm.length === 1 && bm[0].url === 'https://example.org/edge-fixture-bookmark', bm.length ? bm[0].url : 'not found');
+    const hist = readDb(target, 'places.sqlite', "select title, url from moz_places where url = 'https://example.org/edge-fixture-history'");
+    check('Edge -> Veilfinch: browsing history imported', hist.length === 1 && hist[0].title === 'Edge fixture history page', hist.length ? hist[0].title : 'not found');
+  }
+  exitCode = results.some((r) => !r.pass) ? 1 : 0;
+} catch (error) {
+  check('Import verification script completed', false, String((error && error.stack) || error));
+} finally {
+  try {
+    geckodriver.kill();
+  } catch {
+    // ignore
+  }
+  server.close();
+}
+const failed = results.filter((r) => !r.pass);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
+try {
+  rmSync(WORK, { recursive: true, force: true });
+} catch {
+  // temp cleanup is best effort
+}
+process.exit(failed.length ? 1 : exitCode);

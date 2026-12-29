@@ -85,13 +85,15 @@
         it is provided <b>"as is" and "as available", without warranties of any kind</b>, express
         or implied, including merchantability, fitness for a particular purpose, accuracy,
         security and non-infringement. Known limits at version 0.3 include: the build is not
-        code-signed; it has not had an independent security audit; paid DRM streaming (Netflix,
-        Spotify and similar) does not work because the Widevine component could not be
-        downloaded in tests; no benchmark shows it is faster than Firefox or other browsers; and
-        some import features depend on what the source browser allows (Firefox brings
-        bookmarks, history, cookies, passwords and open tabs; Chrome needs its CSV
-        export for passwords and does not bring cookies; Edge offers bookmarks, history
-        and reading list). Test anything you depend on before relying on Veilfinch.
+        code-signed; it has not had an independent security audit; paid streaming services
+        (Netflix, Spotify and similar) were not tested with an account (the Widevine component
+        downloads and an encrypted test stream played in our test); a small headless benchmark
+        against Firefox found startup and script speed about equal and slower page loads in that
+        test, so no speed win is claimed; and some import features depend on what the source
+        browser allows (the import wizard does not offer Firefox or LibreWolf profiles; in our
+        test it brought bookmarks and history from Chrome, favorites and history from Edge, and
+        no cookies or open tabs; Chrome passwords need its CSV export flow). Test anything you
+        depend on before relying on Veilfinch.
       </p>
 
       <h2>5. Updates</h2>

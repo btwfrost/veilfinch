@@ -25,14 +25,15 @@
  *   VEILFINCH_GECKODRIVER  path to geckodriver.exe (default: %TEMP%\vf-gecko-cache\geckodriver.exe)
  *   VEILFINCH_MEDIA_DIR media cache with flower.mp4 + flower.webm (default: %TEMP%\vf-gecko-cache)
  *
- * Needs internet access for: ClearURLs check, uBlock Origin check, Widevine probe.
+ * Needs internet access for: ClearURLs check, uBlock Origin check, YouTube, and the
+ * Widevine CDM download (Widevine is checked by direct launch, without WebDriver).
  * Only Node.js 22+ built-ins are used (node:sqlite, fetch, http).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,10 @@ function note(name, detail = '') {
 /* ------------------------------------------------------------------ */
 const updateManifests = {};
 let updateZipPath = null;
+let wvResultResolve = null;
+const wvResultPromise = new Promise((resolve) => {
+  wvResultResolve = resolve;
+});
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/updates/') && updateManifests[url.pathname]) {
@@ -110,6 +115,25 @@ const server = createServer((req, res) => {
     }
     res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
     return res.end(readFileSync(file));
+  }
+  if (url.pathname === '/widevine-probe') {
+    return html(
+      '<p id="wv">probing Widevine</p><script>(async () => {' +
+        'const started = performance.now(); const out = { status: "error" };' +
+        'try {' +
+        '  const access = await navigator.requestMediaKeySystemAccess("com.widevine.alpha", [{ initDataTypes: ["cenc"], videoCapabilities: [{ contentType: \'video/mp4; codecs="avc1.42E01E"\' }], audioCapabilities: [{ contentType: "audio/mp4; codecs=mp4a.40.2" }] }]);' +
+        '  const keys = await access.createMediaKeys();' +
+        '  out.status = "granted"; out.hasKeys = keys ? "1" : "0";' +
+        '} catch (e) { out.error = String((e && e.message) || e).slice(0, 200); }' +
+        'out.ms = String(Math.round(performance.now() - started));' +
+        'try { await fetch("/widevine-result?" + new URLSearchParams(out).toString()); } catch (e) {}' +
+        '})();</script>'
+    );
+  }
+  if (url.pathname === '/widevine-result') {
+    if (wvResultResolve) wvResultResolve(Object.fromEntries(url.searchParams));
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    return res.end();
   }
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('not found');
@@ -559,11 +583,9 @@ try {
     if (play.playError) note(`${label} play() note`, play.playError);
   }
 
-  const widevine = await asyncEval(
-    `const req = navigator.requestMediaKeySystemAccess("com.widevine.alpha", [{ initDataTypes: ["cenc"], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }]);
-     return await Promise.race([req.then(() => "granted", (e) => "unavailable: " + e.name), new Promise((r) => setTimeout(() => r("timeout"), 15000))]);`
-  );
-  note('Widevine key system', widevine === 'granted' ? 'available (com.widevine.alpha granted)' : `${widevine} (CDM is downloaded on demand by the engine; paid streaming not verified)`);
+  /* Widevine/EME is checked by direct launch in section 13: geckodriver/WebDriver
+   * forces media.gmp-manager.updateEnabled=false, which stops the on-demand CDM
+   * download (stock Firefox fails the same way inside WebDriver). */
 
   /* 6b. YouTube best-effort: load a watch page and see whether the video element plays. */
   try {
@@ -880,6 +902,48 @@ try {
       rNone.status === 0 && readTxt('updates/apply-status.txt') === 'none' && !existsSync(join(fakeApp, 'Veilfinch.exe.old')),
       `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}", .old ${existsSync(join(fakeApp, 'Veilfinch.exe.old')) ? 'still present' : 'removed'}`
     );
+  }
+  /* 13. Widevine/DRM with a direct launch (no WebDriver). geckodriver forces
+   * media.gmp-manager.updateEnabled=false, which stops the on-demand CDM download
+   * (stock Firefox fails the same way inside WebDriver), so the browser is started
+   * directly on a launcher-prepared profile and a local page reports the result. */
+  {
+    const wvProfile = mkdtempSync(join(tmpdir(), 'vf-verify-widevine-'));
+    try {
+      const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: wvProfile } });
+      const child = spawn(ENGINE, ['-headless', '-no-remote', '-profile', wvProfile, `${BASE}/widevine-probe`], { stdio: 'ignore', windowsHide: true });
+      const result = await Promise.race([wvResultPromise, sleep(120000).then(() => null)]);
+      let cdm = null;
+      try {
+        for (const version of readdirSync(join(wvProfile, 'gmp-widevinecdm'))) {
+          const dll = join(wvProfile, 'gmp-widevinecdm', version, 'widevinecdm.dll');
+          if (existsSync(dll)) cdm = { version, bytes: statSync(dll).size };
+        }
+      } catch {
+        // no gmp-widevinecdm folder
+      }
+      try {
+        spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      } catch {
+        // process may already be gone
+      }
+      await sleep(800);
+      check(
+        'Widevine DRM: CDM downloads on demand and EME key system is granted (direct launch)',
+        prep.status === 0 && Boolean(result) && result.status === 'granted' && result.hasKeys === '1' && Boolean(cdm) && cdm.bytes > 10000000,
+        result
+          ? `EME ${result.status}${result.error ? ` (${result.error})` : ''} in ${result.ms} ms` + (cdm ? `, CDM ${cdm.version} (${cdm.bytes} bytes)` : ', CDM files not found after result')
+          : 'no result from the browser within 120 s (needs internet)'
+      );
+    } catch (error) {
+      note('Widevine direct-launch probe', String((error && error.message) || error).slice(0, 200));
+    } finally {
+      try {
+        rmSync(wvProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+      } catch {
+        // A leftover temp folder is harmless.
+      }
+    }
   }
 } catch (error) {
   check('Verification script completed without errors', false, String(error && error.message ? error.message : error));

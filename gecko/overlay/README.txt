@@ -89,31 +89,37 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   logins.db and key4.db; Mozilla breach-alert lookups are off.
 - Import from other browsers: Settings > General > Import browser data opens
   Firefox's built-in migration wizard (Veilfinch's policies.json sets
-  DisableProfileImport = false). What is offered depends on Firefox's migrator for
-  each browser:
-    * Firefox: bookmarks, browsing history, cookies, saved passwords, form data and
-      open windows/tabs.
-    * Chrome: bookmarks, history, form data, payment methods and matched add-ons;
-      passwords only through Chrome's CSV export (the wizard guides you; Passwords
-      also has Import from CSV). Chrome cookies are not imported.
-    * Edge: bookmarks, history and reading list (plus legacy Edge passwords from
-      Windows Vault); modern Edge passwords and cookies are not offered.
-    * Brave, Opera, Vivaldi, Safari, other browsers and the HTML bookmarks file
-      vary by what Firefox supports for them.
-  Chrome extensions are matched to Firefox add-ons where possible; sites only
-  Chrome can use will not carry over. The wizard was not exercised end-to-end
-  from a second browser profile in the build check.
+  DisableProfileImport = false). In the 0.3 end-to-end check
+  (scripts\verify-import.mjs, 18/18 checks) the real wizard imported:
+    * Chrome (Windows): bookmarks and history. Passwords are offered through
+      Chrome's CSV export flow (not tested). Chrome cookies and open tabs are not
+      offered; form data, payment methods and matched add-ons only appear when the
+      profile has them.
+    * Edge: favorites (bookmarks) and history. Cookies and open tabs are not
+      offered.
+    * Other Chromium browsers use the same engine code but were not tested.
+  Firefox and LibreWolf profiles are NOT offered in this wizard: Firefox's own
+  profile migrator only runs during a profile refresh, and Veilfinch has no
+  profile-refresh screen. (In the test, that startup-migration path copied
+  bookmarks, history, saved passwords, form data and cookies, and did not copy
+  open tabs.)
+  Chrome extensions do not run on the Firefox engine.
 - Video: MP4 (H.264/AAC) and WebM (VP9/Opus) play with hardware acceleration; AV1
   codec support is reported (no AV1 file was played in the check). YouTube uses
-  these formats and plays. DRM (Widevine) is switched on, but in tests the engine
-  could not download the Widevine component for this build ("Timed out while
-  waiting for a CDM update"), so paid DRM streaming (Netflix, Spotify, Disney+ and
-  similar) does NOT work in this prototype.
+  these formats and plays. Widevine DRM is switched on and works in our tests:
+  the engine downloaded the Widevine component on demand (version 4.10.3112.0) and
+  played an encrypted Shaka Player demo stream (license acquired, 6.78 s played).
+  Netflix, Spotify and Disney+ were not tested with an account. (WebDriver test
+  tools switch off the component update manager, so the build check tests
+  Widevine with a direct launch.)
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
   memory media cache, 8 connections per server and session saving once a minute.
-  It is the normal Firefox engine with tuned settings; no benchmark in this project
-  shows it beating Firefox or any other browser, so treat "faster" as a goal, not a
-  measured fact.
+  A small headless benchmark against stock Firefox 162 on one PC
+  (scripts\benchmark.mjs, results in docs\benchmark.md) found startup (1481 vs
+  1545 ms), JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) about equal;
+  Firefox loaded the test pages faster (local page 100 vs 68 ms, YouTube home
+  1050 vs 710 ms); Veilfinch used less memory after the local page (455 vs 668 MB).
+  This is not a speed win and "faster" remains a goal, not a measured fact.
 - Standard browser features: tabs, downloads, print, PDF viewer, reader mode,
   DuckDuckGo search, translator, bookmarks, history, zoom, developer tools.
 - Settings: every Firefox setting works (Ctrl+,). The Settings page and About
@@ -184,10 +190,9 @@ same. Use a normal website (adblock-tester.com) to see uBlock at work.
 
 WHAT THIS BUILD DOES NOT DO
 ---------------------------
-- Paid DRM streaming (Netflix, Spotify, Disney+ ...): Widevine CDM download failed
-  in tests for this engine build. See "Video" above.
-- It does not hide your IP address. No VPN or relay is included (Finch Plus relay
-  is planned, not built).
+- Paid DRM streaming (Netflix, Spotify, Disney+ ...) was not tested with an
+  account. Widevine works in our tests (see "Video" above).
+- It does not hide your IP address. No VPN or relay is included.
 - Chrome extensions do not run (Firefox engine).
 - Not a new engine: Firefox 162 via LibreWolf 162.0.1-1, with Veilfinch's launcher,
   branding, prefs, theme, policies, installer, updater and start page. Deeper engine
@@ -230,8 +235,10 @@ the checked strings), and the updater (check -> download -> apply) with a local 
 manifest (the test payload contains a real Veilfinch.exe at its root; bad or
 missing SHA-256, non-https URLs and Profiles overwrite attempts are rejected), and a
 live Private window opened through the browser that leaves no history or cookies.
-The check is scripts\verify-gecko.mjs; results are in the project README.md.
-Widevine is reported as an INFO note.
+It also checks Widevine DRM with a direct launch (no WebDriver): the CDM downloads
+and the key system is granted. Import is tested separately by
+scripts\verify-import.mjs (real wizard against synthetic Chrome and Edge profiles)
+and speed by scripts\benchmark.mjs; results are in the project README.md.
 
 
 CREDITS, LICENCE AND STATUS
@@ -248,5 +255,4 @@ this project. No formal trademark search has been done. Veilfinch is not affilia
 with Mozilla or LibreWolf.
 
 Prototype 0.3.0 (Firefox engine), December 2026. Free prototype.
-Planned Finch Plus price when it launches: $2.99/month or $24/year (not billable;
-none of the Plus services are in this build). No ads, no data sale, no account.
+There is no paid plan for now. No ads, no data sale, no account.

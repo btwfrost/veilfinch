@@ -39,7 +39,7 @@ export function Hero() {
             Veilfinch runs on the Firefox engine and works the way you expect. Normal windows keep
             your history, cookies, saved logins, passwords and bookmarks. Private windows keep no
             history and no search history — and uBlock Origin still blocks ads and trackers there.
-            One .exe installer, updates on restart, and an import tool for Chrome, Firefox and Edge.
+            One .exe installer, updates on restart, and an import tool for Chrome and Edge.
           </p>
 
           <div className="hero-actions">

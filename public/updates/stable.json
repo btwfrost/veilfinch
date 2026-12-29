@@ -1,6 +1,6 @@
 {
   "version": "0.3.0",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "1ac3b464f6bb04c3310d1d3ab62bad8ad8eba288beafa9715d569f1e81b9dcc9",
-  "notes": "Veilfinch 0.3.0: normal windows with history, cookies, saved logins and bookmarks; Private windows with uBlock Origin and no history or search history; import from other browsers; single .exe installer; Restart to update; Veilfinch branding in Settings, About and error pages."
+  "sha256": "ffed9e3299c059d3c379da1f472a061966efda79cd39c002cf7546b2ea4b9a4f",
+  "notes": "Veilfinch 0.3.0: normal windows with history, cookies, saved logins and bookmarks; Private windows with uBlock Origin and no history or search history; import from Chrome and Edge; Widevine DRM works in our test; single .exe installer; Restart to update; Veilfinch branding in Settings, About and error pages."
 }

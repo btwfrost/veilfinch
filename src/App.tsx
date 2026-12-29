@@ -5,7 +5,6 @@ import {
   Faq,
   Features,
   FinalCta,
-  Pricing,
   PrivacyPromise,
   TrustStrip,
 } from './components/Sections';
@@ -24,7 +23,6 @@ export default function App() {
         <Features />
         <Compare />
         <PrivacyPromise />
-        <Pricing />
         <Faq />
         <FinalCta />
       </main>

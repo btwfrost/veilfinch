@@ -21,9 +21,9 @@ checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `547979878208aecc2c4dbd778be4ce18927f190dbb9eb73981a9631a3e37f23f` |
-| `Veilfinch-Portable.zip` | `279791d7e1650d0aee059ab46a13adc09583dce60178a4de4f4b3d34b4b46c8c` |
-| `Veilfinch-Update.zip` | `1ac3b464f6bb04c3310d1d3ab62bad8ad8eba288beafa9715d569f1e81b9dcc9` |
+| `Veilfinch-Setup.exe` | `e3545a5aef4fd0bafd99e55ee21a3dbf204b09a01775358ae0260aab2b89d169` |
+| `Veilfinch-Portable.zip` | `f652bd344b416c2bd1d0f289ce1d6220c90916e6407c78ea4685427233b02913` |
+| `Veilfinch-Update.zip` | `ffed9e3299c059d3c379da1f472a061966efda79cd39c002cf7546b2ea4b9a4f` |
 
 ## What is new in 0.3
 
@@ -38,16 +38,20 @@ checksums:
 - **Import from other browsers**: Settings > General > Import browser data opens
   Firefox's built-in migration wizard (policy `DisableProfileImport: false`). What
   is offered depends on Firefox's migrator for each browser:
-  - Firefox: bookmarks, browsing history, cookies, saved passwords, form data and
-    open windows/tabs.
-  - Chrome: bookmarks, history, form data, payment methods and matched add-ons;
-    passwords only through Chrome's CSV export (the wizard guides you, and
-    Passwords has Import from CSV). Chrome cookies are not imported.
-  - Edge: bookmarks, history and reading list (plus legacy Edge passwords from
-    Windows Vault); modern Edge passwords and cookies are not offered.
-  - Other browsers and the HTML bookmarks file vary by what Firefox supports.
-  Firefox's migrators are built into the engine and already enabled by default;
-  Veilfinch only had to unblock the wizard in its policy.
+  - The wizard does **not** offer Firefox or LibreWolf profiles: Firefox's own
+    profile migrator only runs during a Firefox profile refresh, and Veilfinch
+    has no profile-refresh screen.
+  - Chrome (Windows): bookmarks, history, and passwords through Chrome's CSV
+    export flow. Cookies and open tabs are not offered; form data, payment
+    methods and matched add-ons only appear when the profile has them.
+  - Edge: favorites (bookmarks) and history. Cookies and open tabs are not
+    offered.
+  - Other Chromium browsers use the same engine code, but were not tested.
+  End-to-end result (`scripts/verify-import.mjs`, 18/18 checks): bookmarks and
+  history came across from a Chrome fixture, favorites and history from an Edge
+  fixture. Firefox's startup-migration path (profile refresh, not exposed in
+  Veilfinch's UI) copied bookmarks, history, saved passwords, form data and
+  cookies; it does not copy open tabs unless `MOZ_RESET_PROFILE_SESSION=1`.
 - **Branding**: "LibreWolf" is replaced by "Veilfinch" in the en-US user-interface
   text of both `browser/omni.ja` and the toolkit `omni.ja` (Settings, About
   dialog, error pages, titles, app strings), alongside the existing icons, start
@@ -117,6 +121,19 @@ Ctrl+Shift+Delete.
   cookie was not written to `cookies.sqlite`.
 - Real playback of MP4 (H.264/AAC) and WebM (VP9/Opus); AV1 codec reported;
   **YouTube plays** (a live video played on youtube.com in the headless check).
+- Widevine DRM (direct launch, `verify-gecko.mjs`): the engine downloads the
+  Widevine CDM on demand (4.10.3112.0, about 5 s) and `com.widevine.alpha` is
+  granted. In a separate test an encrypted Shaka Player demo stream
+  (`sintel-widevine`) got a license and played 6.78 s (203 frames). WebDriver
+  automation cannot test the download because geckodriver forces
+  `media.gmp-manager.updateEnabled=false` (stock Firefox fails the same way).
+- Import browser data, end to end (`scripts/verify-import.mjs`, 18/18 checks):
+  the real wizard window imported a Chrome fixture's bookmark and history page
+  and an Edge fixture's favorite and history page into fresh profiles (checked
+  in `places.sqlite`). The wizard offered Bookmarks/Passwords/History for Chrome
+  and Favorites/History for Edge, never cookies or open tabs. A Firefox fixture
+  imported through the startup-migration path (not exposed in Veilfinch's UI)
+  copied bookmarks, history, saved logins, form data and cookies.
 - uBlock Origin scored 100/100 on adblock-tester.com; ClearURLs stripped tracking
   parameters from a link.
 - Password manager stores a login and autofills the login form; bookmark saved
@@ -136,21 +153,22 @@ Ctrl+Shift+Delete.
 
 ### What does not work, or was not verified
 
-- **Paid DRM streaming (Netflix, Spotify, Disney+) does NOT work in 0.3.**
-  `media.eme.enabled` and Widevine are switched on, but
-  `requestMediaKeySystemAccess('com.widevine.alpha')` fails with "Timed out while
-  waiting for a CDM update": the profile has no `gmp-widevinecdm`, Mozilla's GMP
-  manifest (`aus5.mozilla.org`) returned no update for this build, and Google's
-  CRX endpoint returned HTTP 204. This is reported as an INFO note in the check
-  (60/60 checks passed, 1 note).
-- **Not "faster than Firefox" by measurement.** It is the same Gecko 162 engine
-  with tuned preferences. No benchmark was run; the site and README do not claim
-  a speed win.
-- Import from Chrome/Firefox/Edge: the migration wizard is unblocked by policy
-  and Firefox's migrators are present, but an actual import from a second browser
-  profile was not exercised end to end. Firefox brings cookies and open tabs;
-  Chrome brings passwords only via its CSV export and no cookies; Edge offers
-  bookmarks, history and reading list (legacy Edge passwords only).
+- **Paid streaming services were not tested with an account.** Widevine works in
+  our tests (see above), but no Netflix, Spotify or Disney+ account was used, so
+  playback on those services is unverified.
+- **Not faster than Firefox in our benchmark.** `scripts/benchmark.mjs` ran
+  headless against stock Firefox 162.0.2 on one PC: startup (1481 vs 1545 ms),
+  JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) were about equal; Firefox
+  loaded our test pages faster (local 700 KB page 68 vs 100 ms, Wikipedia 113 vs
+  167 ms, GitHub 328 vs 367 ms, YouTube home 710 vs 1050 ms); Veilfinch used less
+  memory after the local page (455 vs 668 MB). Small single-PC test, no general
+  speed claim. Details: `docs/benchmark.md`.
+- Import limits: Chrome passwords need the CSV export flow (not tested);
+  Chrome form data, payment methods and matched add-ons were not tested (absent
+  from the fixture); other Chromium browsers and the HTML bookmarks file were not
+  tested; cookies and open tabs are never imported by the wizard; Firefox and
+  LibreWolf profiles are not offered in the wizard, and Veilfinch has no
+  profile-refresh screen.
 - Chrome extensions do not run (Firefox engine).
 - No VPN/relay; your IP is visible to sites. No Veilfinch account or sync.
 - No Safe Browsing lookups (LibreWolf base): phishing warnings are off.
@@ -195,6 +213,10 @@ Ctrl+Shift+Delete.
   `--apply-update` (writes `updates\apply-status.txt`: `applied:<v>`, `none`,
   `failed`). Environment overrides: `VEILFINCH_UPDATE_URL`,
   `VEILFINCH_PROFILE_DIR`, `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`.
+- **Engine security updates** are a manual process today: when LibreWolf publishes
+  a build with Firefox security fixes, bump the pinned version/SHA-256 in
+  `scripts/build-gecko.ps1`, rebuild, rerun the checks and publish. Plan, targets
+  and automation ideas: `docs/engine-updates.md`.
 - To ship a new version: build, upload the three assets to a GitHub release with
   the fixed asset names `Veilfinch-Setup.exe`, `Veilfinch-Portable.zip`,
   `Veilfinch-Update.zip` (the update zip is the payload zip = app files without
@@ -249,15 +271,22 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 60 checks + 1 INFO note (Widevine)
+node scripts/verify-gecko.mjs            # 65 checks (engine, DRM, updater, Private window)
+node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
+node scripts/benchmark.mjs               # headless benchmark against stock Firefox
 node scripts/verify-site.mjs http://127.0.0.1:5179   # against `npm run dev` or preview
 ```
 
 `verify-gecko.mjs` prepares a fresh profile with the real launcher
 (`Veilfinch.exe --prepare-only`), drives the built engine through geckodriver
-0.36.0, and needs internet for adblock-tester.com, example.com and YouTube.
-`verify-site.mjs` uses Playwright with an installed Chrome/Edge and also checks
-that the GitHub Release assets are reachable.
+0.36.0, and needs internet for adblock-tester.com, example.com, YouTube and the
+Widevine CDM download (checked by direct launch, without WebDriver).
+`verify-import.mjs` drives the real migration wizard against synthetic Chrome,
+Edge and Firefox fixtures in `%TEMP%` (your real browser profiles are not read)
+and needs geckodriver. `benchmark.mjs` needs stock Firefox 162 installed
+(`C:\Program Files\Mozilla Firefox\firefox.exe`). `verify-site.mjs` uses
+Playwright with an installed Chrome/Edge and also checks that the GitHub Release
+assets are reachable.
 
 ## Repository layout
 
@@ -268,8 +297,8 @@ gecko/launcher/       VeilfinchLauncher.cs (start, prepare, updater, tray)
 gecko/installer/      VeilfinchSetup.cs (single-file installer)
 gecko/overlay/        veilfinch.cfg, policies.template.json, userChrome.css, primer, docs
 gecko/extension/      Veilfinch Start new-tab page extension
-scripts/              build-gecko.ps1, build-installer.ps1, gecko_tools.py, verify-gecko.mjs, verify-site.mjs
-docs/                 brand kit notes
+scripts/              build-gecko.ps1, build-installer.ps1, gecko_tools.py, verify-gecko.mjs, verify-import.mjs, benchmark.mjs, verify-site.mjs
+docs/                 brand kit notes, benchmark.md (benchmark method + results), engine-updates.md (security update plan)
 ```
 
 ## Your data and uninstall

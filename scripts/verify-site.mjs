@@ -168,17 +168,11 @@ try {
   const wipeToast = await page.locator('.demo-toast').innerText();
   check('Wipe shows confirmation toast', /Session wiped/i.test(wipeToast));
 
-  /* ---------------- Pricing + FAQ ---------------- */
-  const pricing = page.locator('#pricing');
-  await pricing.scrollIntoViewIfNeeded();
-  await sleep(300);
-  const monthly = await pricing.locator('.price-card--plus .price-value').innerText();
-  check('Plus monthly price is $2.99', monthly.trim() === '$2.99', monthly);
-  await pricing.getByRole('button', { name: /Yearly/ }).click();
-  await sleep(150);
-  const yearly = await pricing.locator('.price-card--plus .price-value').innerText();
-  const yearlyPeriod = await pricing.locator('.price-card--plus .price-period').innerText();
-  check('Yearly toggle shows $24 / year', yearly.trim() === '$24' && /year/.test(yearlyPeriod), `${yearly} ${yearlyPeriod}`);
+  /* ---------------- No paid plan + FAQ ---------------- */
+  const pricingCount = await page.locator('#pricing, .price-card, .billing-toggle').count();
+  check('Paid plan and pricing section are removed', pricingCount === 0, `pricing elements: ${pricingCount}`);
+  const navText = await page.locator('header').innerText();
+  check('Navigation has no Pricing link', !/\bPricing\b/i.test(navText), '');
 
   const faq = page.locator('#faq');
   await faq.scrollIntoViewIfNeeded();
@@ -189,7 +183,7 @@ try {
   check('Comparison mentions Firefox add-on support and the Chrome limit', /Runs Firefox add-ons/i.test(compareText) && /Chrome extensions only/i.test(compareText));
   const openFaqText = await faq.innerText();
   check('FAQ answers name the Firefox engine', /Firefox 162 engine/i.test(openFaqText));
-  check('FAQ has questions for normal vs Private windows, imports and updates', /difference between normal and Private windows/i.test(openFaqText) && /import everything from Chrome, Firefox/i.test(openFaqText) && /How do updates work/i.test(openFaqText), '');
+  check('FAQ has questions for normal vs Private windows, imports and updates', /difference between normal and Private windows/i.test(openFaqText) && /import my bookmarks and history from Chrome or Edge/i.test(openFaqText) && /How do updates work/i.test(openFaqText), '');
   await faqButtons.nth(1).click();
   await sleep(150);
   const privateFaq = await faq.locator('.faq-item.is-open .faq-answer').innerText();
@@ -251,10 +245,11 @@ try {
   /* ---------------- Legal pages, update feed and current copy ---------------- */
   const bodyText = await page.locator('body').innerText();
   check('Page copy no longer says history is cleared on close', !/history (is )?cleared (on|on every) close|clear(s)? itself/i.test(bodyText), '');
-  check('Page copy covers import from other browsers', /Import browser data/i.test(bodyText) && /Chrome, Firefox/i.test(bodyText), '');
+  check('Page copy covers import from Chrome and Edge', /Import browser data/i.test(bodyText) && /Chrome and Edge/i.test(bodyText), '');
   check('Page copy covers Restart to update', /Restart to update/i.test(bodyText), '');
-  check('Page copy is honest about DRM/Netflix not working yet', /Netflix/.test(bodyText) && /(do(es)? not work|not work yet|does NOT work)/i.test(bodyText), '');
-  check('Page copy is honest that no speed benchmark exists', /not benchmarked|no benchmark/i.test(bodyText), '');
+  check('Page copy is honest that paid streaming services were not tested with an account', /Netflix/.test(bodyText) && /Widevine/i.test(bodyText) && /(did not test|were not tested|no account)/i.test(bodyText), '');
+  check('Page copy reports the small benchmark and does not claim a speed win', /benchmark against Firefox/i.test(bodyText) && /do not claim it is faster/i.test(bodyText), '');
+  check('No paid plan, Plus price or billing copy on the page', !/Finch Plus|Planned launch price|\$2\.99|\$24\b|billed monthly|per month|\/month|why charge monthly/i.test(bodyText), '');
   const termsLink = await page.locator('a[href="/legal/terms.html"]').count();
   const privacyLink = await page.locator('a[href="/legal/privacy.html"]').count();
   check('Footer links to Terms and Privacy pages', termsLink >= 1 && privacyLink >= 1, `terms=${termsLink}, privacy=${privacyLink}`);
@@ -294,7 +289,6 @@ try {
       ['desktop-features', '#features'],
       ['desktop-compare', '#compare'],
       ['desktop-privacy', '#privacy'],
-      ['desktop-pricing', '#pricing'],
       ['desktop-faq', '#faq'],
     ]) {
       await page.locator(selector).scrollIntoViewIfNeeded();
