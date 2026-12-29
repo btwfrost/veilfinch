@@ -185,13 +185,21 @@ Ctrl+Shift+Delete.
   outputs `dist/` (about 2.6 MB: static files, brand assets, legal pages, update
   feed, brand-kit ZIP). Big binaries are **not** in the repository or in `dist`.
 - **No GitHub Actions** are used. The repository has no `.github/workflows`.
-- Cloudflare Pages project `veilfinch` is a Direct Upload project: deploy from a
-  machine with the Cloudflare token via
+- Cloudflare Pages project `veilfinch` is connected to this GitHub repository
+  (production branch `main`). Cloudflare's own builder runs `npm run build` and
+  publishes `dist` on pushes to `main`; the repo contains no workflows. A manual
+  deploy is also possible with
   `npx wrangler pages deploy dist --project-name veilfinch --branch main`
   (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 - Custom domains `veilfinch.com` and `www.veilfinch.com` are attached to the
   Pages project; DNS in the `veilfinch.com` zone has proxied CNAME records for
   `@` and `www` pointing at `veilfinch.pages.dev`.
+- Big binaries (`Veilfinch-Setup.exe`, `Veilfinch-Portable.zip`,
+  `Veilfinch-Update.zip`, about 185 MB each) live only as GitHub Release assets.
+  The Pages build only publishes `dist/` (about 2.6 MB), because
+  `public/downloads` holds just the small brand-kit ZIP and `.gitignore` excludes
+  `release-assets/`. Cloudflare Pages' 25 MiB per-file limit is therefore never
+  hit.
 
 ## Build from source
 
