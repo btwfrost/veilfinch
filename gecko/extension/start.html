@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Veilfinch — Private start page</title>
+    <title>Veilfinch — Start page</title>
     <link rel="icon" href="mark.svg" />
     <link rel="stylesheet" href="start.css" />
   </head>
@@ -16,18 +16,19 @@
         <img src="mark.svg" alt="" width="34" height="34" />
         <span class="brand-name">veilfinch</span>
       </div>
-      <span class="pill"><span class="dot"></span>PRIVATE START</span>
-      <span class="tagline">Private by default. Quick by nature.</span>
+      <span class="pill"><span class="dot"></span>NORMAL + PRIVATE</span>
+      <span class="tagline">Everyday browsing. Private when you want it.</span>
     </header>
 
     <main>
       <section class="hero">
-        <p class="eyebrow">YOUR PRIVATE START PAGE</p>
-        <h1>Private by default.<br /><em>Quick by nature.</em></h1>
+        <p class="eyebrow">YOUR VEILFINCH START PAGE</p>
+        <h1>Normal when you want it.<br /><em>Private when you need it.</em></h1>
         <p class="lead">
-          Search without leaving a trail. Trackers are blocked by uBlock Origin, tracking
-          parameters are stripped by ClearURLs, and browsing history is cleared when you
-          close Veilfinch.
+          Normal windows keep your history, cookies, logins and bookmarks on this PC. Private
+          windows (Ctrl+Shift+P) keep no history, no search history and no cookies — and uBlock
+          Origin still blocks ads and trackers there. ClearURLs strips tracking parameters from
+          the links you open.
         </p>
 
         <form id="search-form" class="search" action="https://duckduckgo.com/" method="get" autocomplete="off">
@@ -39,7 +40,7 @@
             id="q"
             name="q"
             type="search"
-            placeholder="Search privately with DuckDuckGo or type a web address"
+            placeholder="Search with DuckDuckGo or type a web address"
             aria-label="Search with DuckDuckGo"
             autofocus
           />
@@ -47,9 +48,9 @@
         </form>
 
         <ul class="chips" aria-label="Privacy status">
-          <li><span class="dot"></span>uBlock Origin shield on</li>
+          <li><span class="dot"></span>uBlock Origin in normal + Private</li>
           <li><span class="dot"></span>HTTPS-first</li>
-          <li><span class="dot"></span>History cleared on exit</li>
+          <li><span class="dot"></span>Private windows leave nothing</li>
           <li><span class="dot"></span>Passwords stay on this PC</li>
         </ul>
       </section>

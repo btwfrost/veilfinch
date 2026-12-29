@@ -21,9 +21,9 @@ checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `bb7e558d59963a3c46f40f345f4adaa36933de3c07de51febfdc17f2995ea0e0` |
-| `Veilfinch-Portable.zip` | `f763df3ce8dd5cc8640d68f91e9c5cd4f6c0c962b4ab825d37f0c226024a49d2` |
-| `Veilfinch-Update.zip` | `9093059f5140929002c7040be45805a72feb07ef8dc85fa181735ac1883d21fe` |
+| `Veilfinch-Setup.exe` | `547979878208aecc2c4dbd778be4ce18927f190dbb9eb73981a9631a3e37f23f` |
+| `Veilfinch-Portable.zip` | `279791d7e1650d0aee059ab46a13adc09583dce60178a4de4f4b3d34b4b46c8c` |
+| `Veilfinch-Update.zip` | `1ac3b464f6bb04c3310d1d3ab62bad8ad8eba288beafa9715d569f1e81b9dcc9` |
 
 ## What is new in 0.3
 
@@ -36,11 +36,18 @@ checksums:
   Veilfinch start page are allowed in Private windows (`private_browsing: true`
   in the extension policy).
 - **Import from other browsers**: Settings > General > Import browser data opens
-  the Firefox migration wizard (policy `DisableProfileImport: false`). It brings
-  in bookmarks, history, autofill data, open tabs and cookies where the source
-  browser allows it. Passwords are read directly from Firefox and Edge; Chrome on
-  Windows blocks direct password reads, so the wizard guides you to export a CSV
-  from Chrome and import that (Passwords > Import from CSV).
+  Firefox's built-in migration wizard (policy `DisableProfileImport: false`). What
+  is offered depends on Firefox's migrator for each browser:
+  - Firefox: bookmarks, browsing history, cookies, saved passwords, form data and
+    open windows/tabs.
+  - Chrome: bookmarks, history, form data, payment methods and matched add-ons;
+    passwords only through Chrome's CSV export (the wizard guides you, and
+    Passwords has Import from CSV). Chrome cookies are not imported.
+  - Edge: bookmarks, history and reading list (plus legacy Edge passwords from
+    Windows Vault); modern Edge passwords and cookies are not offered.
+  - Other browsers and the HTML bookmarks file vary by what Firefox supports.
+  Firefox's migrators are built into the engine and already enabled by default;
+  Veilfinch only had to unblock the wizard in its policy.
 - **Branding**: "LibreWolf" is replaced by "Veilfinch" in the en-US user-interface
   text of both `browser/omni.ja` and the toolkit `omni.ja` (Settings, About
   dialog, error pages, titles, app strings), alongside the existing icons, start
@@ -117,9 +124,15 @@ Ctrl+Shift+Delete.
   kept after a clean shutdown; profile keeps `logins.db` and `key4.db`.
 - Branding scan: in the en-US UI text files of `browser/omni.ja` and the toolkit
   `omni.ja` there are **0** "LibreWolf" strings left; Veilfinch appears in both.
-- Updater CLI against a local test server: `uptodate`, SHA-256 mismatch rejected
-  (exit 2), newer version downloaded and marked pending, applied over the app
-  files, `Profiles/` inside the payload ignored, second apply reports `none`.
+- Start page copy in `gecko/extension/start.html` says normal + Private, not the
+  0.2 "history cleared on exit" text.
+- Updater CLI against a local test server, using a payload that contains a real
+  `Veilfinch.exe` at its root like the shipped update: `uptodate`; missing or
+  malformed `sha256` and non-https URLs rejected as `bad-manifest`; wrong SHA-256
+  rejected (`sha-mismatch`); newer version downloaded and marked pending; applied
+  over the app files including the **running** `Veilfinch.exe` (renamed to
+  `Veilfinch.exe.old`, replaced, and the replaced launcher still runs afterwards);
+  `Profiles/` inside the payload ignored; second apply reports `none`.
 
 ### What does not work, or was not verified
 
@@ -133,9 +146,11 @@ Ctrl+Shift+Delete.
 - **Not "faster than Firefox" by measurement.** It is the same Gecko 162 engine
   with tuned preferences. No benchmark was run; the site and README do not claim
   a speed win.
-- Import from Chrome/Firefox/Edge: the migration wizard and its prefs are
-  enabled and present, but an actual import from a second browser profile was not
-  exercised end to end. Chrome passwords need the CSV export route.
+- Import from Chrome/Firefox/Edge: the migration wizard is unblocked by policy
+  and Firefox's migrators are present, but an actual import from a second browser
+  profile was not exercised end to end. Firefox brings cookies and open tabs;
+  Chrome brings passwords only via its CSV export and no cookies; Edge offers
+  bookmarks, history and reading list (legacy Edge passwords only).
 - Chrome extensions do not run (Firefox engine).
 - No VPN/relay; your IP is visible to sites. No Veilfinch account or sync.
 - No Safe Browsing lookups (LibreWolf base): phishing warnings are off.
@@ -162,10 +177,19 @@ Ctrl+Shift+Delete.
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.0). If newer, it
-  downloads `url` into `<app>\updates\pending.zip` after checking `sha256`, then
-  shows the tray icon. "Restart to update" closes the browser, extracts the zip
-  over the app folder (skipping root `Profiles` and `updates`), and reopens.
+- The launcher compares `version` with its own version (0.3.0). The manifest must
+  contain a version, an `https://` URL (plain http is accepted only for loopback
+  addresses in tests) and a 64-character hex `sha256`; anything else is rejected
+  as `error:bad-manifest`. If newer, it downloads `url` into
+  `<app>\updates\pending.zip`, requires the SHA-256 to match, and shows the tray
+  icon. "Restart to update" closes the browser, extracts the zip over the app
+  folder (skipping root `Profiles` and `updates`), and reopens.
+- The running `Veilfinch.exe` cannot be overwritten on Windows. When the update zip
+  contains a new `Veilfinch.exe`, the launcher renames the running one to
+  `Veilfinch.exe.old`, copies the new launcher into place, and deletes the `.old`
+  file at the next start. If applying fails, the failure is written to
+  `updates\apply.log`, the browser reopens with the old files, and the pending zip
+  stays for a later retry.
 - Launcher helper modes: `--check-update` (writes `updates\status.txt`:
   `uptodate:<v>`, `pending:<v>` or `error:<reason>`; exit 2 on error) and
   `--apply-update` (writes `updates\apply-status.txt`: `applied:<v>`, `none`,

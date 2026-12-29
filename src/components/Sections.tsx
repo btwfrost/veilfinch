@@ -824,7 +824,7 @@ const FAQS = [
   },
   {
     q: 'Can I import everything from Chrome, Firefox or another browser?',
-    a: 'Settings > General > Import browser data opens the Firefox migration wizard. It can bring in bookmarks, browsing history, autofill data, open tabs and, where the source browser allows it, cookies. From Firefox and Edge the wizard reads saved passwords directly; Chrome on Windows blocks direct password reads, so it guides you to export a CSV file from Chrome and import that (Passwords also has Import from CSV). Installed extensions are matched to Firefox add-ons where possible. Chrome extensions themselves do not run on the Firefox engine.',
+    a: 'Settings > General > Import browser data opens Firefox’s migration wizard. What you can pick depends on the browser it comes from. From Firefox: bookmarks, browsing history, cookies, saved passwords, form data and open windows/tabs. From Chrome: bookmarks, history, form data, payment methods and matched add-ons — passwords need Chrome’s CSV export (the wizard guides you, and Passwords has Import from CSV); Chrome cookies are not imported. From Edge: bookmarks, history and reading list (plus legacy Edge passwords); modern Edge passwords and cookies are not offered. Other browsers and the HTML bookmarks file vary. The import itself was not exercised end to end in our checks.',
   },
   {
     q: 'Is it really better than Chrome or Firefox?',

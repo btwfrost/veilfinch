@@ -59,6 +59,14 @@ namespace Veilfinch
             string engineDir = Path.Combine(appDir, "engine");
             string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
 
+            // A previous self-update renamed the old launcher to Veilfinch.exe.old.
+            try
+            {
+                string oldLauncher = Path.Combine(appDir, "Veilfinch.exe.old");
+                if (File.Exists(oldLauncher)) File.Delete(oldLauncher);
+            }
+            catch { }
+
             // Update helper modes (used by the in-app updater and by the tests).
             if (HasFlag(args, "--check-update")) return RunCheckUpdate(appDir);
             if (HasFlag(args, "--apply-update")) return RunApplyUpdate(appDir);
@@ -257,14 +265,15 @@ namespace Veilfinch
             {
                 if (engineWasRunning) CloseEngine(engine);
                 string appliedVersion;
-                bool applied = ApplyPendingUpdateIfAny(appDir, out appliedVersion);
-                if (applied && engineWasRunning)
+                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                if (engineWasRunning)
                 {
-                    // Update applied while the browser was open: start the new version.
+                    // Reopen with the new version when the update was applied, or with the
+                    // existing one if nothing could be applied (failure is in updates\apply.log).
                     StartEngine(engineExe, engineDir, engineArgs);
                 }
-                // If the browser was already closed by the user, the update is now installed
-                // and the next start uses it (nothing to reopen).
+                // If the browser was already closed by the user, nothing to reopen: the next
+                // start uses the updated files (or the old ones if applying failed).
             }
             return 0;
         }
@@ -415,6 +424,13 @@ namespace Veilfinch
                 string url = JsonField(json, "url");
                 string sha = JsonField(json, "sha256");
                 if (string.IsNullOrEmpty(version) || string.IsNullOrEmpty(url)) return "error:bad-manifest";
+                if (!Regex.IsMatch(version, "^[0-9]+(\\.[0-9]+)*$")) return "error:bad-manifest";
+                // A checksum is mandatory: an update without one is never accepted.
+                if (string.IsNullOrEmpty(sha) || !Regex.IsMatch(sha, "^[0-9a-fA-F]{64}$")) return "error:bad-manifest";
+                Uri updateUri;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out updateUri)) return "error:bad-manifest";
+                // https only; plain http is allowed just for loopback addresses (local tests).
+                if (!(updateUri.Scheme == Uri.UriSchemeHttps || (updateUri.Scheme == Uri.UriSchemeHttp && updateUri.IsLoopback))) return "error:bad-manifest";
                 if (CompareVersions(version, AppVersion) <= 0) return "uptodate:" + AppVersion;
                 if (ReadPendingVersion(appDir) == version && File.Exists(Path.Combine(updatesDir, "pending.zip")))
                 {
@@ -422,14 +438,11 @@ namespace Veilfinch
                 }
                 string partPath = Path.Combine(updatesDir, "pending.zip.part");
                 DownloadFile(url, partPath, 240000);
-                if (!string.IsNullOrEmpty(sha))
+                string actual = Sha256File(partPath);
+                if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase))
                 {
-                    string actual = Sha256File(partPath);
-                    if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase))
-                    {
-                        try { File.Delete(partPath); } catch { }
-                        return "error:sha-mismatch";
-                    }
+                    try { File.Delete(partPath); } catch { }
+                    return "error:sha-mismatch";
                 }
                 File.Copy(partPath, Path.Combine(updatesDir, "pending.zip"), true);
                 try { File.Delete(partPath); } catch { }
@@ -476,12 +489,67 @@ namespace Veilfinch
             }
         }
 
+        private static bool IsSamePath(string a, string b)
+        {
+            try
+            {
+                return string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string GetRunningExePath()
+        {
+            try
+            {
+                return Process.GetCurrentProcess().MainModule.FileName;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Windows locks a running .exe against being overwritten but allows renaming it.
+        // The running launcher is moved to Veilfinch.exe.old, the new launcher is copied
+        // into place, and the old file is deleted on the next start.
+        private static void ReplaceRunningExe(string sourceFile, string destFile)
+        {
+            string oldFile = destFile + ".old";
+            if (File.Exists(oldFile))
+            {
+                try { File.Delete(oldFile); } catch { }
+            }
+            File.Move(destFile, oldFile);
+            try
+            {
+                File.Copy(sourceFile, destFile, true);
+            }
+            catch
+            {
+                try { if (!File.Exists(destFile)) File.Move(oldFile, destFile); } catch { }
+                throw;
+            }
+        }
+
         private static void CopyTree(string fromDir, string toDir, int depth)
         {
+            string runningExe = GetRunningExePath();
             foreach (string file in Directory.GetFiles(fromDir))
             {
                 string name = Path.GetFileName(file);
-                File.Copy(file, Path.Combine(toDir, name), true);
+                string dest = Path.Combine(toDir, name);
+                if (runningExe != null && IsSamePath(dest, runningExe))
+                {
+                    ReplaceRunningExe(file, dest);
+                }
+                else
+                {
+                    File.Copy(file, dest, true);
+                }
             }
             foreach (string dir in Directory.GetDirectories(fromDir))
             {

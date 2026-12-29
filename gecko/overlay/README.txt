@@ -88,14 +88,21 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   card autofill before relying on it). Logins are stored only on this PC in
   logins.db and key4.db; Mozilla breach-alert lookups are off.
 - Import from other browsers: Settings > General > Import browser data opens
-  Firefox's migration wizard. It can bring in bookmarks, browsing history,
-  autofill data, open windows/tabs and cookies where the source browser allows it,
-  plus bookmarks from an HTML file. From Firefox and Edge it reads saved passwords
-  directly; Chrome on Windows blocks direct password reads, so the wizard guides you
-  to export a CSV from Chrome and import that file (the password manager also has
-  Import from CSV). Installed Chrome extensions are matched to Firefox add-ons when
-  possible; sites only Chrome can use will not carry over. Import is enabled in
-  Veilfinch's policies (DisableProfileImport = false).
+  Firefox's built-in migration wizard (Veilfinch's policies.json sets
+  DisableProfileImport = false). What is offered depends on Firefox's migrator for
+  each browser:
+    * Firefox: bookmarks, browsing history, cookies, saved passwords, form data and
+      open windows/tabs.
+    * Chrome: bookmarks, history, form data, payment methods and matched add-ons;
+      passwords only through Chrome's CSV export (the wizard guides you; Passwords
+      also has Import from CSV). Chrome cookies are not imported.
+    * Edge: bookmarks, history and reading list (plus legacy Edge passwords from
+      Windows Vault); modern Edge passwords and cookies are not offered.
+    * Brave, Opera, Vivaldi, Safari, other browsers and the HTML bookmarks file
+      vary by what Firefox supports for them.
+  Chrome extensions are matched to Firefox add-ons where possible; sites only
+  Chrome can use will not carry over. The wizard was not exercised end-to-end
+  from a second browser profile in the build check.
 - Video: MP4 (H.264/AAC) and WebM (VP9/Opus) play with hardware acceleration; AV1
   codec support is reported (no AV1 file was played in the check). YouTube uses
   these formats and plays. DRM (Widevine) is switched on, but in tests the engine
@@ -115,16 +122,23 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
 
 UPDATES ("RESTART TO UPDATE")
 ----------------------------
-Veilfinch.exe checks https://veilfinch.com/updates/stable.json while the browser
-runs (no check is made in Private windows and nothing is sent about your browsing).
-If a newer version exists it downloads the update ZIP, checks its SHA-256 and shows
-a notification-area icon: "Restart to update to X". Click it (or the tray menu) to
-close Veilfinch, install the update and reopen it. Choose "Later" and the update is
-installed on the next start. If the browser exits before you click, the update is
-installed silently for the next start. Profiles (your data) are never touched by
-updates. There is no background silent update while the browser stays open, and
-the update is not code-signed, so the SHA-256 in the manifest is the only integrity
-check - it is served from veilfinch.com (HTTPS).
+At every start Veilfinch.exe checks https://veilfinch.com/updates/stable.json (also
+when you plan to use only Private windows; the request contains no browsing data,
+only an IP address and the Veilfinch-Updater user agent). The manifest must name an
+https:// URL and a 64-character SHA-256 checksum; anything else is rejected as
+bad-manifest. If a newer version exists the launcher downloads the update ZIP,
+checks its SHA-256 and shows a notification-area icon: "Restart to update to X".
+Click it (or the tray menu) to close Veilfinch, install the update and reopen it.
+Choose "Later" and the update is installed on the next start. If the browser exits
+before you click, the update is installed silently for the next start. The running
+Veilfinch.exe cannot be overwritten on Windows, so the launcher renames itself to
+Veilfinch.exe.old, puts the new launcher in place, and deletes the .old file on the
+next start. Profiles (your data) are never touched by updates; the update ZIP is
+not allowed to replace the root Profiles or updates folders. If applying fails,
+the failure is written to updates\apply.log and the browser reopens with the old
+files. There is no background silent update while the browser stays open and the
+update is not code-signed, so HTTPS plus the SHA-256 in the manifest is the
+integrity check.
 Without internet, Veilfinch starts normally and silently skips the update check.
 
 
@@ -213,8 +227,11 @@ playback, uBlock Origin on adblock-tester.com, ClearURLs stripping, saved-login
 storage and form autofill, bookmarks, history kept after a clean shutdown, data
 persisted across a restart, Veilfinch branding in the engine UI (no "LibreWolf" in
 the checked strings), and the updater (check -> download -> apply) with a local test
-manifest. scripts\verify-update.mjs covers the updater and installer separately.
-Last results: project README.md (section 10). Widevine is reported as an INFO note.
+manifest (the test payload contains a real Veilfinch.exe at its root; bad or
+missing SHA-256, non-https URLs and Profiles overwrite attempts are rejected), and a
+live Private window opened through the browser that leaves no history or cookies.
+The check is scripts\verify-gecko.mjs; results are in the project README.md.
+Widevine is reported as an INFO note.
 
 
 CREDITS, LICENCE AND STATUS

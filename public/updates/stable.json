@@ -1,6 +1,6 @@
 {
   "version": "0.3.0",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "9093059f5140929002c7040be45805a72feb07ef8dc85fa181735ac1883d21fe",
+  "sha256": "1ac3b464f6bb04c3310d1d3ab62bad8ad8eba288beafa9715d569f1e81b9dcc9",
   "notes": "Veilfinch 0.3.0: normal windows with history, cookies, saved logins and bookmarks; Private windows with uBlock Origin and no history or search history; import from other browsers; single .exe installer; Restart to update; Veilfinch branding in Settings, About and error pages."
 }

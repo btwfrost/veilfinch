@@ -406,6 +406,13 @@ try {
   check('New-tab preloading is off (no LibreWolf page flash)', newTab.preload === false, `browser.newtab.preload=${newTab.preload}`);
   check('Homepage in user.js is written by the launcher and points at the start page', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`), '');
   check('userChrome theme copied into profile', existsSync(join(profileDir, 'chrome', 'userChrome.css')), '');
+  const startHtmlPath = join(ROOT, 'gecko', 'extension', 'start.html');
+  const startHtml = existsSync(startHtmlPath) ? readFileSync(startHtmlPath, 'utf8') : '';
+  check(
+    'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    ''
+  );
 
   /* 4. Hardening prefs + browser identity */
   const prefs = await chromeEval(
@@ -422,7 +429,6 @@ try {
        privateAutostart: g("browser.privatebrowsing.autostart"), historyEnabled: g("places.history.enabled"), formfill: g("browser.formfill.enable"),
        suggest: g("browser.search.suggest.enabled"), urlbarSearches: g("browser.urlbar.suggest.searches"), urlbarSearchesDefault: Services.prefs.getDefaultBranch("").getBoolPref("browser.urlbar.suggest.searches"), urlbarHistory: g("browser.urlbar.suggest.history"), suggestPrivate: g("browser.search.suggest.enabled.private"),
        diskCache: g("browser.cache.disk.enable"), diskCapacity: i("browser.cache.disk.capacity"),
-       migrateChrome: g("browser.migrate.chrome.enabled"), migrateFirefox: g("browser.migrate.firefox.enabled"), migrateEdge: g("browser.migrate.chromium-edge.enabled"), migrateFile: g("browser.migrate.bookmarks-file.enabled"),
        httpsOnly: g("dom.security.https_only_mode"),
        fxAccounts: g("identity.fxaccounts.enabled"), telemetryUpload: g("datareporting.healthreport.uploadEnabled"),
        studies: g("app.shield.optoutstudies.enabled"), signaturesRequired: g("xpinstall.signatures.required"),
@@ -449,7 +455,30 @@ try {
     `suggest=${prefs.suggest}, urlbarHistory=${prefs.urlbarHistory}, suggestPrivate=${prefs.suggestPrivate}, formfill=${prefs.formfill} (address-bar suggest default from config; WebDriver forces ${prefs.urlbarSearches} in automation)`
   );
   check('Disk cache on for faster repeat loads (500 MB cap)', prefs.diskCache === true && prefs.diskCapacity === 512000, `diskCache=${prefs.diskCache}, capacity=${prefs.diskCapacity} KB`);
-  check('Import from other browsers enabled (Chrome, Firefox, Edge, bookmarks file)', prefs.migrateChrome === true && prefs.migrateFirefox === true && prefs.migrateEdge === true && prefs.migrateFile === true, `chrome=${prefs.migrateChrome}, firefox=${prefs.migrateFirefox}, edge=${prefs.migrateEdge}, bookmarksFile=${prefs.migrateFile}`);
+  // Import: Firefox's migration wizard is built in and enabled by default; Veilfinch
+  // only has to unblock it in policies.json. What each browser migrates depends on
+  // the engine's migrator modules (Firefox/Chrome/Edge checked here).
+  let importPolicy = null;
+  try {
+    importPolicy = JSON.parse(readFileSync(join(STAGE, 'engine', 'distribution', 'policies.json'), 'utf8'));
+  } catch {
+    importPolicy = null;
+  }
+  const migPy = 'import sys, zipfile, json\nz = zipfile.ZipFile(sys.argv[1])\nnames = z.namelist()\nwant = ["ChromeProfileMigrator.sys.mjs", "EdgeProfileMigrator.sys.mjs", "FirefoxProfileMigrator.sys.mjs"]\nprint(json.dumps({w: any(n.endswith(w) for n in names) for w in want}))';
+  const migRun = spawnSync('python', ['-c', migPy, join(STAGE, 'engine', 'omni.ja')], { encoding: 'utf8' });
+  let migrators = {};
+  try {
+    migrators = JSON.parse((migRun.stdout || '').trim());
+  } catch {
+    migrators = {};
+  }
+  const migFound = ['ChromeProfileMigrator.sys.mjs', 'EdgeProfileMigrator.sys.mjs', 'FirefoxProfileMigrator.sys.mjs'].filter((k) => migrators[k] === true);
+  const importPolicyOk = Boolean(importPolicy && importPolicy.policies && importPolicy.policies.DisableProfileImport === false);
+  check(
+    'Import wizard unblocked by policy and Firefox/Chrome/Edge migrators present',
+    importPolicyOk && migFound.length === 3,
+    `DisableProfileImport=${importPolicyOk ? 'false' : 'missing'}, migrators found: ${migFound.length}/3`
+  );
   check('No Firefox account, telemetry or studies', prefs.fxAccounts === false && prefs.telemetryUpload === false && prefs.studies === false, '');
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
@@ -484,8 +513,6 @@ try {
     ['browser.cache.disk.enable', 'true'],
     ['browser.cache.disk.capacity', '512000'],
     ['browser.sessionstore.interval', '60000'],
-    ['browser.migrate.chrome.enabled', 'true'],
-    ['browser.migrate.firefox.enabled', 'true'],
     ['media.gmp-manager.updateEnabled', 'true'],
   ];
   const cfgBad = [];
@@ -746,21 +773,27 @@ try {
     writeFileSync(join(fakeApp, 'marker.txt'), 'old');
     writeFileSync(join(fakeApp, 'Profiles', 'Default', 'keep.txt'), 'keep');
     updateZipPath = join(updateWork, 'update.zip');
+    // The test payload mirrors the shipped update zip: it has a real Veilfinch.exe
+    // at its root (so applying must replace the running launcher), plus engine files
+    // and a Profiles/ entry that must be ignored.
     const zipPy = [
       'import sys, zipfile',
       'z = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED)',
+      'z.write(sys.argv[2], "Veilfinch.exe")',
       'z.writestr("marker.txt", "new 9.9.9")',
       'z.writestr("engine/updater-probe.txt", "applied")',
       'z.writestr("Profiles/Default/evil.txt", "must not be written")',
       'z.close()',
     ].join('\n');
-    const zipRun = spawnSync('python', ['-c', zipPy, updateZipPath], { encoding: 'utf8' });
+    const zipRun = spawnSync('python', ['-c', zipPy, updateZipPath, fakeExe], { encoding: 'utf8' });
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
     updateManifests['/updates/uptodate.json'] = mk('0.3.0', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
+    updateManifests['/updates/nosha.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/update.zip`, notes: 'test update without checksum' });
+    updateManifests['/updates/badurl.json'] = JSON.stringify({ version: '9.9.9', url: 'http://example.com/update.zip', sha256: sha, notes: 'test update with plain http url' });
     // Must be async: the update manifest is served by this same Node process, so the
     // event loop has to stay free while the launcher runs.
     const runUpd = (args, manifest) =>
@@ -796,6 +829,20 @@ try {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
     check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.0', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
+    const rNoSha = await runUpd(['--check-update'], 'nosha.json');
+    check(
+      'Updater: manifest without sha256 is rejected as bad-manifest',
+      rNoSha.status === 2 && readTxt('updates/status.txt') === 'error:bad-manifest' && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
+      `exit ${rNoSha.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
+    const rBadUrl = await runUpd(['--check-update'], 'badurl.json');
+    check(
+      'Updater: plain-http URL outside loopback is rejected as bad-manifest',
+      rBadUrl.status === 2 && readTxt('updates/status.txt') === 'error:bad-manifest' && !existsSync(join(fakeApp, 'updates', 'pending.zip')),
+      `exit ${rBadUrl.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
     const rBad = await runUpd(['--check-update'], 'bad.json');
     check(
       'Updater: wrong SHA-256 is rejected (exit 2, nothing pending)',
@@ -817,13 +864,22 @@ try {
       `exit ${rApply.status}, status "${readTxt('updates/apply-status.txt')}", marker "${readTxt('marker.txt')}"`
     );
     check(
+      'Updater: replaces the running Veilfinch.exe (old launcher renamed to Veilfinch.exe.old)',
+      existsSync(join(fakeApp, 'Veilfinch.exe')) && existsSync(join(fakeApp, 'Veilfinch.exe.old')),
+      `new launcher ${existsSync(join(fakeApp, 'Veilfinch.exe')) ? 'present' : 'missing'}, .old ${existsSync(join(fakeApp, 'Veilfinch.exe.old')) ? 'present' : 'missing'}`
+    );
+    check(
       'Updater: keeps Profiles and the updates folder (payload cannot overwrite user data)',
       readTxt('Profiles/Default/keep.txt') === 'keep' && !existsSync(join(fakeApp, 'Profiles', 'Default', 'evil.txt')) && existsSync(join(fakeApp, 'updates')) && existsSync(join(fakeApp, 'Veilfinch.exe')),
       'Profiles kept, evil.txt absent, launcher still present'
     );
 
     const rNone = await runUpd(['--apply-update'], 'good.json');
-    check('Updater: second apply with nothing pending reports "none"', rNone.status === 0 && readTxt('updates/apply-status.txt') === 'none', `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}"`);
+    check(
+      'Updater: replaced launcher runs and deletes Veilfinch.exe.old on start; nothing pending reports "none"',
+      rNone.status === 0 && readTxt('updates/apply-status.txt') === 'none' && !existsSync(join(fakeApp, 'Veilfinch.exe.old')),
+      `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}", .old ${existsSync(join(fakeApp, 'Veilfinch.exe.old')) ? 'still present' : 'removed'}`
+    );
   }
 } catch (error) {
   check('Verification script completed without errors', false, String(error && error.message ? error.message : error));

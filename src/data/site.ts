@@ -33,7 +33,7 @@ export const PROTOTYPE_FEATURES = [
   'uBlock Origin + strict tracking protection in both',
   'ClearURLs link cleaning',
   'Firefox add-ons from addons.mozilla.org',
-  'Import bookmarks, history, cookies and passwords',
+  'Import from Firefox, Chrome & Edge (varies by browser)',
   'Saved passwords, bookmarks and autofill',
   'HTTPS-Only mode and Quad9 encrypted DNS',
   'MP4 and WebM video — YouTube plays; DRM streaming not yet',
