@@ -21,7 +21,8 @@ and the site and README do not claim one.
 | Runs | 3 startups, 5 JS/DOM runs, 5 loads per site | Same |
 
 Both browsers ran in the same headless setup on the same PC, in one session
-(local Windows 11 x64 machine, wired internet). Timings are wall-clock time
+(one local Windows x64 machine with an internet connection; the raw JSON
+records `platform: win32`). Timings are wall-clock time
 measured from the Node.js test script; the JS/DOM tests and page loads ran in a
 fresh tab in the same browser process after startup.
 
@@ -52,7 +53,7 @@ node scripts/benchmark.mjs
 Needs a built stage (`scripts/build-gecko.ps1`), geckodriver in
 `%TEMP%\vf-gecko-cache\geckodriver.exe`, and stock Firefox installed at
 `C:\Program Files\Mozilla Firefox\firefox.exe`. Environment overrides:
-`VEILFINCH_STAGE`, `VEILFINCH_GECKODRIVER`, `VEILFINCH_FIREFOX`. The script
+`VEILFINCH_STAGE`, `VEILFINCH_GECKODRIVER`, `FIREFOX_BIN`. The script
 writes JSON to `%TEMP%\veilfinch-benchmark.json`.
 
 ## Caveats

@@ -6,7 +6,7 @@
  * data opens the same wizard) against three synthetic source profiles:
  *   - an "old Firefox" profile created by the Veilfinch engine itself (bookmarks,
  *     history, cookie, saved login, form history)
- *   - a Chrome profile fixture (Bookmarks JSON, History SQLite, Local State)
+ *   - a Chrome profile fixture (Bookmarks JSON, History and Cookies SQLite, Local State)
  *   - an Edge (Chromium) profile fixture (same layout under an Edge folder)
  *
  * The real Chrome/Edge/Firefox profile folders of the logged-in Windows user are
@@ -20,17 +20,13 @@
  * Usage: node scripts/verify-import.mjs
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
 const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
 const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
 const LAUNCHER = join(STAGE, 'Veilfinch.exe');
@@ -45,13 +41,11 @@ for (const [label, path] of [['launcher', LAUNCHER], ['engine', ENGINE], ['gecko
 }
 
 const results = [];
-const notes = [];
 function check(name, pass, detail = '') {
   results.push({ name, pass: Boolean(pass), detail });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
 }
 function note(name, detail = '') {
-  notes.push({ name, detail });
   console.log(`INFO  ${name}${detail ? ` — ${detail}` : ''}`);
 }
 
@@ -221,7 +215,7 @@ async function buildFirefoxFixture() {
   return dir;
 }
 
-function writeChromiumProfile(userDataDir, kind, pageTitlePrefix, bookmarkTitle, bookmarkUrl, historyUrl, historyTitle) {
+function writeChromiumProfile(userDataDir, cookieName, bookmarkTitle, bookmarkUrl, historyUrl, historyTitle) {
   const def = join(userDataDir, 'Default');
   mkdirSync(def, { recursive: true });
   writeFileSync(
@@ -269,7 +263,15 @@ function writeChromiumProfile(userDataDir, kind, pageTitlePrefix, bookmarkTitle,
   const urlId = db.prepare('SELECT last_insert_rowid() AS id').get().id;
   db.prepare('INSERT INTO visits (url, visit_time, from_visit, transition, segment_id, visit_duration) VALUES (?, ?, 0, 805306368, 0, 0)').run(urlId, when); // LINK transition (0) | CHAIN_START | CHAIN_END
   db.close();
-  return { kind, pageTitlePrefix };
+  // A cookie the wizard must NOT import (it offers no cookie resource).
+  const cookies = new DatabaseSync(join(def, 'Cookies'));
+  cookies.exec(`
+    CREATE TABLE cookies (creation_utc INTEGER NOT NULL, host_key TEXT NOT NULL, top_frame_site_key TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, value TEXT NOT NULL, encrypted_value BLOB NOT NULL DEFAULT X'', path TEXT NOT NULL, expires_utc INTEGER NOT NULL, is_secure INTEGER NOT NULL, is_httponly INTEGER NOT NULL, last_access_utc INTEGER NOT NULL, has_expires INTEGER NOT NULL, is_persistent INTEGER NOT NULL, priority INTEGER NOT NULL, samesite INTEGER NOT NULL, source_scheme INTEGER NOT NULL, source_port INTEGER NOT NULL, last_update_utc INTEGER NOT NULL, source_type INTEGER NOT NULL, has_cross_site_ancestor INTEGER NOT NULL);
+  `);
+  cookies
+    .prepare('INSERT INTO cookies (creation_utc, host_key, name, value, path, expires_utc, is_secure, is_httponly, last_access_utc, has_expires, is_persistent, priority, samesite, source_scheme, source_port, last_update_utc, source_type, has_cross_site_ancestor) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, 1, 1, 1, 0, 2, 443, ?, 0, 0)')
+    .run(when, '.example.org', cookieName, 'fixture_cookie_value', '/', when + 86400000, when, when);
+  cookies.close();
 }
 
 /* ---------------- Drive the wizard ---------------- */
@@ -369,7 +371,7 @@ async function runWizard(sessionId, wanted) {
          const icon = g.querySelector(".progress-icon");
          return { type: g.dataset.resourceType, state: icon ? icon.getAttribute("state") : null, text: (g.textContent || "").replace(/\s+/g, " ").trim() };
        });
-       return { done, view: deck ? deck.getAttribute("selected-view") : null, labels, checked, progress, errors };
+       return { done, view: deck ? deck.getAttribute("selected-view") : null, keys: seenKeys, labels, checked, progress, errors };
      } catch (e) {
        return { fatal: String(e), stack: String((e && e.stack) || "").slice(0, 300), stage, errors };
      } finally {
@@ -448,9 +450,9 @@ try {
   console.log('Building fixtures...');
   const ffFixture = await buildFirefoxFixture();
   const chromeData = join(WORK, 'fixtures', 'chrome-userdata');
-  writeChromiumProfile(chromeData, 'Chrome', 'chrome', 'Chrome fixture bookmark', 'https://example.org/chrome-fixture-bookmark', 'https://example.org/chrome-fixture-history', 'Chrome fixture history page');
+  writeChromiumProfile(chromeData, 'chrome_fixture_cookie', 'Chrome fixture bookmark', 'https://example.org/chrome-fixture-bookmark', 'https://example.org/chrome-fixture-history', 'Chrome fixture history page');
   const edgeData = join(WORK, 'fixtures', 'edge-userdata');
-  writeChromiumProfile(edgeData, 'Edge', 'edge', 'Edge fixture favorite', 'https://example.org/edge-fixture-bookmark', 'https://example.org/edge-fixture-history', 'Edge fixture history page');
+  writeChromiumProfile(edgeData, 'edge_fixture_cookie', 'Edge fixture favorite', 'https://example.org/edge-fixture-bookmark', 'https://example.org/edge-fixture-history', 'Edge fixture history page');
   const noSuchPath = join(WORK, 'fixtures', 'no-such-browser');
 
   /* ---------- 0. What does the normal wizard offer? ---------- */
@@ -543,14 +545,14 @@ try {
     }
     if (wiz.fatal) throw new Error('Chrome wizard: ' + JSON.stringify({ fatal: wiz.fatal, keys: wiz.keys, seen: wiz.seen, errors: wiz.errors }));
     console.log('Chrome wizard:', JSON.stringify({ done: wiz.done, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
-    check('Chrome -> Veilfinch: wizard offers bookmarks and history, not cookies or tabs', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION'), `offered: ${wiz.labels.join(', ')}`);
+    check('Chrome -> Veilfinch: wizard offers bookmarks and history, not cookies, tabs or a Firefox/LibreWolf source', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION') && wiz.keys.includes('chrome') && !wiz.keys.some((k) => String(k).startsWith('librewolf')), `offered: ${wiz.labels.join(', ')}; sources: ${wiz.keys.join(', ')}`);
     check('Chrome -> Veilfinch: wizard completes', wiz.done === true && wiz.progress.length > 0 && wiz.progress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | '));
     const bm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Chrome fixture bookmark'");
     check('Chrome -> Veilfinch: bookmark imported', bm.length === 1 && bm[0].url === 'https://example.org/chrome-fixture-bookmark', bm.length ? bm[0].url : 'not found');
     const hist = readDb(target, 'places.sqlite', "select title, url from moz_places where url = 'https://example.org/chrome-fixture-history'");
     check('Chrome -> Veilfinch: browsing history imported', hist.length === 1 && hist[0].title === 'Chrome fixture history page', hist.length ? hist[0].title : 'not found');
-    const ck = readDb(target, 'cookies.sqlite', "select name from moz_cookies where name = 'old_cookie'");
-    check('Chrome -> Veilfinch: no Firefox cookie is present for a Chrome import', ck.length === 0, ck.length ? 'unexpected cookie' : 'clean');
+    const ck = readDb(target, 'cookies.sqlite', "select name from moz_cookies where name = 'chrome_fixture_cookie'");
+    check('Chrome -> Veilfinch: fixture cookie is NOT imported (wizard imports no cookies)', ck.length === 0, ck.length ? 'unexpected cookie' : 'fixture had chrome_fixture_cookie; none imported');
   }
 
   /* ---------- 3. Edge (Chromium) -> Veilfinch via the normal wizard ---------- */

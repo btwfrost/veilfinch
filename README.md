@@ -103,7 +103,7 @@ on first run.
 Delete normal-window data any time in Settings > Privacy & Security or with
 Ctrl+Shift+Delete.
 
-## What works (checked in `scripts/verify-gecko.mjs`)
+## What works (checked by the scripts in `scripts/`)
 
 - Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
   0.3.0. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
@@ -123,8 +123,9 @@ Ctrl+Shift+Delete.
   **YouTube plays** (a live video played on youtube.com in the headless check).
 - Widevine DRM (direct launch, `verify-gecko.mjs`): the engine downloads the
   Widevine CDM on demand (4.10.3112.0, about 5 s) and `com.widevine.alpha` is
-  granted. In a separate test an encrypted Shaka Player demo stream
-  (`sintel-widevine`) got a license and played 6.78 s (203 frames). WebDriver
+  granted. The playback probe (`scripts/verify-drm-play.mjs`) played an
+  encrypted Shaka Player demo stream (`sintel-widevine`) for 6.78 s (203
+  frames) with a license. WebDriver
   automation cannot test the download because geckodriver forces
   `media.gmp-manager.updateEnabled=false` (stock Firefox fails the same way).
 - Import browser data, end to end (`scripts/verify-import.mjs`, 18/18 checks):
@@ -272,6 +273,7 @@ Checks:
 
 ```bash
 node scripts/verify-gecko.mjs            # 65 checks (engine, DRM, updater, Private window)
+node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/benchmark.mjs               # headless benchmark against stock Firefox
 node scripts/verify-site.mjs http://127.0.0.1:5179   # against `npm run dev` or preview
@@ -281,7 +283,10 @@ node scripts/verify-site.mjs http://127.0.0.1:5179   # against `npm run dev` or 
 (`Veilfinch.exe --prepare-only`), drives the built engine through geckodriver
 0.36.0, and needs internet for adblock-tester.com, example.com, YouTube and the
 Widevine CDM download (checked by direct launch, without WebDriver).
-`verify-import.mjs` drives the real migration wizard against synthetic Chrome,
+`verify-drm-play.mjs` also launches the engine without WebDriver and plays
+the Shaka Player 4.7.11 `sintel-widevine` demo stream via the public Shaka
+license proxy (the library is cached in `%TEMP%\vf-shaka`, downloaded from
+jsDelivr if missing). `verify-import.mjs` drives the real migration wizard against synthetic Chrome,
 Edge and Firefox fixtures in `%TEMP%` (your real browser profiles are not read)
 and needs geckodriver. `benchmark.mjs` needs stock Firefox 162 installed
 (`C:\Program Files\Mozilla Firefox\firefox.exe`). `verify-site.mjs` uses
@@ -297,7 +302,7 @@ gecko/launcher/       VeilfinchLauncher.cs (start, prepare, updater, tray)
 gecko/installer/      VeilfinchSetup.cs (single-file installer)
 gecko/overlay/        veilfinch.cfg, policies.template.json, userChrome.css, primer, docs
 gecko/extension/      Veilfinch Start new-tab page extension
-scripts/              build-gecko.ps1, build-installer.ps1, gecko_tools.py, verify-gecko.mjs, verify-import.mjs, benchmark.mjs, verify-site.mjs
+scripts/              build-gecko.ps1, build-installer.ps1, gecko_tools.py, verify-gecko.mjs, verify-drm-play.mjs, verify-import.mjs, benchmark.mjs, verify-site.mjs
 docs/                 brand kit notes, benchmark.md (benchmark method + results), engine-updates.md (security update plan)
 ```
 

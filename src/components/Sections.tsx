@@ -504,8 +504,8 @@ export function Compare() {
               ))}
             </ul>
             <p className="compare-foot">
-              Version 1.0 has to earn the wider claim with real speed tests, fast engine updates,
-              DRM streaming and a public security audit.
+              Version 1.0 has to earn the wider claim with wider speed and DRM service tests,
+              faster engine updates and a public security audit.
             </p>
           </Reveal>
         </div>

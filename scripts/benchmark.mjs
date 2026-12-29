@@ -31,11 +31,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
 const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
 const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
 const FIREFOX_BIN = process.env.FIREFOX_BIN || 'C:/Program Files/Mozilla Firefox/firefox.exe';
@@ -221,8 +218,10 @@ function processMemoryMb(profileDir) {
 }
 
 /* ---------------- Measurement ---------------- */
+const tempDirs = [];
 function freshProfile(engine) {
   const dir = mkdtempSync(join(tmpdir(), `vf-bench-${engine}-`));
+  tempDirs.push(dir);
   if (engine === 'veilfinch') {
     // Prepare the profile the same way the shipped launcher does (policies, add-ons, user.js).
     const run = spawnSync(join(STAGE, 'Veilfinch.exe'), ['--prepare-only'], {
@@ -243,7 +242,7 @@ const REAL_SITES = [
 
 async function measureEngine(engine) {
   const binary = engine === 'veilfinch' ? VEILFINCH_BIN : FIREFOX_BIN;
-  const out = { engine, startup: [], js: [], dom: [], local: [], sites: {}, memoryMb: null, ua: '', gecko: '' };
+  const out = { engine, startup: [], js: [], dom: [], local: [], sites: {}, memoryMb: null, ua: '' };
 
   // 1. Startup (fresh profile each launch)
   for (let i = 0; i < 3; i++) {
@@ -316,16 +315,28 @@ const startedAt = new Date();
 console.log('Veilfinch vs Firefox benchmark');
 console.log(`started: ${startedAt.toISOString()}`);
 await startGeckodriver();
-const veilfinch = await measureEngine('veilfinch');
-console.log('veilfinch done');
-const firefox = await measureEngine('firefox');
-console.log('firefox done');
+let veilfinch;
+let firefox;
 try {
-  geckodriver.kill();
-} catch {
-  // ignore
+  veilfinch = await measureEngine('veilfinch');
+  console.log('veilfinch done');
+  firefox = await measureEngine('firefox');
+  console.log('firefox done');
+} finally {
+  try {
+    geckodriver.kill();
+  } catch {
+    // ignore
+  }
+  localServer.close();
+  for (const dir of tempDirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // profile may still be locked briefly; harmless in temp
+    }
+  }
 }
-localServer.close();
 
 const fmt = (values, digits = 0) => (values.length ? `${round(median(values), digits)} ms (n=${values.length}, min ${round(Math.min(...values))}, max ${round(Math.max(...values))})` : 'no data');
 const rows = [];

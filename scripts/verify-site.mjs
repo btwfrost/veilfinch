@@ -249,6 +249,7 @@ try {
   check('Page copy covers Restart to update', /Restart to update/i.test(bodyText), '');
   check('Page copy is honest that paid streaming services were not tested with an account', /Netflix/.test(bodyText) && /Widevine/i.test(bodyText) && /(did not test|were not tested|no account)/i.test(bodyText), '');
   check('Page copy reports the small benchmark and does not claim a speed win', /benchmark against Firefox/i.test(bodyText) && /do not claim it is faster/i.test(bodyText), '');
+  check('Comparison footer asks for wider speed and DRM service tests, not missing DRM', /wider speed and DRM service tests/i.test(bodyText) && !/DRM streaming and a public security audit/i.test(bodyText), '');
   check('No paid plan, Plus price or billing copy on the page', !/Finch Plus|Planned launch price|\$2\.99|\$24\b|billed monthly|per month|\/month|why charge monthly/i.test(bodyText), '');
   const termsLink = await page.locator('a[href="/legal/terms.html"]').count();
   const privacyLink = await page.locator('a[href="/legal/privacy.html"]').count();
