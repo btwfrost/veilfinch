@@ -10,8 +10,8 @@
  *   3. Checks: add-ons (and that all three are allowed in Private windows), start page,
  *      hardening prefs, normal-mode persistence (history, cookies, cache, search/form
  *      history, migration prefs), UA, password/autofill defaults, video codecs, real
- *      MP4 + WebM playback, YouTube best-effort, uBlock Origin blocking, ClearURLs
- *      parameter stripping, saved-login storage + autofill, bookmarks, history and
+ *      MP4 + WebM playback, YouTube best-effort, uBlock Origin blocking, links kept
+ *      unchanged (ClearURLs is gone), saved-login storage + autofill, bookmarks, history and
  *      cookies KEPT after a clean shutdown and across a restart, a real Private window
  *      that leaves no cookie or history behind, Veilfinch branding in the engine UI
  *      strings (no "LibreWolf" in en-US Settings/error/about text), and the updater
@@ -25,7 +25,8 @@
  *   VEILFINCH_GECKODRIVER  path to geckodriver.exe (default: %TEMP%\vf-gecko-cache\geckodriver.exe)
  *   VEILFINCH_MEDIA_DIR media cache with flower.mp4 + flower.webm (default: %TEMP%\vf-gecko-cache)
  *
- * Needs internet access for: ClearURLs check, uBlock Origin check, YouTube, and the
+ * Needs internet access for: uBlock Origin check, example.com, Netflix link check,
+ * YouTube, and the
  * Widevine CDM download (Widevine is checked by direct launch, without WebDriver).
  * Only Node.js 22+ built-ins are used (node:sqlite, fetch, http).
  */
@@ -47,6 +48,8 @@ const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-geck
 const MEDIA_DIR = process.env.VEILFINCH_MEDIA_DIR || join(tmpdir(), 'vf-gecko-cache');
 const START_ID = 'veilfinch-start@veilfinch.local';
 const UBLOCK_ID = 'uBlock0@raymondhill.net';
+// ClearURLs was bundled up to 0.3.7 and is removed since 0.3.8 (its Netflix rule stripped
+// the jbv, tctx and trackId parameters). The ID is used to check that it is absent.
 const CLEARURLS_ID = '{74145f27-f039-47ce-a470-a662b129930a}';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -385,8 +388,8 @@ try {
   } catch {
     addonsOnDisk = [];
   }
-  const diskState = Object.fromEntries(addonsOnDisk.filter((a) => [START_ID, UBLOCK_ID, CLEARURLS_ID].includes(a.id)).map((a) => [a.id, a.active]));
-  check('Bundled add-ons installed on first run', diskState[START_ID] === true && diskState[UBLOCK_ID] === true && diskState[CLEARURLS_ID] === true, JSON.stringify(diskState));
+  const diskState = Object.fromEntries(addonsOnDisk.filter((a) => [START_ID, UBLOCK_ID].includes(a.id)).map((a) => [a.id, a.active]));
+  check('Bundled add-ons installed on first run', diskState[START_ID] === true && diskState[UBLOCK_ID] === true, JSON.stringify(diskState));
   check('Start page UUID found for homepage', Boolean(prime.uuid), prime.homePage);
   check('Primer wrote progress marker', /veilfinch\.prime\.last", "quit: ready"/.test(readPrefs()), '');
 
@@ -409,10 +412,10 @@ try {
        const ids = __a[0]; const out = {};
        for (const id of ids) { const a = await AddonManager.getAddonByID(id); out[id] = a ? { active: a.isActive, signedState: a.signedState, version: a.version, name: a.name } : null; }
        return { addons: out, newTabUrl: AboutNewTab.newTabURL };`,
-      [[START_ID, UBLOCK_ID, CLEARURLS_ID]]
+      [[START_ID, UBLOCK_ID]]
     );
     const state = addons.addons || {};
-    if (state[START_ID] && state[START_ID].active && state[UBLOCK_ID] && state[UBLOCK_ID].active && state[CLEARURLS_ID] && state[CLEARURLS_ID].active && /^moz-extension:\/\/.+\/start\.html$/.test(addons.newTabUrl || '')) {
+    if (state[START_ID] && state[START_ID].active && state[UBLOCK_ID] && state[UBLOCK_ID].active && /^moz-extension:\/\/.+\/start\.html$/.test(addons.newTabUrl || '')) {
       addonsReady = true;
       break;
     }
@@ -422,7 +425,13 @@ try {
   addons = addons && addons.addons ? addons.addons : {};
   if (!addonsReady) note('Add-on startup wait', `still starting after ${addonsWaitMs} ms`);
   check('uBlock Origin is active (signed)', addons[UBLOCK_ID] && addons[UBLOCK_ID].active && addons[UBLOCK_ID].signedState === 2, addons[UBLOCK_ID] && `v${addons[UBLOCK_ID].version}, signedState ${addons[UBLOCK_ID].signedState}`);
-  check('ClearURLs is active (signed)', addons[CLEARURLS_ID] && addons[CLEARURLS_ID].active && addons[CLEARURLS_ID].signedState === 2, addons[CLEARURLS_ID] && `v${addons[CLEARURLS_ID].version}, signedState ${addons[CLEARURLS_ID].signedState}`);
+  const bundledPolicy = readFileSync(join(STAGE, 'engine', 'distribution', 'policies.json'), 'utf8');
+  const clearurlsXpi = existsSync(join(STAGE, 'engine', 'distribution', 'veilfinch', 'extensions', 'clearurls.xpi'));
+  check(
+    'ClearURLs is not bundled: no add-on, no XPI file and no policy entry (it stripped Netflix jbv/tctx/trackId)',
+    !addons[CLEARURLS_ID] && !clearurlsXpi && !bundledPolicy.includes('74145f27') && !bundledPolicy.includes('clearurls'),
+    `installed=${Boolean(addons[CLEARURLS_ID])}, xpi=${clearurlsXpi}, policy=${bundledPolicy.includes('74145f27')}`
+  );
   check('Veilfinch Start is active', addons[START_ID] && addons[START_ID].active, addons[START_ID] && `v${addons[START_ID].version}`);
 
   const privatePolicy = await chromeEval(
@@ -431,13 +440,13 @@ try {
      const ids = __a[0]; const out = {};
      for (const id of ids) { const p = WP.getByID(id); out[id] = p ? { allowed: p.privateBrowsingAllowed, policySetting: Services.policies.getExtensionSettings(id) ? Services.policies.getExtensionSettings(id).private_browsing : null } : null; }
      return { addons: out, permanentPrivate: PrivateBrowsingUtils.permanentPrivateBrowsing, autostart: Services.prefs.getBoolPref("browser.privatebrowsing.autostart") };`,
-    [[START_ID, UBLOCK_ID, CLEARURLS_ID]]
+    [[START_ID, UBLOCK_ID]]
   );
   const pp = privatePolicy.addons || {};
   check(
-    'uBlock Origin, ClearURLs and Veilfinch Start are allowed in Private windows',
-    pp[UBLOCK_ID] && pp[UBLOCK_ID].allowed === true && pp[CLEARURLS_ID] && pp[CLEARURLS_ID].allowed === true && pp[START_ID] && pp[START_ID].allowed === true,
-    `uBlock=${pp[UBLOCK_ID] && pp[UBLOCK_ID].allowed}, ClearURLs=${pp[CLEARURLS_ID] && pp[CLEARURLS_ID].allowed}, Start=${pp[START_ID] && pp[START_ID].allowed}`
+    'uBlock Origin and Veilfinch Start are allowed in Private windows',
+    pp[UBLOCK_ID] && pp[UBLOCK_ID].allowed === true && pp[START_ID] && pp[START_ID].allowed === true,
+    `uBlock=${pp[UBLOCK_ID] && pp[UBLOCK_ID].allowed}, Start=${pp[START_ID] && pp[START_ID].allowed}`
   );
   check('Browser starts in a normal window (not permanent private mode)', privatePolicy.permanentPrivate === false && privatePolicy.autostart === false, `permanentPrivate=${privatePolicy.permanentPrivate}, autostart=${privatePolicy.autostart}`);
 
@@ -505,7 +514,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.7/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) &&       /Veilfinch 0\.3\.8/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -643,7 +652,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.7/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.8/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -680,8 +689,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.7/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.7/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.8/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.8/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -747,7 +756,7 @@ try {
     `browser.contentblocking.category=${prefs.cbCategory}, trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, custom=${prefs.historyCustom}`
   );
   check(
-    'Web content prefs follow Firefox defaults (no custom query stripping, referrer trimming, Sec-GPC header, beacon off or temporary-redirect prompts)',
+    'Web content prefs follow engine defaults (no custom query stripping, referrer trimming, Sec-GPC header, beacon off or temporary-redirect prompts)',
     prefs.queryStrip === false && prefs.gpc === false && prefs.xOriginTrim === 0 && prefs.beacon === true && prefs.tempRedirect === false && prefs.btpMode === 3 && prefs.subresourceAuth === 2,
     `query_stripping=${prefs.queryStrip}, gpc=${prefs.gpc}, xorigin_trim=${prefs.xOriginTrim}, beacon=${prefs.beacon}, prompt_temp_redirect=${prefs.tempRedirect}, btp=${prefs.btpMode}, subresource_auth=${prefs.subresourceAuth}`
   );
@@ -1007,7 +1016,9 @@ try {
     note('YouTube playback', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
   }
 
-  /* 7. uBlock Origin blocks ads/trackers on a live page; ClearURLs strips tracking parameters.
+  /* 7. uBlock Origin blocks ads/trackers on a live page; no bundled add-on rewrites links
+   * (ClearURLs is gone; the engine's own query-parameter stripping still removes common
+   * tracking tags such as utm_* from top-level navigations).
    * Scripts injected by WebDriver itself (and pages served from loopback) are not
    * filtered by uBlock Origin or Enhanced Tracking Protection - stock LibreWolf behaves
    * the same way - so the ad-block check uses a normal HTTPS page that loads its own
@@ -1043,9 +1054,18 @@ try {
     note('uBlock Origin live blocking test', 'skipped: adblock-tester.com did not load (no internet connection from the browser?)');
   }
 
-  await goto('https://example.com/?utm_source=veilfinch&utm_campaign=test&keep=1', 2500);
-  const cleaned = await currentUrl();
-  check('ClearURLs strips tracking parameters', !/[?&]utm_(source|campaign)=/.test(cleaned) && /keep=1/.test(cleaned), cleaned);
+  // The engine itself still strips well-known tracking tags such as utm_* and tctx
+  // on top-level navigations (LibreWolf's built-in query-parameter stripping,
+  // privacy.query_stripping.redirect). That is not ClearURLs and not an add-on.
+  // What must survive is Netflix's episode/season selector jbv (which ClearURLs
+  // removed) together with ordinary parameters.
+  await goto('https://example.com/?utm_source=veilfinch&utm_campaign=test&jbv=80057281&tctx=abc123&keep=1', 2500);
+  const keptUrl = await currentUrl();
+  check(
+    'No add-on rewrites links: Netflix-style jbv and ordinary parameters survive (ClearURLs gone)',
+    /[?&]jbv=80057281/.test(keptUrl) && /[?&]keep=1/.test(keptUrl),
+    keptUrl
+  );
 
   /* 8. Saved password storage + autofill in a login form */
   const loginOrigin = BASE;
@@ -1235,7 +1255,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.7', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.8', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1276,7 +1296,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.7', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.8', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1445,7 +1465,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.7',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.8',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1571,7 +1591,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.7' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.8' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1591,7 +1611,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.7',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.8',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

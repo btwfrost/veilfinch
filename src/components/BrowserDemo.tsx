@@ -40,13 +40,6 @@ interface BlockEvent {
   page: PageId;
 }
 
-interface CleanEvent {
-  id: string;
-  tabId: string;
-  visitId: number;
-  params: string[];
-}
-
 function PageFavicon({ page }: { page: PageId }) {
   switch (page) {
     case 'start':
@@ -81,7 +74,6 @@ export function BrowserDemo() {
   const [tabs, setTabs] = useState<DemoTab[]>(createInitialTabs);
   const [activeId, setActiveId] = useState<string>(INITIAL_ACTIVE_TAB);
   const [events, setEvents] = useState<BlockEvent[]>([]);
-  const [cleanEvents, setCleanEvents] = useState<CleanEvent[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [address, setAddress] = useState('');
   const [toast, setToast] = useState<string | null>(null);
@@ -124,7 +116,7 @@ export function BrowserDemo() {
    * Each event has a stable id, so React Strict Mode cannot double-count it.
    */
   const scheduleVisit = useCallback(
-    (tabId: string, visitId: number, page: PageId, cleanedParams: string[] = []) => {
+    (tabId: string, visitId: number, page: PageId) => {
       clearForTab(tabId);
       const scheduled: number[] = [];
       const trackerIds = PAGES[page].trackers;
@@ -143,17 +135,6 @@ export function BrowserDemo() {
         scheduled.push(timer);
       });
 
-      if (cleanedParams.length > 0) {
-        const timer = window.setTimeout(() => {
-          const id = `clean:${tabId}:${visitId}`;
-          setCleanEvents((previous) => {
-            if (previous.some((event) => event.id === id)) return previous;
-            return [...previous, { id, tabId, visitId, params: cleanedParams }];
-          });
-        }, 240);
-        scheduled.push(timer);
-      }
-
       timers.current.set(tabId, scheduled);
     },
     [clearForTab],
@@ -164,7 +145,7 @@ export function BrowserDemo() {
     const initial = createInitialTabs();
     initial.forEach((tab) => {
       if (tab.page !== 'start') {
-        scheduleVisit(tab.id, tab.visitId, tab.page, tab.cleanedParams);
+        scheduleVisit(tab.id, tab.visitId, tab.page);
       }
     });
     return () => clearAllTimers();
@@ -196,7 +177,7 @@ export function BrowserDemo() {
     (
       tabId: string,
       entry: HistoryEntry,
-      options: { push: boolean; cleanedParams?: string[] },
+      options: { push: boolean },
     ) => {
       const tab = tabsRef.current.find((item) => item.id === tabId);
       if (!tab) return;
@@ -218,7 +199,6 @@ export function BrowserDemo() {
       }
 
       const visitId = ++visitSeq.current;
-      const cleanedParams = options.cleanedParams ?? [];
       const nextTab: DemoTab = {
         ...tab,
         page: entry.page,
@@ -228,11 +208,10 @@ export function BrowserDemo() {
         visitId,
         history,
         historyIndex,
-        cleanedParams,
       };
 
       commitTabs(tabsRef.current.map((item) => (item.id === tabId ? nextTab : item)));
-      scheduleVisit(tabId, visitId, entry.page, cleanedParams);
+      scheduleVisit(tabId, visitId, entry.page);
       setActiveId(tabId);
       setPanelOpen(false);
     },
@@ -242,8 +221,7 @@ export function BrowserDemo() {
   const openPage = useCallback(
     (page: 'start' | 'article' | 'shop' | 'news') => {
       const entry = entryForPage(page);
-      const cleanedParams = page === 'start' ? [] : PAGES[page].params;
-      openEntry(activeId, entry, { push: true, cleanedParams });
+      openEntry(activeId, entry, { push: true });
     },
     [activeId, openEntry],
   );
@@ -251,24 +229,15 @@ export function BrowserDemo() {
   const search = useCallback(
     (query: string) => {
       const clean = query.trim() || QUICK_SEARCH;
-      openEntry(activeId, makeSearchEntry(clean), { push: true, cleanedParams: [] });
+      openEntry(activeId, makeSearchEntry(clean), { push: true });
     },
     [activeId, openEntry],
   );
 
   const submitAddress = (event: React.FormEvent) => {
     event.preventDefault();
-    const resolved = resolveAddress(address);
-    openEntry(activeId, resolved.entry, {
-      push: true,
-      cleanedParams: resolved.cleanedParams,
-    });
-    if (resolved.cleanedParams.length > 0) {
-      const count = resolved.cleanedParams.length;
-      showToast(
-        `${count} tracking ${count === 1 ? 'tag' : 'tags'} removed from this link before it opened.`,
-      );
-    }
+    // The preview keeps the address exactly as typed; no add-on removes parameters.
+    openEntry(activeId, resolveAddress(address), { push: true });
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
@@ -288,10 +257,9 @@ export function BrowserDemo() {
       query: target.query,
       visitId,
       historyIndex: targetIndex,
-      cleanedParams: [],
     };
     commitTabs(tabsRef.current.map((item) => (item.id === tab.id ? nextTab : item)));
-    scheduleVisit(tab.id, visitId, target.page, []);
+    scheduleVisit(tab.id, visitId, target.page);
     setPanelOpen(false);
   };
 
@@ -299,9 +267,9 @@ export function BrowserDemo() {
     const tab = tabsRef.current.find((item) => item.id === activeId);
     if (!tab) return;
     const visitId = ++visitSeq.current;
-    const nextTab: DemoTab = { ...tab, visitId, cleanedParams: [] };
+    const nextTab: DemoTab = { ...tab, visitId };
     commitTabs(tabsRef.current.map((item) => (item.id === tab.id ? nextTab : item)));
-    scheduleVisit(tab.id, visitId, tab.page, []);
+    scheduleVisit(tab.id, visitId, tab.page);
     showToast(
       tab.page === 'start'
         ? 'Fresh private tab. Nothing to reload.'
@@ -348,7 +316,6 @@ export function BrowserDemo() {
     commitTabs([startTab]);
     setActiveId(id);
     setEvents([]);
-    setCleanEvents([]);
     setPanelOpen(false);
     setAddress('');
     setToast(null);
@@ -361,20 +328,12 @@ export function BrowserDemo() {
   );
   const activeBlocked = activeEvents.length;
   const sessionTotal = events.length;
-  const cleanTotal = useMemo(
-    () => cleanEvents.reduce((total, event) => total + event.params.length, 0),
-    [cleanEvents],
-  );
-  const cleanedTagList = useMemo(
-    () => Array.from(new Set(cleanEvents.flatMap((event) => event.params))),
-    [cleanEvents],
-  );
+  const uniqueTrackers = useMemo(() => new Set(events.map((event) => event.trackerId)).size, [events]);
   const latestEvents = useMemo(() => [...events].reverse().slice(0, 30), [events]);
 
   const canGoBack = activeTab ? activeTab.historyIndex > 0 : false;
   const canGoForward = activeTab ? activeTab.historyIndex < activeTab.history.length - 1 : false;
   const addressIconIsSearch = activeTab?.page === 'start' || activeTab?.page === 'search';
-  const visibleAddress = activeTab?.url ?? '';
 
   return (
     <section className="demo-wrap" id="preview" aria-label="Interactive Veilfinch concept preview">
@@ -505,15 +464,6 @@ export function BrowserDemo() {
               autoComplete="off"
               data-testid="demo-address"
             />
-            {visibleAddress && (activeTab?.cleanedParams.length ?? 0) > 0 && (
-              <span
-                className="demo-clean-chip"
-                title={`Removed: ${activeTab?.cleanedParams.join(', ')}`}
-              >
-                <Eraser size={11} strokeWidth={2.4} aria-hidden="true" />
-                {activeTab?.cleanedParams.length} cleaned
-              </span>
-            )}
           </form>
 
           <button
@@ -596,8 +546,8 @@ export function BrowserDemo() {
                   </div>
                   <div className="demo-panel-statrow">
                     <div>
-                      <b data-testid="panel-clean-count">{cleanTotal}</b>
-                      <small>tracking tags removed</small>
+                      <b data-testid="panel-unique-trackers">{uniqueTrackers}</b>
+                      <small>different trackers blocked</small>
                     </div>
                     <div>
                       <b>0</b>
@@ -605,15 +555,6 @@ export function BrowserDemo() {
                     </div>
                   </div>
                 </div>
-
-                {cleanedTagList.length > 0 && (
-                  <div className="demo-panel-clean">
-                    <Eraser size={13} strokeWidth={2.2} aria-hidden="true" />
-                    <span>
-                      Cleaned from links: <b>{cleanedTagList.join(', ')}</b>
-                    </span>
-                  </div>
-                )}
 
                 <div className="demo-panel-listhead">
                   <span>Blocked requests</span>

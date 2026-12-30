@@ -1,5 +1,5 @@
 {
-    "__COMMENT__": "Veilfinch 0.3 enterprise policy template. Based on LibreWolf's distribution/policies.json (MPL-2.0). The Veilfinch launcher replaces __VF_UBLOCK__, __VF_CLEARURLS__ and __VF_START__ with absolute file:/// URLs on every start and writes policies.json. ExtensionSettings private_browsing=true lets each bundled add-on run in Private windows.",
+    "__COMMENT__": "Veilfinch 0.3 enterprise policy template. Based on LibreWolf's distribution/policies.json (MPL-2.0). The Veilfinch launcher replaces __VF_UBLOCK__ and __VF_START__ with absolute file:/// URLs on every start and writes policies.json. ExtensionSettings private_browsing=true lets each bundled add-on run in Private windows.",
     "policies": {
         "AIControls": {
             "Translations": { "Value": "available" },
@@ -47,11 +47,6 @@
             },
             "uBlock0@raymondhill.net": {
                 "install_url": "__VF_UBLOCK__",
-                "installation_mode": "normal_installed",
-                "private_browsing": true
-            },
-            "{74145f27-f039-47ce-a470-a662b129930a}": {
-                "install_url": "__VF_CLEARURLS__",
                 "installation_mode": "normal_installed",
                 "private_browsing": true
             },

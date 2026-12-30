@@ -1,4 +1,4 @@
-VEILFINCH 0.3.7 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.8 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -8,7 +8,7 @@ LibreWolf 162.0.1-1 hardened build). Normal windows behave like a fast everyday
 browser: history, cookies, site logins, saved passwords, bookmarks, search
 suggestions and the disk cache are kept between restarts. Private windows
 (Ctrl+Shift+P) keep no history, no search or form history, no cookies and no site
-data, and uBlock Origin, ClearURLs and the Veilfinch start page still protect them.
+data, and uBlock Origin and the Veilfinch start page still protect them.
 
 Veilfinch adds its own name and icon everywhere (window, taskbar and Start pin,
 Private windows, About window, Task Manager), Light and Dark themes, a clean
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.7.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.8.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -67,8 +67,8 @@ Private windows (Ctrl+Shift+P, or menu > New private window):
     saved as search or form history. No cookies, site data or cache are kept after
     the window closes. Search suggestions are off in Private windows, so what you
     type is not sent to the search engine as you type.
-  - uBlock Origin, ClearURLs and the Veilfinch start page run there too, so ads and
-    trackers are blocked the same way as in normal windows.
+  - uBlock Origin and the Veilfinch start page run there too, so ads and trackers
+    are blocked the same way as in normal windows.
   - Saved passwords and bookmarks (stored on this PC) are still available when you
     ask for them; nothing from the Private window is saved back.
 
@@ -89,7 +89,7 @@ you close the browser normally, as in Firefox.
 Encrypted DNS, HTTPS-Only mode and baseline fingerprinting protection still apply
 in both kinds of window. Enhanced Tracking Protection uses the Standard
 category; in this engine build the tracking-protection lists are off, so uBlock
-Origin and ClearURLs do the list-based blocking (see HARDENING below).
+Origin does the list-based blocking (see HARDENING below).
 
 
 THEMES AND START PAGE
@@ -131,7 +131,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   LibreWolf/Firefox credits (LICENSE-NOTICES.txt, about:buildconfig, DevTools
   credits) stay, because this is LibreWolf and Firefox (MPL-2.0) underneath.
 - Firefox add-ons: add-ons from addons.mozilla.org install and run as in Firefox
-  (only the three bundled add-ons were exercised in the build check). Open menu
+  (only the bundled add-ons were exercised in the build check). Open menu
   (three lines) > Add-ons and themes, or Ctrl+Shift+A. Bundled:
     * uBlock Origin 1.78.2 - blocks ads, trackers and malware hosts. Installed
       enabled and pinned on the toolbar by default; scored 100/100 on
@@ -139,9 +139,12 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.7 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.8 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
+  ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
+  the jbv, tctx and trackId parameters from Netflix links and requests, so
+  episode and season links on show pages lost their target. You can still
+  install it yourself from addons.mozilla.org like any other Firefox add-on.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
   Ctrl+B for the toolbar. Your latest bookmarks appear on the start page.
@@ -188,12 +191,16 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   LibreWolf's extra restrictions: Enhanced Tracking Protection category is
   Standard (not Strict, not Custom). In this engine build the tracking-protection
   lists are off at that category, as the LibreWolf base sets them; Total Cookie
-  Protection and bounce tracking protection mode 3 are on. Firefox's
-  query-parameter stripping is OFF, Referer is sent as in Firefox
-  (XOriginTrimmingPolicy 0), the Sec-GPC header is not sent, sendBeacon works,
-  temporary redirects open without a prompt and subresource HTTP auth is
-  allowed. uBlock Origin and ClearURLs block ads, trackers and tracking
-  parameters in normal and Private windows.
+  Protection and bounce tracking protection mode 3 are on. Custom
+  query-parameter stripping is not set; the engine's own built-in
+  query-parameter stripping still removes common tracking tags such as utm_*
+  and tctx from top-level link navigations and keeps Netflix's jbv. Referer is
+  sent as in Firefox (XOriginTrimmingPolicy 0), the Sec-GPC header is not sent,
+  sendBeacon works, temporary redirects open without a prompt and subresource
+  HTTP auth is allowed. uBlock Origin blocks ads and trackers in normal and
+  Private windows. No bundled add-on rewrites links: ClearURLs (bundled up to
+  0.3.7) stripped Netflix's jbv, tctx and trackId and is gone since 0.3.8, so
+  episode and season links on streaming sites open as they were written.
   Normal windows keep cookies with their expiry date (also HttpOnly cookies) and
   local storage across restarts; the launcher writes
   privacy.clearOnShutdown_v2.cookiesAndStorage=false as well, and nothing is
@@ -204,10 +211,15 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   still readable.
   Since 0.3.6 WebGL works like Firefox: LibreWolf's per-site WebGL permission
   prompt (librewolf.webgl.prompt) is off, so pages no longer say "WebGL is
-  currently disabled." until you click Allow. That prompt is the browser-side
-  cause found for the Netflix playback error on a fresh profile: the error was
-  reported while WebGL was blocked, and the profile only allowed WebGL by hand
-  later. The sign-outs seen on the test PC on 30 December 04:27-04:29 UTC
+  currently disabled." until you click Allow.
+  Since 0.3.8 the ClearURLs extension is no longer bundled (see the add-on list
+  above); Netflix links keep their jbv, tctx and trackId parameters again.
+  The Netflix playback error (the play request answered UNAUTHENTICATED, then
+  "session expired" and the sign-in page) still has no proven browser-side
+  cause. Veilfinch sends the same cookies and headers as Firefox in our checks,
+  DRM/WebGL/UA are standard, and the link rewriting that broke show-page
+  episodes is gone; playback with a real account is still unverified.
+  The sign-outs seen on the test PC on 30 December 04:27-04:29 UTC
   happened while the old 0.3.4 updater was trying to replace locked engine files
   during a running session (updates\apply.log shows the locked xul.dll failures)
   and while the old 0.3.2 user agent still carried an extra Veilfinch token; both
@@ -260,7 +272,13 @@ the update is ready, a notification-area icon says "Restart to update to X". Cli
 it (or the tray menu) to close Veilfinch, install the update and start
 Veilfinch.exe again; choose "Later" and it is installed on the next start. If you
 close the browser while an update is ready, it is applied at once and nothing is
-reopened.
+reopened. Since 0.3.8 the tray icon never closes the browser when you close it
+yourself, and the tray icon and the browser menu start the same restart helper
+(one restart, one new window). A start waits for an engine that is still opening
+or closing before it forwards to it or starts a new one, and after an update is
+applied on start the new launcher takes over the session. The same fix applies
+to the next update only after 0.3.8 is installed (older builds still have the old
+tray and helper code).
 Updates in the browser window (since 0.3.4):
   - Menu > Help > Check for Updates... (also in the application menu > Help)
     checks at once. A small window shows whether Veilfinch is up to date, the
@@ -347,7 +365,8 @@ HARDENING (kept on top of LibreWolf's privacy base)
   stay at this engine's defaults for Standard: tracking-protection lists off
   (the LibreWolf base disables them; uBlock Origin is the list blocker), Total
   Cookie Protection, bounce tracking protection mode 3, baseline fingerprinting
-  protection. Firefox's query-parameter stripping is off; Referer is sent as in
+  protection. Query-parameter stripping is the engine's own default (no custom
+  strip list); Referer is sent as in
   Firefox (XOriginTrimmingPolicy 0); WebRTC local-IP protection; session store
   keeps all session data, HTTPS included (browser.sessionstore.privacy_level =
   0, the Firefox default).
@@ -359,10 +378,12 @@ HARDENING (kept on top of LibreWolf's privacy base)
   by policy); Firefox Accounts / Sync off.
 - HTTPS-Only mode; encrypted DNS (DNS-over-HTTPS) to Quad9 with system fallback
   (network.trr.mode = 2) - changeable in Settings.
-- Protection layers: uBlock Origin (blocking lists in both window types) and
-  ClearURLs (link cleaning). Firefox's own tracking-protection lists, query
-  stripping and the Sec-GPC header stay off so normal websites, players and
-  sign-in flows get the same requests as in Firefox.
+- Protection layers: uBlock Origin (blocking lists in both window types).
+  Firefox's own tracking-protection lists and the Sec-GPC header stay off, no
+  bundled add-on rewrites links (ClearURLs is gone since 0.3.8), and the
+  engine's own query-parameter stripping drops only well-known tracking tags
+  (not jbv), so normal websites, players, sign-in flows and episode/season
+  links get the same requests as in Firefox.
 - Unsigned add-ons allowed (xpinstall.signatures.required = false); prefer
   addons.mozilla.org, and only install add-ons you trust.
 - No Safe Browsing lookups (LibreWolf base), so addresses you visit are not sent to
@@ -380,10 +401,13 @@ WHAT THIS BUILD DOES NOT DO
 - Paid DRM streaming (Netflix, Spotify, Disney+ ...) was not tested with an
   account. Widevine works in our tests, RFP is off, DRM is forced on, Widevine
   updates are on, WebGL works like Firefox (no per-site prompt since 0.3.6), web
-  content settings match Firefox defaults and the user agent is the standard
-  Firefox one, but account playback itself is unverified. On our test PC
-  Netflix's server revoked the saved session during the broken 0.3.4 update
-  attempts; sign in again after updating.
+  content settings match Firefox defaults, the user agent is the standard
+  Firefox one and the bundled ClearURLs link cleaner that stripped Netflix's
+  episode parameters was removed in 0.3.8, but account playback itself is
+  unverified. On our test PC Netflix's play request was answered UNAUTHENTICATED
+  (session expired, sign-in page) even after a fresh sign-in; the cause is not
+  proven. Netflix also revoked an earlier saved session during the broken 0.3.4
+  update attempts; sign in again after updating.
 - It does not hide your IP address. No VPN or relay is included.
 - Chrome extensions do not run (Firefox engine).
 - Not a new engine: Firefox 162 via LibreWolf 162.0.1-1, with Veilfinch's launcher,
@@ -439,7 +463,7 @@ with FPP on, the standard Firefox user agent (no extra token), DRM forced on, br
 Firefox names in en-US UI text, Veilfinch brand art, About dialog, about page,
 AppConstants, application.ini, taskbar tile manifests), runtime app name and window
 title, password and DRM config defaults, codecs and real MP4/WebM playback, uBlock
-Origin on adblock-tester.com, ClearURLs stripping, saved-login storage and form
+Origin on adblock-tester.com, links kept unchanged (no parameter stripping), saved-login storage and form
 autofill, bookmarks, history kept after a clean shutdown, data persisted across a
 restart (saved login, bookmark, HttpOnly login cookie with expiry, script cookie
 and localStorage), a live Private window opened through the browser that leaves no
@@ -461,7 +485,7 @@ CREDITS, LICENCE AND STATUS
 ---------------------------
 Engine and hardening base: LibreWolf 162.0.1-1 and Mozilla Firefox 162 (MPL-2.0).
 Add-ons: uBlock Origin 1.78.2 (GPL-3.0-or-later, unmodified signed XPI from
-addons.mozilla.org), ClearURLs 1.28.0 (LGPL-3.0, unmodified signed XPI).
+addons.mozilla.org).
 The start page uses Windows system fonts only; no web fonts are bundled.
 Veilfinch's own code is MIT-licensed (see the GitHub repo
 github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
@@ -470,5 +494,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.7 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.8 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

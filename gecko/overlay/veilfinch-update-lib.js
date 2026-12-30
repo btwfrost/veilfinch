@@ -11,14 +11,14 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.7";
+  const APP_VERSION = "0.3.8";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
-    "The update UI only offers \"Restart to Update\" when the downloaded update has its checksum file, so it never offers an update the launcher would refuse.",
-    "The launcher checks every update redirect before it contacts the new address; it never follows a redirect to plain http or a URL with a user name.",
-    "After an update is applied, the status line shows the installed version as up to date.",
-    "Includes 0.3.6: WebGL 1 and WebGL 2 work like Firefox on every profile (LibreWolf's per-site WebGL permission prompt is off, the browser-side cause found for the Netflix playback error), and updates check the zip's SHA-256 again before unpacking and reject zip-slip paths.",
-    "Web pages use the engine's Standard settings: Firefox defaults for referrers, query parameters, beacons and redirect prompts.",
+    "ClearURLs is no longer bundled. Its Netflix rule removed the jbv, tctx and trackId parameters from every Netflix link and request, which broke episode and season links on show pages. uBlock Origin and Firefox's own privacy settings do the blocking; Veilfinch does not rewrite links.",
+    "Fixed the first window closing by itself after an update: the tray icon no longer closes or restarts the browser when you close it yourself; the tray icon and the browser menu now use one restart helper, so the browser starts only once; a new launch waits for a browser that is still opening or closing.",
+    "After Veilfinch applies an update on start, the new launcher takes over the session.",
+    "Includes 0.3.7: the update UI only offers \"Restart to Update\" when the downloaded update has its checksum file; the launcher checks every update redirect before it contacts the new address.",
+    "Includes 0.3.6: WebGL 1 and WebGL 2 work like Firefox on every profile, and updates check the zip's SHA-256 again before unpacking and reject zip-slip paths.",
     "Normal windows keep cookies and site logins after restart or close; Private windows still keep nothing.",
   ];
 

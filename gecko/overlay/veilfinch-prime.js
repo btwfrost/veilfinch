@@ -1,8 +1,8 @@
 // Veilfinch first-run primer (chrome-privileged helper page).
 //
 // The Veilfinch launcher loads this page once, hidden and headless, on a brand-new
-// profile. It waits until the bundled add-ons (uBlock Origin, ClearURLs and the
-// Veilfinch Start page) are installed and active, then quits the browser cleanly.
+// profile. It waits until the bundled add-ons (uBlock Origin and the Veilfinch Start
+// page) are installed and active, then quits the browser cleanly.
 // When the first visible window opens, the add-ons are ready and the start page
 // shows immediately instead of the engine's built-in first-run pages.
 
@@ -13,7 +13,6 @@
   var BUNDLED_IDS = [
     "veilfinch-start@veilfinch.local",
     "uBlock0@raymondhill.net",
-    "{74145f27-f039-47ce-a470-a662b129930a}",
   ];
   var MAX_WAIT_MS = 25000;
   var SETTLE_MS = 2000;

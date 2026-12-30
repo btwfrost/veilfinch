@@ -45,8 +45,6 @@ Veilfinch is not affiliated with or endorsed by Mozilla or the LibreWolf project
 - **uBlock Origin 1.78.2** — unmodified signed XPI from addons.mozilla.org.
   Author: Raymond Hill and contributors. GPL-3.0-or-later.
   <https://github.com/gorhill/uBlock>
-- **ClearURLs 1.28.0** — unmodified signed XPI from addons.mozilla.org.
-  Authors: Kevin R. and contributors. LGPL-3.0. <https://docs.clearurls.xyz>
 - **Fonts**: the in-browser start page uses Windows system fonts only (no web
   fonts bundled). The website uses Bricolage Grotesque, Manrope, Instrument
   Serif and JetBrains Mono via Fontsource — SIL Open Font License 1.1.

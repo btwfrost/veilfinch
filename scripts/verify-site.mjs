@@ -94,13 +94,13 @@ try {
   check('Privacy panel totals all blocked requests', panelTotal === 9, `${panelTotal} total`);
   const eventRows = await page.locator(tid('panel-list')).locator('.demo-panel-event').count();
   check('Privacy panel lists blocked requests', eventRows === 9, `${eventRows} rows`);
-  const cleanCount = Number(await page.locator(tid('panel-clean-count')).innerText());
-  check('Privacy panel reports cleaned tags', cleanCount === 5, `${cleanCount} tags removed`);
+  const uniqueCount = Number(await page.locator(tid('panel-unique-trackers')).innerText());
+  check('Privacy panel reports different trackers blocked (8 unique of 9 requests)', uniqueCount === 8, `${uniqueCount} different trackers`);
   await shot('desktop-panel-open');
   await page.keyboard.press('Escape');
   check('Escape closes privacy panel', (await page.locator(tid('demo-panel')).count()) === 0);
 
-  /* ---------------- Demo: clean links + search ---------------- */
+  /* ---------------- Demo: links are not rewritten + search ---------------- */
   await page.locator(tid('demo-tab-tab-start')).click();
   await sleep(300);
   const address = page.locator(tid('demo-address'));
@@ -108,9 +108,10 @@ try {
   await address.press('Enter');
   await sleep(500);
   const toastText = (await page.locator('.demo-toast').innerText()).trim();
-  check('Clean-link filter strips tracking tags', /3 tracking tags removed/i.test(toastText), toastText);
-  const cleanedChip = (await page.locator('.demo-clean-chip').innerText()).trim();
-  check('Address bar shows cleaned chip', /3 cleaned/.test(cleanedChip), cleanedChip);
+  const chips = await page.locator('.demo-clean-chip').count();
+  check('No link cleaning: no "tracking tags removed" toast and no cleaned chip', !/tracking tags? removed/i.test(toastText) && chips === 0, toastText || 'no toast');
+  const addressAfterNav = await address.inputValue();
+  check('Address bar shows the opened Morning Post page', /morningpost\.news\/culture\/library-till-midnight/.test(addressAfterNav), addressAfterNav);
   await page.locator(tid('demo-shield-btn')).click();
   await sleep(2100);
   const panelTotalAfter = Number(await page.locator(tid('panel-total')).innerText());
@@ -137,7 +138,7 @@ try {
   await sleep(400);
   const externalText = await page.locator('.pg-external').innerText();
   check('External URL shows honest preview notice', /Not in this concept preview/i.test(externalText));
-  check('External URL keeps cleaned address', /example\.com\/path(?!\?utm_source)/.test(externalText));
+  check('External URL in the preview shows the address exactly as typed', /example\.com\/path\?utm_source=test/.test(externalText), externalText.replace(/\s+/g, ' ').slice(0, 120));
   const externalHref = await page.locator('.pg-external a[download]').first().getAttribute('href');
   check('External page download link is the 0.3 .exe installer', /releases\/latest\/download\/Veilfinch-Setup\.exe$/.test(externalHref || ''), externalHref || 'missing');
   await shot('desktop-external-page');
@@ -271,8 +272,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.3.7',
-    feedRes.ok() && feed && feed.version === '0.3.7' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.3.8',
+    feedRes.ok() && feed && feed.version === '0.3.8' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
 

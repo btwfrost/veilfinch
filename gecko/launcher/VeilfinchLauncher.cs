@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.7.0")]
-[assembly: AssemblyVersion("0.3.7.0")]
-[assembly: AssemblyInformationalVersion("0.3.7 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.8.0")]
+[assembly: AssemblyVersion("0.3.8.0")]
+[assembly: AssemblyInformationalVersion("0.3.8 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.7";
+        internal const string AppVersion = "0.3.8";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -66,6 +66,7 @@ namespace Veilfinch
 
         private static int Run(string[] args)
         {
+            DateTime startedAt = DateTime.UtcNow;
             string appDir = AppDomain.CurrentDomain.BaseDirectory;
             string engineDir = Path.Combine(appDir, "engine");
             string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
@@ -77,7 +78,7 @@ namespace Veilfinch
             if (HasFlag(args, "--check-update")) return RunCheckUpdate(appDir);
             if (HasFlag(args, "--apply-update")) return RunApplyUpdate(appDir);
             if (HasFlag(args, "--download-update")) return RunDownloadUpdate(appDir);
-            if (HasFlag(args, "--restart-to-update")) return RunRestartToUpdate(appDir);
+            if (HasFlag(args, "--restart-to-update")) return RunRestartToUpdate(appDir, startedAt);
 
             if (!File.Exists(engineExe))
             {
@@ -102,10 +103,38 @@ namespace Veilfinch
             // engine fails on locked files (xul.dll, veilfinch-engine.exe) and leaves a
             // half-updated install. With a browser already open, the second launch just
             // forwards its window to that browser and the update waits for a restart.
+            // An engine that is still starting or still closing has no visible window yet;
+            // wait for it to show its window or to end, so the launcher neither copies an
+            // update over an engine that is shutting down nor hands the start request to
+            // one that is about to exit (the "first window closes by itself" race).
+            bool engineRunning = WaitForEngineToSettle(engineDir, 12000);
             string appliedVersion;
-            if (!IsEngineRunning(engineDir))
+            bool appliedNow = false;
+            if (!engineRunning)
             {
-                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                appliedNow = ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+            }
+
+            // A successful update replaced Veilfinch.exe on disk while this older launcher
+            // was running. Hand the start over to the new launcher, so this session runs
+            // the new code (its update session and tray behave like the new version).
+            // --prepare-only and VEILFINCH_NO_RELAUNCH=1 keep the current process.
+            if (appliedNow && !prepareOnly && Environment.GetEnvironmentVariable("VEILFINCH_NO_RELAUNCH") != "1")
+            {
+                try
+                {
+                    ProcessStartInfo handover = new ProcessStartInfo();
+                    handover.FileName = Path.Combine(appDir, "Veilfinch.exe");
+                    handover.Arguments = JoinArgs(args);
+                    handover.WorkingDirectory = appDir;
+                    handover.UseShellExecute = false;
+                    Process.Start(handover);
+                    return 0;
+                }
+                catch
+                {
+                    // Fall through: this launcher continues the start with the new files.
+                }
             }
 
             string profileDir = ResolveProfileDir(appDir);
@@ -116,6 +145,9 @@ namespace Veilfinch
             // bundled add-ons hidden (headless), so the first visible window already has
             // the Veilfinch start page and no LibreWolf first-run tabs.
             PrimeProfileIfNeeded(engineExe, engineDir, profileDir);
+            // The hidden primer is an engine process too: wait until every engine process
+            // has ended before the visible browser starts on the same profile.
+            WaitForNoEngine(engineDir, 10000);
 
             SyncBrandingFiles(engineDir, profileDir);
             WriteUserJs(profileDir, engineDir);
@@ -218,6 +250,39 @@ namespace Veilfinch
             bool any = procs.Count > 0;
             foreach (Process p in procs) { try { p.Dispose(); } catch { } }
             return any;
+        }
+
+        // True when an engine process from engineDir has a visible main window, false when
+        // no engine process is left. An engine without a window may be starting up (the
+        // window is not created yet) or shutting down after its window closed. Wait until
+        // it shows its window or ends (up to maxWaitMs), so a starting launcher does not
+        // forward its window to an engine that is about to exit or copy an update over one
+        // that is still closing. After the timeout a remaining engine counts as running.
+        private static bool WaitForEngineToSettle(string engineDir, int maxWaitMs)
+        {
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(maxWaitMs);
+            while (true)
+            {
+                bool any = false;
+                bool visible = false;
+                foreach (Process p in GetEngineProcesses(engineDir))
+                {
+                    any = true;
+                    try { if (p.MainWindowHandle != IntPtr.Zero) visible = true; } catch { }
+                    try { p.Dispose(); } catch { }
+                }
+                if (!any) return false;
+                if (visible) return true;
+                if (DateTime.UtcNow >= deadline) return true;
+                Thread.Sleep(250);
+            }
+        }
+
+        // Waits (bounded) until no engine process from engineDir is left.
+        private static void WaitForNoEngine(string engineDir, int maxWaitMs)
+        {
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(maxWaitMs);
+            while (DateTime.UtcNow < deadline && IsEngineRunning(engineDir)) Thread.Sleep(200);
         }
 
         /* ------------------------------------------------------------------ */
@@ -328,13 +393,22 @@ namespace Veilfinch
 
         private static void StartDownloadHelper(string appDir)
         {
+            StartLauncherHelper(appDir, "--download-update");
+        }
+
+        // Starts Veilfinch.exe with a helper flag (--download-update or --restart-to-update).
+        // The restart helper is the one code path that closes the browser, applies the
+        // pending update and starts Veilfinch again; the browser UI and the tray icon both
+        // start it. Failures are silent: the update stays pending for the next start.
+        private static void StartLauncherHelper(string appDir, string flag)
+        {
             try
             {
                 string exe = GetRunningExePath();
                 if (string.IsNullOrEmpty(exe)) exe = Application.ExecutablePath;
                 ProcessStartInfo start = new ProcessStartInfo();
                 start.FileName = exe;
-                start.Arguments = "--download-update";
+                start.Arguments = flag;
                 start.WorkingDirectory = appDir;
                 start.UseShellExecute = false;
                 start.CreateNoWindow = true;
@@ -342,7 +416,7 @@ namespace Veilfinch
             }
             catch
             {
-                // The update check is best effort; the browser still starts.
+                // Best effort; the browser and the pending update are not lost.
             }
         }
 
@@ -554,6 +628,10 @@ namespace Veilfinch
         }
 
         // Shows the "Restart to update" notification-area icon while the browser runs.
+        // Clicking it (or double-clicking) starts the same --restart-to-update helper that
+        // the browser UI starts, so there is one code path that closes the browser, applies
+        // the update and starts Veilfinch again. When the browser closes on its own while
+        // an update is ready, the update is applied here and nothing is closed or reopened.
         private static int RunTray(string appDir, string engineExe, string engineDir, string engineArgs, string[] rawArgs, string version)
         {
             bool restart = false;
@@ -569,11 +647,9 @@ namespace Veilfinch
             menu.Items.Add(laterItem);
             tray.ContextMenuStrip = menu;
 
-            bool decided = false;
             EventHandler onRestart = delegate
             {
                 restart = true;
-                decided = true;
                 tray.Visible = false;
                 Application.ExitThread();
             };
@@ -581,7 +657,6 @@ namespace Veilfinch
             tray.DoubleClick += onRestart;
             EventHandler onLater = delegate
             {
-                decided = true;
                 tray.Visible = false;
                 Application.ExitThread();
             };
@@ -592,13 +667,8 @@ namespace Veilfinch
             timer.Tick += delegate
             {
                 if (IsEngineRunning(engineDir)) return;
-                if (!decided)
-                {
-                    // The user closed the browser while the update was ready: apply it now
-                    // and do not reopen the browser.
-                    restart = true;
-                    decided = true;
-                }
+                // The browser closed on its own while the update was ready. Apply the
+                // update now and do not reopen the browser; nothing is closed here.
                 tray.Visible = false;
                 Application.ExitThread();
             };
@@ -619,34 +689,18 @@ namespace Veilfinch
             tray.Dispose();
             menu.Dispose();
 
-            bool engineWasRunning = IsEngineRunning(engineDir);
             if (restart)
             {
-                if (engineWasRunning) CloseEngine(engineDir);
+                // The user asked for the restart: let the shared helper close the browser
+                // (if it is still closing), apply the update and start Veilfinch again.
+                StartLauncherHelper(appDir, "--restart-to-update");
+            }
+            else
+            {
+                // The browser was closed by the user: only apply the update. The next
+                // start uses the updated files (or the old ones if applying failed).
                 string appliedVersion;
                 ApplyPendingUpdateIfAny(appDir, out appliedVersion);
-                if (engineWasRunning)
-                {
-                    // Start again through the launcher (the new one after an update) so prefs,
-                    // user.js and the update session are set up again, as Firefox does on
-                    // restart. If applying failed this starts the existing version
-                    // (failure details are in updates\apply.log).
-                    try
-                    {
-                        ProcessStartInfo relaunch = new ProcessStartInfo();
-                        relaunch.FileName = Path.Combine(appDir, "Veilfinch.exe");
-                        relaunch.Arguments = JoinArgs(rawArgs);
-                        relaunch.WorkingDirectory = appDir;
-                        relaunch.UseShellExecute = false;
-                        Process.Start(relaunch);
-                    }
-                    catch
-                    {
-                        StartEngine(engineExe, engineDir, engineArgs);
-                    }
-                }
-                // If the browser was already closed by the user, nothing to reopen: the next
-                // start uses the updated files (or the old ones if applying failed).
             }
             return 0;
         }
@@ -666,60 +720,120 @@ namespace Veilfinch
             return status.StartsWith("error:") ? 2 : 0;
         }
 
-        // "Restart to Update" helper (started by the browser UI: Help menu, app menu
-        // banner, Settings). The browser quits at the same time. This helper closes
-        // any engine process that is left, applies the pending update and starts the
-        // launcher again (which is the new launcher after a successful update).
-        private static int RunRestartToUpdate(string appDir)
+        // "Restart to Update" helper (started by the browser UI and by the tray icon; the
+        // browser quits at the same time). This helper closes any engine process that is
+        // left, applies the pending update and starts the launcher again (which is the new
+        // launcher after a successful update). Only one helper does the work: a named mutex
+        // serialises them per app folder. A second helper (for example the tray icon after
+        // the browser menu) waits for the first one; when the first one wrote its restart
+        // marker, the restart is done and the second one exits without starting Veilfinch a
+        // second time. If the first one stopped before restarting (crash), the second takes
+        // over.
+        private static int RunRestartToUpdate(string appDir, DateTime startedAt)
         {
-            string engineDir = Path.Combine(appDir, "engine");
-            string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
-            string logPath = Path.Combine(appDir, "updates", "apply.log");
+            Mutex restartMutex = null;
+            bool owned = false;
+            bool waitedForOther = false;
             try
             {
-                // Do not copy anything while the engine still runs. Give the browser a
-                // few seconds to finish its own clean shutdown first.
-                for (int i = 0; i < 20 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
-                if (IsEngineRunning(engineDir)) CloseEngine(engineDir);
-                for (int i = 0; i < 40 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
-            }
-            catch { }
-            string version;
-            bool applied = ApplyPendingUpdateIfAny(appDir, out version);
-            try
-            {
-                if (applied)
-                {
-                    WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), "uptodate:" + version);
-                }
-            }
-            catch { }
-            try
-            {
-                Directory.CreateDirectory(Path.Combine(appDir, "updates"));
-                string line = applied
-                    ? DateTime.UtcNow.ToString("s") + " restart-to-update applied " + version + Environment.NewLine
-                    : DateTime.UtcNow.ToString("s") + " restart-to-update: no update applied (see earlier lines)" + Environment.NewLine;
-                File.AppendAllText(logPath, line);
-            }
-            catch { }
-            // Start again through Veilfinch.exe (the new launcher after an update) so
-            // prefs, user.js and the update session are set up again, as Firefox does.
-            // VEILFINCH_NO_RELAUNCH=1 lets tests run this helper on a fake app folder.
-            if (Environment.GetEnvironmentVariable("VEILFINCH_NO_RELAUNCH") == "1") return 0;
-            try
-            {
-                ProcessStartInfo relaunch = new ProcessStartInfo();
-                relaunch.FileName = Path.Combine(appDir, "Veilfinch.exe");
-                relaunch.WorkingDirectory = appDir;
-                relaunch.UseShellExecute = false;
-                Process.Start(relaunch);
+                restartMutex = new Mutex(false, "Local\\VeilfinchRestart_" + AppPathHash(appDir));
+                try { owned = restartMutex.WaitOne(0); }
+                catch (AbandonedMutexException) { owned = true; }
             }
             catch
             {
-                try { StartEngine(engineExe, engineDir, ""); } catch { }
+                owned = true;
+                restartMutex = null;
             }
-            return 0;
+            try
+            {
+                if (!owned)
+                {
+                    // Another helper is restarting right now. Wait for it, then check whether
+                    // it got as far as starting Veilfinch again.
+                    DateTime markerBefore = RestartMarkerTime(appDir);
+                    try { owned = restartMutex.WaitOne(60000); }
+                    catch (AbandonedMutexException) { owned = true; }
+                    catch { owned = false; }
+                    if (!owned) return 0;
+                    waitedForOther = true;
+                    if (RestartMarkerTime(appDir) > markerBefore) return 0;
+                }
+                string engineDir = Path.Combine(appDir, "engine");
+                string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
+                string logPath = Path.Combine(appDir, "updates", "apply.log");
+                try
+                {
+                    // Do not copy anything while the engine still runs. Give the browser a
+                    // few seconds to finish its own clean shutdown first.
+                    for (int i = 0; i < 20 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
+                    if (IsEngineRunning(engineDir)) CloseEngine(engineDir);
+                    for (int i = 0; i < 40 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
+                }
+                catch { }
+                string version;
+                bool applied = ApplyPendingUpdateIfAny(appDir, out version);
+                try
+                {
+                    if (applied)
+                    {
+                        WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), "uptodate:" + version);
+                    }
+                }
+                catch { }
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(appDir, "updates"));
+                    string line = applied
+                        ? DateTime.UtcNow.ToString("s") + " restart-to-update applied " + version + Environment.NewLine
+                        : DateTime.UtcNow.ToString("s") + (waitedForOther ? " restart-to-update: took over from a helper that stopped early" : " restart-to-update: no update applied (see earlier lines)") + Environment.NewLine;
+                    File.AppendAllText(logPath, line);
+                }
+                catch { }
+                // Start again through Veilfinch.exe (the new launcher after an update) so
+                // prefs, user.js and the update session are set up again, as Firefox does.
+                // VEILFINCH_NO_RELAUNCH=1 lets tests run this helper on a fake app folder.
+                if (Environment.GetEnvironmentVariable("VEILFINCH_NO_RELAUNCH") == "1") return 0;
+                // The marker tells a second helper that this one started Veilfinch again.
+                try { WriteTextAtomic(Path.Combine(appDir, "updates", "restart.marker"), DateTime.UtcNow.ToString("o")); } catch { }
+                try
+                {
+                    ProcessStartInfo relaunch = new ProcessStartInfo();
+                    relaunch.FileName = Path.Combine(appDir, "Veilfinch.exe");
+                    relaunch.WorkingDirectory = appDir;
+                    relaunch.UseShellExecute = false;
+                    Process.Start(relaunch);
+                }
+                catch
+                {
+                    try { StartEngine(engineExe, engineDir, ""); } catch { }
+                }
+                return 0;
+            }
+            finally
+            {
+                if (restartMutex != null)
+                {
+                    try { if (owned) restartMutex.ReleaseMutex(); } catch { }
+                    try { restartMutex.Dispose(); } catch { }
+                }
+            }
+        }
+
+        // Last write time of updates\restart.marker, or DateTime.MinValue when it is
+        // missing. A restart helper writes the marker just before it starts Veilfinch again.
+        private static DateTime RestartMarkerTime(string appDir)
+        {
+            try
+            {
+                string marker = Path.Combine(appDir, "updates", "restart.marker");
+                if (!File.Exists(marker)) return DateTime.MinValue;
+                return File.GetLastWriteTimeUtc(marker);
+            }
+            catch
+            {
+                return DateTime.MinValue;
+            }
         }
 
         // Removes old launcher copies left by earlier self-updates (Veilfinch.exe.old
@@ -879,13 +993,25 @@ namespace Veilfinch
             throw new IOException("Update request had too many redirects.");
         }
 
+        // A real update manifest is about 1 KB. A much larger answer from the server is
+        // refused instead of being read into memory without limit.
+        private const int MaxManifestChars = 262144;
+
         private static string HttpGetString(string url, int timeoutMs)
         {
             using (HttpWebResponse resp = OpenUpdateResponse(new Uri(url), timeoutMs, 0))
             using (Stream s = resp.GetResponseStream())
             using (StreamReader reader = new StreamReader(s, Encoding.UTF8))
             {
-                return reader.ReadToEnd();
+                char[] buffer = new char[16384];
+                StringBuilder sb = new StringBuilder();
+                int read;
+                while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    sb.Append(buffer, 0, read);
+                    if (sb.Length > MaxManifestChars) throw new IOException("The update manifest is too large.");
+                }
+                return sb.ToString();
             }
         }
 
@@ -914,10 +1040,16 @@ namespace Veilfinch
                     bool append = existing > 0 && resp.StatusCode == HttpStatusCode.PartialContent;
                     using (FileStream fs = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None))
                     {
+                        // The shipped update is about 185 MB. A server that sends far more
+                        // cannot fill the disk: the download stops and fails the checksum.
+                        long limit = 800L * 1024 * 1024;
+                        long total = append ? existing : 0;
                         byte[] buffer = new byte[65536];
                         int read;
                         while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
                         {
+                            total += read;
+                            if (total > limit) throw new IOException("The update file is too large.");
                             fs.Write(buffer, 0, read);
                         }
                     }
@@ -1346,13 +1478,13 @@ namespace Veilfinch
             string extensionDir = Path.Combine(distributionDir, "veilfinch", "extensions");
             string json = File.ReadAllText(templatePath, Encoding.UTF8);
             json = json.Replace("__VF_UBLOCK__", new Uri(Path.Combine(extensionDir, "ublock-origin.xpi")).AbsoluteUri);
-            json = json.Replace("__VF_CLEARURLS__", new Uri(Path.Combine(extensionDir, "clearurls.xpi")).AbsoluteUri);
             json = json.Replace("__VF_START__", new Uri(Path.Combine(extensionDir, "veilfinch-start.xpi")).AbsoluteUri);
 
             string policiesPath = Path.Combine(distributionDir, "policies.json");
             try
             {
-                File.WriteAllText(policiesPath, json, new UTF8Encoding(false));
+                // Atomic write: a crash mid-write cannot leave a half-written policy file.
+                WriteTextAtomic(policiesPath, json);
             }
             catch (Exception ex)
             {
@@ -1471,7 +1603,7 @@ namespace Veilfinch
             sb.AppendLine("user_pref(\"privacy.clearOnShutdown_v2.cookiesAndStorage\", false);");
             sb.AppendLine("user_pref(\"network.cookie.lifetimePolicy\", 0);");
             sb.AppendLine("user_pref(\"general.useragent.override\", \"" + BuildUserAgent(engineDir) + "\");");
-            File.WriteAllText(Path.Combine(profileDir, "user.js"), sb.ToString(), new UTF8Encoding(false));
+            WriteTextAtomic(Path.Combine(profileDir, "user.js"), sb.ToString());
         }
 
         private static string ReadStartPageUuid(string prefsPath)

@@ -74,8 +74,6 @@ export interface PageDef {
   url: string;
   domain: string;
   trackers: string[];
-  /** Tracking tags that are stripped when this page opens from the default demo links. */
-  params: string[];
 }
 
 export const PAGES: Record<PageId, PageDef> = {
@@ -84,21 +82,18 @@ export const PAGES: Record<PageId, PageDef> = {
     url: '',
     domain: '',
     trackers: [],
-    params: [],
   },
   article: {
     title: 'The city after the last train',
     url: 'https://fieldnotes.press/the-city-after-the-last-train',
     domain: 'fieldnotes.press',
     trackers: ['adnexus', 'pixelpulse', 'metricmoth', 'heatmaphq', 'socialsync'],
-    params: ['utm_source', 'utm_campaign'],
   },
   shop: {
     title: 'The Field Pack — Kestrel Supply',
     url: 'https://kestrelsupply.com/packs/field-pack',
     domain: 'kestrelsupply.com',
     trackers: ['adnexus', 'retargetly', 'clickrail', 'affiliatebeacon'],
-    params: ['utm_source', 'fbclid', 'gclid'],
   },
   news: {
     title: 'The library open till midnight',
@@ -114,21 +109,18 @@ export const PAGES: Record<PageId, PageDef> = {
       'retargetly',
       'affiliatebeacon',
     ],
-    params: ['utm_medium', 'mc_cid'],
   },
   search: {
     title: 'Private search',
     url: '',
     domain: 'search.veilfinch.test',
     trackers: ['adnexus', 'metricmoth'],
-    params: [],
   },
   external: {
     title: 'Not in the preview',
     url: '',
     domain: '',
     trackers: [],
-    params: [],
   },
 };
 
@@ -148,50 +140,6 @@ export interface DemoTab {
   visitId: number;
   history: HistoryEntry[];
   historyIndex: number;
-  cleanedParams: string[];
-}
-
-const EXACT_TRACKING_PARAMS = new Set([
-  'fbclid',
-  'gclid',
-  'dclid',
-  'gbraid',
-  'wbraid',
-  'msclkid',
-  'mc_cid',
-  'mc_eid',
-  'igshid',
-  'twclid',
-  'yclid',
-  '_hsenc',
-  '_hsmi',
-  'mkt_tok',
-  'vero_id',
-  'oly_enc_id',
-  'oly_anon_id',
-  'srsltid',
-]);
-
-const TRACKING_PREFIXES = ['utm_', 'pk_', 'mtm_', 'hsa_'];
-
-export function stripTracking(rawUrl: string): { cleanUrl: string; removed: string[] } {
-  try {
-    const url = new URL(rawUrl);
-    const removed: string[] = [];
-    const keys = Array.from(url.searchParams.keys());
-    for (const key of keys) {
-      const lower = key.toLowerCase();
-      if (EXACT_TRACKING_PARAMS.has(lower) || TRACKING_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
-        url.searchParams.delete(key);
-        if (!removed.includes(key)) removed.push(key);
-      }
-    }
-    let cleanUrl = url.toString();
-    if (cleanUrl.endsWith('?')) cleanUrl = cleanUrl.slice(0, -1);
-    return { cleanUrl, removed };
-  } catch {
-    return { cleanUrl: rawUrl, removed: [] };
-  }
 }
 
 export function entryForPage(page: PageId, query?: string): HistoryEntry {
@@ -213,11 +161,6 @@ export function makeSearchEntry(query: string): HistoryEntry {
   };
 }
 
-export interface ResolvedAddress {
-  entry: HistoryEntry;
-  cleanedParams: string[];
-}
-
 const DEMO_HOSTS: Array<{ pattern: RegExp; page: PageId }> = [
   { pattern: /(^|\.)fieldnotes\.press$/i, page: 'article' },
   { pattern: /(^|\.)kestrelsupply\.com$/i, page: 'shop' },
@@ -227,19 +170,22 @@ const DEMO_HOSTS: Array<{ pattern: RegExp; page: PageId }> = [
 /**
  * Resolve text typed in the concept browser's address bar.
  * Known demo domains open their sample page. Real unknown domains show an
- * honest "not in this preview" page. Everything else becomes a private search.
+ * honest "not in this preview" page with the address exactly as typed. This
+ * preview does not strip query parameters; the real browser adds no link
+ * cleaner, and the engine's own list only drops well-known tracking tags.
+ * Everything else becomes a private search.
  */
-export function resolveAddress(rawInput: string): ResolvedAddress {
+export function resolveAddress(rawInput: string): HistoryEntry {
   const raw = rawInput.trim();
-  if (!raw) return { entry: entryForPage('start'), cleanedParams: [] };
+  if (!raw) return entryForPage('start');
 
   if (/^veilfinch:\/\//i.test(raw)) {
     const searchMatch = raw.match(/^veilfinch:\/\/search\?q=(.+)$/i);
     if (searchMatch) {
       const query = safeDecode(searchMatch[1]);
-      if (query) return { entry: makeSearchEntry(query), cleanedParams: [] };
+      if (query) return makeSearchEntry(query);
     }
-    return { entry: entryForPage('start'), cleanedParams: [] };
+    return entryForPage('start');
   }
 
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
@@ -247,38 +193,34 @@ export function resolveAddress(rawInput: string): ResolvedAddress {
     !/\s/.test(raw) && /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#].*)?$/i.test(raw);
 
   if (!hasScheme && !looksLikeHost) {
-    return { entry: makeSearchEntry(raw), cleanedParams: [] };
+    return makeSearchEntry(raw);
   }
 
   try {
     const candidate = hasScheme ? raw : `https://${raw}`;
     const parsed = new URL(candidate);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { entry: makeSearchEntry(raw), cleanedParams: [] };
+      return makeSearchEntry(raw);
     }
-    const { cleanUrl, removed } = stripTracking(candidate);
     const host = parsed.hostname.replace(/^www\./i, '');
 
     for (const item of DEMO_HOSTS) {
       if (item.pattern.test(host)) {
-        return { entry: entryForPage(item.page), cleanedParams: removed };
+        return entryForPage(item.page);
       }
     }
 
     if (/(^|\.)veilfinch\.(com|test)$/i.test(host)) {
-      return { entry: entryForPage('start'), cleanedParams: removed };
+      return entryForPage('start');
     }
 
     return {
-      entry: {
-        page: 'external',
-        title: truncate(host || 'Not in the preview', 28),
-        url: cleanUrl,
-      },
-      cleanedParams: removed,
+      page: 'external',
+      title: truncate(host || 'Not in the preview', 28),
+      url: candidate,
     };
   } catch {
-    return { entry: makeSearchEntry(raw), cleanedParams: [] };
+    return makeSearchEntry(raw);
   }
 }
 
@@ -290,12 +232,7 @@ function safeDecode(value: string): string {
   }
 }
 
-function makeTab(
-  id: string,
-  page: PageId,
-  visitId: number,
-  cleanedParams: string[] = [],
-): DemoTab {
+function makeTab(id: string, page: PageId, visitId: number): DemoTab {
   const entry = entryForPage(page);
   return {
     id,
@@ -305,7 +242,6 @@ function makeTab(
     visitId,
     history: [entry],
     historyIndex: 0,
-    cleanedParams,
   };
 }
 
@@ -314,8 +250,8 @@ export const INITIAL_ACTIVE_TAB = 'tab-start';
 export function createInitialTabs(): DemoTab[] {
   return [
     makeTab('tab-start', 'start', 1),
-    makeTab('tab-article', 'article', 2, PAGES.article.params),
-    makeTab('tab-shop', 'shop', 3, PAGES.shop.params),
+    makeTab('tab-article', 'article', 2),
+    makeTab('tab-shop', 'shop', 3),
   ];
 }
 

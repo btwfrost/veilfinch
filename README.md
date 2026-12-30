@@ -18,14 +18,85 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.7) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.8) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `f738d0b26371172becd9c5a0c1d12ba69ad6f7396007029d8decb23f83448a78` |
-| `Veilfinch-Portable.zip` | `0b9d4e312f3d4bee32a75376ddd72f395bd29bbf4f29fc3c5c54da78cca0ed24` |
-| `Veilfinch-Update.zip` | `f65d7f4a17bf04ec2b22765ddf6ab516a169164e430a8f9b5f8dba0d20e108d3` |
+| `Veilfinch-Setup.exe` | `69999eeca858130a154a73279286eb625d42e0d7ca25d62c3251e638758ebb73` |
+| `Veilfinch-Portable.zip` | `c2e9462565a72dc4a595153f6834a9335c5d43cbd0c63f74fadd76bd12b1aff5` |
+| `Veilfinch-Update.zip` | `11289f6bb9594967786c25306621502eb99fe9fec04614337ea8cd582f461011` |
+
+## What is new in 0.3.8
+
+- **ClearURLs is no longer bundled.** Its shipped rule for `netflix.com` stripped
+  the query parameters `trackId`, `tctx` and `jb[a-z]*?` (so `jbv`, Netflix's
+  episode/season selector) from every Netflix request, main-frame navigation and
+  history entry. A live check in the Veilfinch engine showed
+  `https://www.netflix.com/title/70143836?jbv=80057281&tctx=abc123&trackId=99`
+  ending at `https://www.netflix.com/title/70143836` with ClearURLs installed.
+  That is the confirmed cause of the broken Netflix episode/season links; it can
+  also break other sites that need their query parameters. The build script, the
+  policy template, the launcher, the start-page primer, docs, site copy and the
+  checks no longer include it. uBlock Origin and Firefox's own privacy settings do
+  the blocking; no bundled add-on rewrites links. The engine's own built-in
+  query-parameter stripping (LibreWolf's default, `privacy.query_stripping.redirect`)
+  still removes common tracking tags such as `utm_*` and `tctx` from top-level
+  navigations; a probe in the built 0.3.8 browser showed
+  `https://www.netflix.com/title/70143836?jbv=80057281&tctx=abc123&trackId=99`
+  ending at `https://www.netflix.com/title/70143836?jbv=80057281` with ClearURLs
+  gone (only the engine's own list acted; `jbv` stayed). ClearURLs can still be
+  installed by hand from addons.mozilla.org.
+- **First window no longer closes by itself after an update (fixes the reported
+  "first open closes, open it again" bug).** The update flow for 0.3.6 → 0.3.7 on
+  the test PC showed two restart paths at once: the browser's "Restart to update"
+  helper (`--restart-to-update`) and the launcher's tray timer both reacted when
+  the old browser quit; the tray treated "browser closed" as "restart", and its
+  post-loop `engineWasRunning` check could see a newly started engine and close
+  it. Changes in `VeilfinchLauncher.cs`:
+  - the tray timer only applies a ready update when the browser closes on its
+    own; it never closes or starts a browser; closing the browser yourself never
+    restarts anything;
+  - a click on the tray icon now starts the same `--restart-to-update` helper as
+    the browser menu (one code path closes, applies and starts again);
+  - restart helpers take a named mutex `Local\VeilfinchRestart_<app hash>` and
+    write `updates\restart.marker` just before they start Veilfinch again; a
+    second helper that waited for the first one sees the marker and exits, so the
+    browser starts only once (if the first helper crashed before restarting, the
+    second takes over);
+  - a new start calls `WaitForEngineToSettle`: when engine processes exist but
+    none has a visible window (still opening or still closing), it waits up to
+    12 s for the window to appear or for the engine to exit, instead of handing
+    the start request to an engine that is about to exit or copying an update over
+    one that is still closing;
+  - after the hidden first-run primer, the launcher waits until every engine
+    process has ended before it opens the visible window;
+  - after an update is applied during a normal start, the old launcher starts the
+    new `Veilfinch.exe` and exits, so the session runs the new launcher code
+    (`VEILFINCH_NO_RELAUNCH=1` and `--prepare-only` keep the current process).
+  **Limits:** the 0.3.7 → 0.3.8 update itself still runs the 0.3.7 launcher's
+  helper and tray code, because those files are the ones being replaced; the
+  fix applies from 0.3.8 onward. The tray icon and a real click on it were not
+  exercised in a desktop session by the automated checks (window and helper
+  behaviour was checked with windowed launches and helper runs).
+- **Netflix playback status: still unproven.** The 30 December 08:17 UTC session
+  logged a fresh sign-in and profile selection, then Netflix's own server answered
+  the `PlaybackStartData` GraphQL request with `UNAUTHENTICATED` for
+  `playableVideos[0].bookmark`, followed by "session expired" and the sign-in
+  page. The request body, the client code (GraphQL endpoint
+  `sgw.prod.cloud.netflix.com/graphql`, `credentials: "include"`) and the
+  Veilfinch cookies, headers, MSL master token, UA and DRM prefs were compared
+  with stock Firefox on the same PC (where the same account plays) and no
+  browser-side difference was found. ClearURLs (above) did strip `tctx` and
+  `trackId` from Netflix URLs and requests, so it is now removed, but that is not
+  proven to be the cause of `UNAUTHENTICATED`. Real account playback was not
+  tested in this build (no test account).
+- **Checked:** `scripts/verify-gecko.mjs` (fresh-profile setup, bundled add-ons
+  including that ClearURLs is absent, links kept unchanged, update UI, updater
+  guards, restart helper, windowed start with a running engine) and
+  `scripts/verify-site.mjs`. **Not verified:** real Netflix sign-in, playback and
+  show-page season/episode UI (no account).
+- Everything from 0.3.7 is included.
 
 ## What is new in 0.3.7
 
@@ -107,7 +178,7 @@ these SHA-256 checksums:
   the Standard category (not Strict, not Custom). In this engine build the
   tracking-protection lists are off at Standard, as the LibreWolf base sets
   them, so **uBlock Origin** does the list-based blocking (in normal and Private
-  windows) and ClearURLs cleans links. Total Cookie Protection, bounce tracking
+  windows); ClearURLs cleaned links up to 0.3.7 and was removed in 0.3.8. Total Cookie Protection, bounce tracking
   protection mode 3 and baseline fingerprinting protection stay on. The site,
   README and docs now say this plainly instead of claiming Firefox's
   tracking-protection lists are active.
@@ -148,13 +219,16 @@ these SHA-256 checksums:
   stricter ones.** Enhanced Tracking Protection category is Standard (not
   Strict, not Custom). In this engine build the tracking-protection lists are
   off at Standard, as the LibreWolf base sets them; Total Cookie Protection and
-  bounce tracking protection mode 3 are on. Firefox's query-parameter stripping
-  is off (ClearURLs still removes tracking parameters), Referer is sent as in
+  bounce tracking protection mode 3 are on. No custom query-parameter stripping is
+  set and no bundled add-on strips query parameters since 0.3.8 (ClearURLs did up
+  to 0.3.7); the engine's own built-in query-parameter stripping still removes
+  well-known tracking tags such as `utm_*` and `tctx` from top-level navigations
+  and keeps Netflix's `jbv`. Referer is sent as in
   Firefox (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the
   temporary-redirect prompt are off, sendBeacon is enabled and subresource HTTP
   auth is allowed. Resist Fingerprinting stays off; fingerprinting protection is
-  the engine's Standard baseline (full FPP off). uBlock Origin and ClearURLs
-  block ads, trackers and tracking parameters in normal and Private windows.
+  the engine's Standard baseline (full FPP off). uBlock Origin blocks ads and
+  trackers in normal and Private windows.
 - **Normal windows keep cookies on restart or close.** Besides clean-on-shutdown
   being off, the launcher now also writes
   `privacy.clearOnShutdown_v2.cookiesAndStorage=false`; the existing checks
@@ -303,9 +377,9 @@ these SHA-256 checksums:
   cache are kept between restarts. Search suggestions are on.
 - **Private windows** (Ctrl+Shift+P) keep no history, no search or form history
   and no cookies or site data. Search suggestions are off there, so nothing you
-  type is sent to the search engine as you type. uBlock Origin, ClearURLs and the
-  Veilfinch start page are allowed in Private windows (`private_browsing: true`
-  in the extension policy).
+  type is sent to the search engine as you type. uBlock Origin and the Veilfinch
+  start page are allowed in Private windows (`private_browsing: true` in the
+  extension policy).
 - **Import from other browsers**: Settings > General > Import browser data opens
   Firefox's built-in migration wizard (policy `DisableProfileImport: false`). What
   is offered depends on Firefox's migrator for each browser:
@@ -368,7 +442,7 @@ on first run.
 | Disk cache | On (500 MB) | Memory only |
 | Saved passwords / bookmarks | Kept | Kept, available on request |
 | Search suggestions | On (DuckDuckGo) | Off |
-| uBlock Origin, ClearURLs, Veilfinch Start | Active | Active |
+| uBlock Origin, Veilfinch Start | Active | Active |
 | ETP category Standard (engine defaults: lists off, Total Cookie Protection on), HTTPS-Only, DoH (Quad9), baseline fingerprinting protection (Resist Fingerprinting off); list blocking by uBlock Origin | On | On |
 
 Delete normal-window data any time in Settings > Privacy & Security or with
@@ -376,9 +450,10 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
-  0.3.7. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
-  windows (`privateBrowsingAllowed === true`); the browser starts in normal mode.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.8.
+  ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy.
+  Both bundled add-ons are allowed in Private windows (`privateBrowsingAllowed ===
+  true`); the browser starts in normal mode.
 - uBlock Origin is on and pinned by default: policy `normal_installed` +
   `private_browsing`, AddonManager `userDisabled=false`, `appDisabled=false`,
   active, and its button is in the saved `nav-bar` placements.
@@ -395,7 +470,7 @@ Ctrl+Shift+Delete.
   with Firefox Standard fingerprinting protection (baseline on, full FPP off),
   Enhanced Tracking Protection category Standard (not Strict or Custom; in this
   engine build the tracking-protection lists are off, Total Cookie Protection
-  on; uBlock Origin does list blocking), no query stripping or referrer
+  on; uBlock Origin does list blocking), no custom query stripping or referrer
   trimming, HTTPS-Only, unsigned add-ons allowed, no Firefox Account / telemetry
   / studies.
 - Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`,
@@ -432,8 +507,9 @@ Ctrl+Shift+Delete.
   and Favorites/History for Edge, never cookies or open tabs. A Firefox fixture
   imported through the startup-migration path (not exposed in Veilfinch's UI)
   copied bookmarks, history, saved logins, form data and cookies.
-- uBlock Origin scored 100/100 on adblock-tester.com; ClearURLs stripped tracking
-  parameters from a link.
+- uBlock Origin scored 100/100 on adblock-tester.com; links are not rewritten (a
+  link with `utm_*` and `jbv` parameters keeps them, so Netflix's episode/season
+  parameter survives).
 - Password manager stores a login and autofills the login form; bookmark saved
   and survives restart; saved login survives restart; history and cookies are
   kept after a clean shutdown; profile keeps `logins.db` and `key4.db`.
@@ -460,14 +536,15 @@ Ctrl+Shift+Delete.
 
 - **Paid streaming services were not tested with an account.** Widevine works in
   our tests (see above), WebGL works like Firefox (no per-site prompt since
-  0.3.7), Resist Fingerprinting is off by default and web content settings follow
-  Firefox Standard, but no Netflix, Spotify or Disney+ account was used, so
-  account playback is unverified. On the test PC, Netflix's server revoked the
-  saved Netflix cookies during the broken 0.3.4 update attempts; they redirect
-  `/browse` to `/login` in stock Firefox too, so sign in again after updating.
-  The earlier F7111-1957 playback error was caused by LibreWolf's WebGL prompt
-  (WebGL blocked until allowed by hand), now fixed. If you turn RFP back on in
-  about:config, streaming sites may reject the session again.
+  0.3.7), Resist Fingerprinting is off by default, web content settings follow
+  Firefox Standard and ClearURLs (which stripped Netflix's episode parameters) is
+  removed since 0.3.8, but no Netflix, Spotify or Disney+ account was used, so
+  account playback is unverified. On the test PC, the 30 December 08:17 UTC
+  session was signed in freshly and Netflix's own server answered the
+  `PlaybackStartData` request with `UNAUTHENTICATED` (then "session expired" and
+  the sign-in page); the earlier saved cookies were revoked during the broken
+  0.3.4 update attempts as well. Sign in again after updating. If you turn RFP
+  back on in about:config, streaming sites may reject the session again.
 - **Not faster than Firefox in our benchmark.** `scripts/benchmark.mjs` ran
   headless against stock Firefox 162.0.2 on one PC: startup (1481 vs 1545 ms),
   JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) were about equal; Firefox
@@ -513,14 +590,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.7",
+  "version": "0.3.8",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.7). The manifest must
+- The launcher compares `version` with its own version (0.3.8). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -646,13 +723,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-gecko.ps1
 ```
 
 `build-gecko.ps1` downloads the LibreWolf portable ZIP (SHA-256 checked) plus
-signed uBlock Origin / ClearURLs XPIs, stages the engine in
+the signed uBlock Origin XPI (ClearURLs was dropped in 0.3.8), stages the engine in
 `%TEMP%\vf-gecko-build\Veilfinch`, brands it (icons, wordmark/private-window art,
 About dialog, about page, en-US UI text in both `omni.ja` files, `application.ini`,
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.7.exe`) and packs `Veilfinch-Portable-0.3.7.zip` into
+`Veilfinch-Setup-0.3.8.exe`) and packs `Veilfinch-Portable-0.3.8.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

@@ -1,4 +1,4 @@
-VEILFINCH 0.3.7 — THIRD-PARTY NOTICES
+VEILFINCH 0.3.8 — THIRD-PARTY NOTICES
 ======================================
 
 This prototype bundles and builds on the following open-source software.
@@ -53,15 +53,11 @@ Veilfinch is not affiliated with or endorsed by Mozilla or the LibreWolf project
    Author: Raymond Hill and contributors. License: GPL-3.0-or-later.
    Source: https://github.com/gorhill/uBlock
 
-4. ClearURLs 1.28.0 (browser extension, unmodified signed XPI from addons.mozilla.org)
-   Authors: Kevin R. and contributors. License: LGPL-3.0.
-   Source: https://docs.clearurls.xyz
-
-5. Fonts: the in-browser Veilfinch start page uses Windows system fonts only
+4. Fonts: the in-browser Veilfinch start page uses Windows system fonts only
    (no web fonts are bundled). The website uses Bricolage Grotesque, Manrope,
    Instrument Serif and JetBrains Mono via Fontsource (SIL Open Font License 1.1).
 
-6. Veilfinch launcher (Veilfinch.exe), installer (Veilfinch-Setup-*.exe) and
+5. Veilfinch launcher (Veilfinch.exe), installer (Veilfinch-Setup-*.exe) and
    Veilfinch Start extension — original code for this project, MIT License (see
    LICENSE in the repository). They are compiled with the .NET Framework csc.exe
    that ships with Windows and use WinForms / System.IO.Compression (MIT).

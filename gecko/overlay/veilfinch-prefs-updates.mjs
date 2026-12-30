@@ -23,7 +23,7 @@ class VeilfinchUpdatesCard extends MozLitElement {
   constructor() {
     super();
     this.lib = window.VeilfinchUpdateLib || null;
-    this.version = this.lib ? this.lib.APP_VERSION : "0.3.7";
+    this.version = this.lib ? this.lib.APP_VERSION : "0.3.8";
     this.notes = this.lib ? this.lib.WHATS_NEW : [];
     this.statusText = IDLE_TEXT;
     this.statusState = "idle";

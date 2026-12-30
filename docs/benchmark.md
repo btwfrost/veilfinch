@@ -15,7 +15,7 @@ and the site and README do not claim one.
 | | Veilfinch 0.3 | Firefox |
 | --- | --- | --- |
 | Binary | `engine\veilfinch-engine.exe` (LibreWolf 162.0.1-1 base, Veilfinch prefs + bundled add-ons) | `C:\Program Files\Mozilla Firefox\firefox.exe`, version 162.0.2 |
-| Profile | Fresh profile prepared by the real `Veilfinch.exe --prepare-only` (uBlock Origin, ClearURLs, Veilfinch Start) | Fresh plain profile |
+| Profile | Fresh profile prepared by the real `Veilfinch.exe --prepare-only` (uBlock Origin, Veilfinch Start; ClearURLs was bundled in 0.3.0–0.3.7 and removed in 0.3.8) | Fresh plain profile |
 | Mode | Headless, launched by geckodriver 0.36.0 (WebDriver, system access allowed) | Same |
 | User agent | `Firefox/162.0` | `Firefox/162.0` |
 | Runs | 3 startups, 5 JS/DOM runs, 5 loads per site | Same |
@@ -60,7 +60,8 @@ writes JSON to `%TEMP%\veilfinch-benchmark.json`.
 
 - One PC, one session, headless. WebDriver adds its own overhead to both
   browsers and is not how people use a browser.
-- Veilfinch runs uBlock Origin, ClearURLs and the start page extension. uBlock
+- Veilfinch runs uBlock Origin and the start page extension (ClearURLs was also
+  bundled when this benchmark ran; it is no longer bundled in 0.3.8). uBlock
   Origin filters page requests, so it adds work that stock Firefox does not do.
   This is part of the shipped product, not a test artifact, but it means the
   page-load rows compare two different configurations.

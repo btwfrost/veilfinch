@@ -1,6 +1,6 @@
-# Builds the Veilfinch 0.3.7 "Firefox engine" prototype:
+# Builds the Veilfinch 0.3.8 "Firefox engine" prototype:
 #   - downloads the official LibreWolf portable ZIP (verified with the upstream SHA-256),
-#     the signed AMO add-ons uBlock Origin and ClearURLs, and the test dependencies used
+#     the signed AMO add-on uBlock Origin, and the test dependencies used
 #     by scripts/verify-gecko.mjs (geckodriver + two CC0 sample videos)
 #   - assembles a Veilfinch folder with a branded launcher (updater + Restart to update),
 #     a Firefox/Gecko engine, Veilfinch prefs, a local start-page extension and policies
@@ -17,7 +17,7 @@
 
 param(
     [string]$EngineVersion = "162.0.1-1",
-    [string]$AppVersion = "0.3.7",
+    [string]$AppVersion = "0.3.8",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,
@@ -37,7 +37,6 @@ $tools = Join-Path $PSScriptRoot "gecko_tools.py"
 $lwUrl = "https://dl.librewolf.net/librewolf/$EngineVersion/librewolf-$EngineVersion-windows-x86_64-portable.zip"
 $lwSha = "3ca1bfc67e3dcc41852f99f8f7886d50e6463981d96574d0c7dce2882d704e2d"
 $ublockUrl = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
-$clearurlsUrl = "https://addons.mozilla.org/firefox/downloads/latest/clearurls/latest.xpi"
 $rceditUrl = "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe"
 $geckodriverVersion = "0.36.0"
 $geckodriverUrl = "https://github.com/mozilla/geckodriver/releases/download/v$geckodriverVersion/geckodriver-v$geckodriverVersion-win64.zip"
@@ -62,7 +61,6 @@ $actualSha = (Get-FileHash $lwZip -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actualSha -ne $lwSha) { throw "LibreWolf ZIP checksum mismatch: $actualSha" }
 Write-Host "LibreWolf SHA-256 OK ($actualSha)"
 $ublockXpi = Get-Cached $ublockUrl "ublock-origin.xpi"
-$clearurlsXpi = Get-Cached $clearurlsUrl "clearurls.xpi"
 $rcedit = Get-Cached $rceditUrl "rcedit-x64.exe"
 
 # Test dependencies for scripts/verify-gecko.mjs (not part of the distribution).
@@ -204,7 +202,6 @@ Add-Content -Path (Join-Path $engine "librewolf.cfg") -Value (Get-Content (Join-
 $extDir = Join-Path $engine "distribution\veilfinch\extensions"
 New-Item -ItemType Directory -Path $extDir -Force | Out-Null
 Copy-Item $ublockXpi (Join-Path $extDir "ublock-origin.xpi") -Force
-Copy-Item $clearurlsXpi (Join-Path $extDir "clearurls.xpi") -Force
 & python $tools pack-xpi (Join-Path $gecko "extension") (Join-Path $extDir "veilfinch-start.xpi")
 if ($LASTEXITCODE -ne 0) { throw "Could not pack the Veilfinch start page extension." }
 
@@ -216,7 +213,6 @@ Copy-Item (Join-Path $gecko "overlay\userChrome.css") (Join-Path $chromeDir "use
 # Pre-resolve policies.json for the build folder (the launcher rewrites it at run time).
 $policyJson = Get-Content $policiesTemplate -Raw -Encoding UTF8
 $policyJson = $policyJson.Replace("__VF_UBLOCK__", ([Uri](Join-Path $extDir "ublock-origin.xpi")).AbsoluteUri)
-$policyJson = $policyJson.Replace("__VF_CLEARURLS__", ([Uri](Join-Path $extDir "clearurls.xpi")).AbsoluteUri)
 $policyJson = $policyJson.Replace("__VF_START__", ([Uri](Join-Path $extDir "veilfinch-start.xpi")).AbsoluteUri)
 [IO.File]::WriteAllText((Join-Path $engine "distribution\policies.json"), $policyJson, (New-Object Text.UTF8Encoding($false)))
 

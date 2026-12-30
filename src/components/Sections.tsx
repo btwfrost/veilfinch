@@ -64,7 +64,7 @@ const SHIELD_ROWS = [
   { name: 'HeatMapHQ', kind: 'Session replay', tone: 'lime' },
 ];
 
-const BUNDLED_ADDONS = ['uBlock Origin', 'ClearURLs', 'Veilfinch Start'];
+const BUNDLED_ADDONS = ['uBlock Origin', 'Veilfinch Start'];
 
 const SHORTCUTS = [
   { keys: ['Ctrl', 'T'], label: 'New tab' },
@@ -136,41 +136,43 @@ export function Features() {
             </article>
           </Reveal>
 
-          {/* 2 — Clean links */}
+          {/* 2 — ClearURLs is gone */}
           <Reveal className="bento-item bento-item--links" delay={80}>
             <article className="feature-card feature-card--links">
               <div className="fc-top">
                 <span className="fc-icon fc-icon--paper">
                   <Scissors size={19} strokeWidth={2.1} aria-hidden="true" />
                 </span>
-                <span className="fc-tag fc-tag--ink">Clean links</span>
+                <span className="fc-tag fc-tag--ink">ClearURLs is gone</span>
               </div>
-              <h3>Links, without the luggage.</h3>
+              <h3>Links, without the surgery.</h3>
               <p>
-                Newsletters, ads and social apps add tags to the links you click. ClearURLs
-                removes them before the page opens, so your visit does not carry a receipt.
-                Firefox’s own query stripping stays off so sites that need link parameters keep
-                working.
+                ClearURLs used to cut parameters that sites rely on out of every link,
+                such as Netflix&rsquo;s episode selector (jbv). Veilfinch no longer bundles
+                it: no add-on here edits your links, so episode and season links keep
+                their parameters.
               </p>
 
               <div className="link-demo" aria-hidden="true">
                 <div className="link-box link-box--dirty">
-                  <span className="link-box-label">Link from a newsletter</span>
+                  <span className="link-box-label">Netflix episode link</span>
                   <code>
-                    fieldnotes.press/story
-                    <span className="link-param">?utm_source=news</span>
-                    <span className="link-param">&amp;utm_campaign=dawn</span>
+                    netflix.com/title/70143836
+                    <span className="link-param">?jbv=80057281</span>
                   </code>
                 </div>
                 <div className="link-between">
                   <span className="link-arrow">
                     <ArrowDown size={14} strokeWidth={2.4} aria-hidden="true" />
                   </span>
-                  <span>2 tracking tags removed before the page opens</span>
+                  <span>No add-on removes it: the link opens as written</span>
                 </div>
-                <div className="link-box link-box--clean">
+                <div className="link-box link-box--dirty">
                   <span className="link-box-label">What actually opens</span>
-                  <code>fieldnotes.press/story</code>
+                  <code>
+                    netflix.com/title/70143836
+                    <span className="link-param">?jbv=80057281</span>
+                  </code>
                 </div>
               </div>
             </article>
@@ -223,9 +225,8 @@ export function Features() {
               <h3>Bring your Firefox add-ons.</h3>
               <p>
                 Veilfinch runs the Firefox 162 engine, so add-ons from addons.mozilla.org install
-                the same way as in Firefox. uBlock Origin and ClearURLs are bundled and run in
-                normal and Private windows; add, remove or manage others. Chrome extensions do
-                not run.
+                the same way as in Firefox. uBlock Origin is bundled and runs in normal and
+                Private windows; add, remove or manage others. Chrome extensions do not run.
               </p>
 
               <div className="perm-demo" aria-hidden="true">
@@ -383,7 +384,7 @@ function CompareCellView({ cell }: { cell: CompareCell }) {
 }
 
 const VF_WINS = [
-  'uBlock Origin is on from the first launch — in normal and Private windows — plus ClearURLs link cleaning.',
+  'uBlock Origin is on from the first launch — in normal and Private windows — and links are not rewritten, so sign-in and streaming links keep their parameters.',
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
   'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome and Edge.',
   'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
@@ -537,7 +538,7 @@ const PRIVACY_CARDS = [
     number: '03',
     icon: Eraser,
     title: 'Private leaves nothing',
-    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin, ClearURLs and the Veilfinch start page still protect you.',
+    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you.',
   },
 ];
 
@@ -673,7 +674,7 @@ const FAQS = [
   },
   {
     q: 'What is the difference between normal and Private windows?',
-    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin, ClearURLs and the Veilfinch start page still run in Private windows. Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
+    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows. Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
   },
   {
     q: 'Can I import my bookmarks and history from Chrome or Edge?',
@@ -701,7 +702,7 @@ const FAQS = [
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Veilfinch uses the Standard tracking protection category with uBlock Origin on, does not strip query parameters or trim referrers, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox user agent. We could not test Netflix, Spotify or Disney+ with an account. On our test PC, Netflix\'s server no longer accepted a previously saved session (it redirected to the sign-in page) even though the sign-in page loaded normally, and we could not find the cause; if Netflix signs you out or shows a signed-out error, sign in again and tell us what happens. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.'
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Veilfinch uses the Standard tracking protection category with uBlock Origin on, does not rewrite links, strip query parameters or trim referrers, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox user agent. ClearURLs, which stripped Netflix\'s episode and season link parameters, was removed in 0.3.8. We could not test Netflix, Spotify or Disney+ with an account. On our test PC, Netflix\'s server answered a fresh sign-in\'s play request with UNAUTHENTICATED (session expired) even though the sign-in page loaded normally; we compared cookies, headers, DRM settings and the user agent with Firefox and found no browser-side cause; if Netflix signs you out or shows a signed-out error, sign in again and tell us what happens. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin is bundled). Chrome extensions do not run.'
   },
   {
     q: 'When will version 1.0 launch?',
