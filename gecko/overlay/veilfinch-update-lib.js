@@ -11,9 +11,10 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.4.0";
+  const APP_VERSION = "0.4.1";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "0.4.1 adds live browser checks for the 0.4.0 parts and fixes the two Settings buttons on the welcome card: Firefox blocks about: pages from extensions, so 0.4.0 only showed a hint. Now the buttons open Firefox Settings on the General page (Import browser data) and on Home and startup (Default browser), checked live. The real Forget this site popup is clicked on a real site page: that site's cookies and script cookie are gone while another site's cookies stay. Step 3 opens a real Private window.",
     "Welcome card on the start page: three quick steps on first start. 1) Bring your bookmarks: opens Settings > General > Import browser data, where Chrome and Edge can be imported. 2) Make Veilfinch your default browser: opens Settings, click Make default. 3) Try a Private window. Click Got it, hide this and the card stays hidden.",
     "Forget this site: a new toolbar button (Veilfinch mark, left of the address bar tools or in the extensions list: right-click > Pin to Toolbar). Click it to clear cookies, site storage and cache for the site in the active tab only; the page reloads. Other sites stay signed in. It does not clear history, downloads or saved passwords.",
     "Start page upgrades: a What you get strip (uBlock Origin on, Encrypted DNS (Quad9), No tracking, no telemetry, Private window keeps nothing), a Private window button in the header, and a cleaner look. The start page still loads nothing from the internet.",

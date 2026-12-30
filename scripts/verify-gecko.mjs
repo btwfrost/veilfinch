@@ -488,6 +488,13 @@ try {
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
   );
+  const startJsPath = join(ROOT, 'gecko', 'extension', 'start.js');
+  const startJs = existsSync(startJsPath) ? readFileSync(startJsPath, 'utf8') : '';
+  check(
+    'Start page Settings links use the browser helper: go.html + veilfinch-open.js in the engine (Firefox blocks about: URLs from extensions)',
+    Boolean(brand) && brand.open_ui === true && existsSync(join(ROOT, 'gecko', 'extension', 'go.html')) && /go\.html/.test(startJs) && /#open=settings-/.test(startJs) && !/about:preferences/.test(startJs),
+    brand ? `openUi=${brand.open_ui}, goHtml=${existsSync(join(ROOT, 'gecko', 'extension', 'go.html'))}, startJsUsesHelper=${/go\.html/.test(startJs)}` : 'scan failed'
+  );
   const appIni = readFileSync(join(STAGE, 'engine', 'application.ini'), 'utf8');
   check(
     'application.ini reports Veilfinch (Name, RemotingName, Profile)',
@@ -521,7 +528,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.0/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.1/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -583,6 +590,127 @@ try {
   // it and saves the flag in extension storage, so a reload keeps it hidden.
   await sleep(500);
   const welcomeBefore = await asyncEval('const w = document.getElementById("welcome"); return w ? { hidden: w.hidden, steps: w.querySelectorAll(".step-btn").length, text: w.innerText || "" } : null;');
+
+  // Live clicks on the welcome buttons (0.4.1): step 1 must open Firefox Settings on
+  // the General page with the "Import browser data" group, step 2 Settings on the
+  // Home and startup page with the "Default browser" group (Firefox 162 Settings puts
+  // the default-browser choice there). An extension cannot load about: pages, so
+  // start.js opens go.html#open=settings-<pane> in a background tab and the engine's
+  // veilfinch-open.js turns it into a real about:preferences tab, read here from
+  // chrome. Step 3 must open a real Private window. Tabs that open are closed.
+  async function clickWelcomeSettings(buttonId, expectPane, expectGroup) {
+    const clicked = await asyncEval(`const b = document.getElementById(${JSON.stringify(buttonId)}); if (!b) return false; b.click(); return true;`);
+    const out = { clicked, found: false };
+    if (!clicked) return out;
+    for (let i = 0; i < 40 && !out.found; i++) {
+      await sleep(300);
+      const seen = await chromeEval('return Array.from(gBrowser.tabs).map((t) => { try { return t.linkedBrowser.currentURI.spec; } catch (e) { return "?"; } }).filter((u) => u.indexOf("about:preferences") === 0 || u.indexOf("/go.html") >= 0);');
+      out.seen = seen;
+      if (!seen.some((u) => u.indexOf('about:preferences') === 0)) continue;
+      Object.assign(out, await chromeEval(
+        `const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+         const out = {};
+         let target = null;
+         for (const t of gBrowser.tabs) {
+           let u = "";
+           try { u = t.linkedBrowser.currentURI.spec; } catch (e) {}
+           if (u.indexOf("about:preferences") === 0) target = t;
+         }
+         if (!target) return out;
+         out.found = true;
+         let doc = null;
+         for (let k = 0; k < 60; k++) {
+           try { doc = target.linkedBrowser.contentDocument; } catch (e) { doc = null; }
+           if (doc && doc.location && doc.location.href && doc.getElementById("categories")) break;
+           await sleep(200);
+         }
+         if (doc) {
+           out.url = doc.location.href;
+           let group = null;
+           let pane = null;
+           for (let k = 0; k < 60; k++) {
+             group = doc.querySelector('setting-group[groupid="' + __a[0] + '"]');
+             pane = group ? group.closest("setting-pane") : null;
+             if (group && pane && pane.name === __a[1] && !pane.hidden && !group.hidden && group.getBoundingClientRect().height > 0) break;
+             await sleep(250);
+           }
+           out.visiblePanes = Array.from(doc.querySelectorAll("setting-pane")).filter((p) => !p.hidden).map((p) => p.name);
+           out.pane = pane ? pane.name : null;
+           out.group = group ? group.getAttribute("groupid") : null;
+           out.groupVisible = !!(group && pane && pane.name === __a[1] && !pane.hidden && !group.hidden && group.getBoundingClientRect().height > 0);
+           const root = group || pane || doc;
+           let txt = "";
+           const grab = (r, depth) => {
+             try { txt += " " + (r.textContent || ""); } catch (e) {}
+             if (depth > 5 || !r.querySelectorAll) return;
+             try { for (const el of r.querySelectorAll("*")) { if (el.shadowRoot) grab(el.shadowRoot, depth + 1); } } catch (e) {}
+           };
+           grab(root, 0);
+           out.text = txt.replace(/\\s+/g, " ").trim();
+         }
+         try { gBrowser.removeTab(target); } catch (e) { out.removeError = String(e); }
+         return out;`,
+        [expectGroup, expectPane]
+      ));
+    }
+    return out;
+  }
+  const importClick = await clickWelcomeSettings('welcome-import', 'paneSync', 'importBrowserData');
+  const importMsg = await asyncEval('const m = document.getElementById("welcome-msg"); return m ? { hidden: m.hidden, text: m.textContent } : null;');
+  check(
+    'Welcome card step 1 (Bring your bookmarks) opens Firefox Settings on the General page with the "Import browser data" control',
+    importClick.clicked === true && importClick.found === true && importClick.url === 'about:preferences#general' && importClick.groupVisible === true && /Import browser data/i.test(importClick.text || '') && /Import data/i.test(importClick.text || ''),
+    JSON.stringify({ clicked: importClick.clicked, found: importClick.found, url: importClick.url, panes: importClick.visiblePanes, pane: importClick.pane, group: importClick.group, groupVisible: importClick.groupVisible, text: String(importClick.text || '').slice(0, 240), seen: importClick.seen, fallbackMsg: importMsg })
+  );
+  const defaultClick = await clickWelcomeSettings('welcome-default', 'paneHome', 'defaultBrowserHome');
+  check(
+    'Welcome card step 2 (Make Veilfinch your default browser) opens Firefox Settings on Home and startup with the "Default browser" control',
+    defaultClick.clicked === true && defaultClick.found === true && defaultClick.url === 'about:preferences#home' && defaultClick.groupVisible === true && /Default browser/i.test(defaultClick.text || '') && /default browser/i.test(defaultClick.text || ''),
+    JSON.stringify({ clicked: defaultClick.clicked, found: defaultClick.found, url: defaultClick.url, panes: defaultClick.visiblePanes, pane: defaultClick.pane, group: defaultClick.group, groupVisible: defaultClick.groupVisible, text: String(defaultClick.text || '').slice(0, 240), seen: defaultClick.seen })
+  );
+  await chromeEval('for (const w of Services.wm.getEnumerator("navigator:browser")) { w.__vfPrivateBefore = PrivateBrowsingUtils.isWindowPrivate(w); } return true;');
+  const privClicked = await asyncEval('const b = document.getElementById("welcome-private"); if (!b) return false; b.click(); return true;');
+  let privateClick = { clicked: privClicked, opened: false };
+  if (privClicked) {
+    for (let i = 0; i < 30 && !privateClick.opened; i++) {
+      await sleep(300);
+      privateClick = await chromeEval(
+        `const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+         const out = { clicked: true, opened: false };
+         const fresh = [];
+         for (const w of Services.wm.getEnumerator("navigator:browser")) {
+           let isPriv = false;
+           try { isPriv = PrivateBrowsingUtils.isWindowPrivate(w); } catch (e) {}
+           if (isPriv && !w.__vfPrivateBefore) fresh.push(w);
+         }
+         if (fresh.length) {
+           out.opened = true; out.kind = "private-window"; out.windows = fresh.length;
+           await sleep(700);
+           for (const w of fresh) {
+             try { out.url = w.gBrowser.currentURI.spec; } catch (e) {}
+             try { w.close(); } catch (e) {}
+           }
+           return out;
+         }
+         for (const t of gBrowser.tabs) {
+           let u = "";
+           try { u = t.linkedBrowser.currentURI.spec; } catch (e) {}
+           if (u.indexOf("about:privatebrowsing") === 0) {
+             out.opened = true; out.kind = "tab-fallback"; out.url = u;
+             try { gBrowser.removeTab(t); } catch (e) {}
+             return out;
+           }
+         }
+         return out;`
+      );
+    }
+  }
+  check(
+    'Welcome card step 3 (Try a Private window) opens a real Private window',
+    privateClick && privateClick.clicked === true && privateClick.opened === true && privateClick.kind === 'private-window',
+    JSON.stringify(privateClick)
+  );
+
   const welcomeAfterHide = await asyncEval('const w = document.getElementById("welcome"); const b = document.getElementById("welcome-done"); if (!w || !b) return null; b.click(); return { hidden: w.hidden };');
   await sleep(600);
   await goto(prime.homePage, 1300);
@@ -593,6 +721,101 @@ try {
     Boolean(welcomeBefore) && welcomeBefore.hidden === false && welcomeBefore.steps === 3 && /Welcome to Veilfinch/.test(welcomeBefore.text) && /Bring your bookmarks/.test(welcomeBefore.text) && /default browser/.test(welcomeBefore.text) && /Private window/.test(welcomeBefore.text) && welcomeAfterHide && welcomeAfterHide.hidden === true && welcomeAfterReload && welcomeAfterReload.hidden === true,
     `before=${JSON.stringify(welcomeBefore && { hidden: welcomeBefore.hidden, steps: welcomeBefore.steps })}, afterHide=${JSON.stringify(welcomeAfterHide)}, afterReload=${JSON.stringify(welcomeAfterReload)}`
   );
+
+  /* 2d. "Forget this site" live (0.4.1): the real popup page is loaded in the tab
+   * WebDriver is bound to, while a tab with the site (local test server,
+   * http://127.0.0.1:<port>) is the selected tab. So the popup sees that site as the
+   * active tab, exactly as it does when the toolbar popup opens. A second real site on
+   * another host (http://localhost:<port>) stands in for "another site". A click on
+   * Forget must clear 127.0.0.1 cookies (cookie store and the next request) while the
+   * localhost cookies stay. */
+  const BASE_OTHER = BASE.replace('127.0.0.1', 'localhost');
+  const popupUrl = `moz-extension://${prime.uuid}/popup.html`;
+  let forgetRes = null;
+  try {
+    forgetRes = await chromeEval(
+      `const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+       const sys = Services.scriptSecurityManager.getSystemPrincipal();
+       const names = (h) => { try { return Array.from(Services.cookies.getCookiesFromHost(h, {})).map((c) => c.name).sort(); } catch (e) { return ["ERR:" + e]; } };
+       const res = { base: __a[0], other: __a[1], popupUrl: __a[2] };
+       const tabX = Array.from(gBrowser.tabs).find((t) => { try { return t.linkedBrowser.currentURI.spec.indexOf(__a[3]) === 0; } catch (e) { return false; } });
+       res.tabX = !!tabX;
+       const siteTab = gBrowser.addTab(__a[0] + "/setcookie", { triggeringPrincipal: sys });
+       const otherTab = gBrowser.addTab(__a[1] + "/setcookie", { triggeringPrincipal: sys });
+       try {
+         for (let i = 0; i < 60; i++) {
+           await sleep(200);
+           if (["vf_cookie", "vf_js_cookie"].every((n) => names("127.0.0.1").includes(n)) && ["vf_cookie", "vf_js_cookie"].every((n) => names("localhost").includes(n))) break;
+         }
+         siteTab.linkedBrowser.loadURI(Services.io.newURI(__a[0] + "/whoami"), { triggeringPrincipal: sys });
+         gBrowser.selectedTab = siteTab;
+         await sleep(900);
+         res.before = { site: names("127.0.0.1"), other: names("localhost") };
+         if (tabX) tabX.linkedBrowser.loadURI(Services.io.newURI(__a[2]), { triggeringPrincipal: sys });
+       } catch (e) {
+         res.setupError = String((e && e.stack) || e).slice(0, 300);
+       }
+       return res;`,
+      [BASE, BASE_OTHER, popupUrl, prime.homePage]
+    );
+    await sleep(2500);
+    const popupUi = await asyncEval(
+      `const s = document.getElementById("site"); const b = document.getElementById("forget"); const st = document.getElementById("status");
+       if (!s || !b || !st) return { popup: false, href: location.href };
+       return { popup: true, href: location.href, site: s.textContent.trim(), buttonVisible: b.hidden === false, status: st.textContent.trim() };`
+    );
+    let click = null;
+    if (popupUi.popup && popupUi.buttonVisible) {
+      click = await asyncEval(
+        `const b = document.getElementById("forget"); const st = document.getElementById("status"); const out = { clicked: true };
+         b.click();
+         for (let i = 0; i < 60; i++) {
+           await new Promise((r) => setTimeout(r, 250));
+           out.status = st.textContent.trim();
+           if (/Cleared|Could not/.test(out.status)) break;
+         }
+         await new Promise((r) => setTimeout(r, 600));
+         out.buttonHidden = b.hidden;
+         return out;`
+      );
+    }
+    await sleep(700);
+    const after = await chromeEval(
+      `const names = (h) => { try { return Array.from(Services.cookies.getCookiesFromHost(h, {})).map((c) => c.name).sort(); } catch (e) { return ["ERR:" + e]; } };
+       const r = { site: names("127.0.0.1"), other: names("localhost") };
+       // Remove the stand-in "other site" cookies again: later checks expect only the
+       // normal-mode vf_cookie row in cookies.sqlite.
+       for (const c of Array.from(Services.cookies.getCookiesFromHost("localhost", {}))) { try { Services.cookies.remove(c.host, c.name, c.path, c.originAttributes); } catch (e) {} }
+       r.otherCleaned = names("localhost");
+       for (const t of Array.from(gBrowser.tabs)) {
+         let u = "";
+         try { u = t.linkedBrowser.currentURI.spec; } catch (e) {}
+         if (u.indexOf(__a[0] + "/") === 0 || u.indexOf(__a[1] + "/") === 0) { try { gBrowser.removeTab(t); } catch (e) {} }
+       }
+       const tabX = Array.from(gBrowser.tabs).find((t) => { try { return t.linkedBrowser.currentURI.spec.indexOf(__a[2]) === 0; } catch (e) { return false; } });
+       if (tabX) gBrowser.selectedTab = tabX;
+       r.tabsLeft = gBrowser.tabs.length;
+       return r;`,
+      [BASE, BASE_OTHER, popupUrl]
+    );
+    forgetRes = Object.assign(forgetRes || {}, { popupUi, click, after });
+    check(
+      'Forget this site (live): the popup names 127.0.0.1, one click clears that site\'s cookies, another site\'s cookies stay',
+      forgetRes.tabX === true && !forgetRes.setupError && popupUi.popup === true && popupUi.site === '127.0.0.1' && popupUi.buttonVisible === true && Boolean(click) && click.clicked === true && /^Cleared cookies and site data for 127\.0\.0\.1\.$/.test(click.status || '') && click.buttonHidden === true && Boolean(forgetRes.before) && ['vf_cookie', 'vf_js_cookie'].every((n) => forgetRes.before.site.includes(n)) && ['vf_cookie', 'vf_js_cookie'].every((n) => forgetRes.before.other.includes(n)) && after.site.length === 0 && ['vf_cookie', 'vf_js_cookie'].every((n) => after.other.includes(n)),
+      JSON.stringify(forgetRes)
+    );
+    await sleep(500);
+    await goto(`${BASE}/whoami`, 1500);
+    const forgetView = await asyncEval('return { header: ((document.getElementById("cookie") || {}).textContent || "").trim(), jsCookie: document.cookie || "", local: window.localStorage.getItem("vf_login") };');
+    check(
+      'Forget this site (live): after Forget, the site page sends no cookie and its script cookie is gone',
+      forgetView.header === '' && !/vf_cookie|vf_js_cookie/.test(forgetView.jsCookie),
+      JSON.stringify(forgetView)
+    );
+    await goto(prime.homePage, 1400);
+  } catch (error) {
+    note('Forget this site live check', String((error && error.message) || error).slice(0, 200));
+  }
 
   /* 3b. Veilfinch update UI: Help menu item (also in the app menu Help subview), the
    * "Restart to update" app-menu banner, the update dialog and Settings > General. */
@@ -694,7 +917,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.0/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.1/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -731,8 +954,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.0/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.0/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.1/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.1/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1503,7 +1726,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.0', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.1', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1544,7 +1767,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.0', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.1', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1713,7 +1936,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.0',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.1',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1839,7 +2062,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.0' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.1' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1859,7 +2082,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.0',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.1',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

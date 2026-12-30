@@ -135,13 +135,18 @@
     welcomeMsg.hidden = false;
   }
 
-  function openSettings(hash, fallbackText) {
+  function openSettings(pane, fallbackText) {
     var api = ext();
     try {
-      if (api && api.tabs && api.tabs.create) {
-        api.tabs.create({ url: 'about:preferences' + hash }).catch(function () {
-          showWelcomeMessage(fallbackText);
-        });
+      if (api && api.tabs && api.tabs.create && api.runtime && api.runtime.getURL) {
+        // Firefox does not let an extension open about: pages. The small helper page
+        // go.html asks the Veilfinch browser window (veilfinch-open.js in the engine)
+        // to open Settings on this pane and closes the helper tab again.
+        api.tabs
+          .create({ url: api.runtime.getURL('go.html') + '#open=settings-' + pane, active: false })
+          .catch(function () {
+            showWelcomeMessage(fallbackText);
+          });
         return;
       }
     } catch (error) {}
@@ -187,13 +192,13 @@
     var importBtn = document.getElementById('welcome-import');
     if (importBtn) {
       importBtn.addEventListener('click', function () {
-        openSettings('#general', 'Open the menu (≡) > Settings > General > Import browser data.');
+        openSettings('general', 'Open the menu (≡) > Settings > General > Import browser data.');
       });
     }
     var defaultBtn = document.getElementById('welcome-default');
     if (defaultBtn) {
       defaultBtn.addEventListener('click', function () {
-        openSettings('#general', 'Open the menu (≡) > Settings and click “Make default”.');
+        openSettings('home', 'Open the menu (≡) > Settings > Home and startup to set Veilfinch as your default browser.');
       });
     }
     var welcomePrivate = document.getElementById('welcome-private');

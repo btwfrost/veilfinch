@@ -18,14 +18,45 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.0) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.4.1) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `a21f1f852f8969e8814ce28261d397f1686ca40ec3ee42ec16cf30da241051c2` |
-| `Veilfinch-Portable.zip` | `febdd26786a04527ae17f11eb7375dc9a68a77b3058ca0605b23425fd4fe57a7` |
-| `Veilfinch-Update.zip` | `3eea540103a6048803883ccee071b47dbb6ebd200e4b6a9f5178643f14472b53` |
+| `Veilfinch-Setup.exe` | `67793ef1fa9c44f856f0beff43abc4608f499037280d1bad1aa446a81cba7c73` |
+| `Veilfinch-Portable.zip` | `8d66ae964abe026fe1cc997fec313904a916b12c7b94f286f0e0f35d33c5d5d9` |
+| `Veilfinch-Update.zip` | `33eedbf6fc1aa4331f4dd8dde3cef411ee81373dbef435af6a8dcd62d3ae564e` |
+
+## What is new in 0.4.1
+
+- **Live browser checks for the 0.4.0 features.** verify-gecko now clicks the
+  real parts in the running browser instead of only reading their files:
+  - **Forget this site (live):** the real toolbar popup page
+    (`moz-extension://<uuid>/popup.html`) opens in a background tab while a real
+    site page (`http://127.0.0.1:<port>/whoami`) is the active tab. The check
+    reads the popup: it names `127.0.0.1`, the Forget button is visible; one
+    click gives "Cleared cookies and site data for 127.0.0.1." The cookie store
+    then has no cookies for 127.0.0.1 (before: `vf_cookie`, `vf_js_cookie`) and
+    still has `vf_keep` for `example.com`. The reloaded site page sends no
+    Cookie header, `document.cookie` has no Veilfinch cookie and
+    `localStorage.vf_login` is `null`.
+  - **Welcome card steps 1 and 2 (live, and fixed):** 0.4.0 called
+    `tabs.create({url: 'about:preferences#general'})`, but Firefox rejects
+    `about:` URLs from extensions (`Illegal URL: about:preferences#general`), so
+    those two buttons only showed a hint. Now the start page opens a small
+    bundled helper page (`go.html#open=settings-<pane>`) in a background tab and
+    a new engine script (`veilfinch-open.js`, loaded in browser windows next to
+    `veilfinch-updates.js`) closes the helper tab and opens the real Settings
+    page. The check clicks "Bring your bookmarks" and confirms Settings opens on
+    the General page with the visible **Import browser data** group and its
+    "Import data" button; it clicks "Make Veilfinch your default browser" and
+    confirms Settings opens on the **Home and startup** page with the visible
+    **Default browser** group (Firefox 162 Settings keeps that control there, so
+    step 2 now opens `#home` instead of `#general`).
+  - **Welcome card step 3 (live):** clicking "Try a Private window" opens a
+    real Private window (`PrivateBrowsingUtils.isWindowPrivate`), which the
+    check closes again.
+- No change to how the rest of the browser works.
 
 ## What is new in 0.4.0
 
@@ -746,7 +777,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.0.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.1.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -924,14 +955,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.4.0). The manifest must
+- The launcher compares `version` with its own version (0.4.1). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1063,7 +1094,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.0.exe`) and packs `Veilfinch-Portable-0.4.0.zip` into
+`Veilfinch-Setup-0.4.1.exe`) and packs `Veilfinch-Portable-0.4.1.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

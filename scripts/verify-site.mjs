@@ -266,8 +266,8 @@ try {
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave] of [
@@ -286,8 +286,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.0',
-    feedRes.ok() && feed && feed.version === '0.4.0' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.1',
+    feedRes.ok() && feed && feed.version === '0.4.1' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
 
