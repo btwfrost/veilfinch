@@ -2,6 +2,7 @@ import { ArrowUpRight, Download, ShieldCheck } from 'lucide-react';
 import { Logo, LogoMark } from './Logo';
 import {
   BRAND_KIT_URL,
+  CHANGELOG_URL,
   DOWNLOAD_URL,
   GITHUB_URL,
   NAV_LINKS,
@@ -45,6 +46,7 @@ export function Footer() {
               <a href="#privacy">Honest limits</a>
               <a href={TERMS_URL}>Terms of use</a>
               <a href={PRIVACY_URL}>Privacy policy</a>
+              <a href={CHANGELOG_URL}>Changelog</a>
               <a href={UPDATE_MANIFEST_URL} target="_blank" rel="noreferrer">
                 Update feed <ArrowUpRight size={12} aria-hidden="true" />
               </a>
@@ -53,10 +55,10 @@ export function Footer() {
             <div className="footer-col">
               <span className="footer-heading">Download &amp; source</span>
               <a href={DOWNLOAD_URL} download>
-                Windows installer 0.3 (.exe) <Download size={12} aria-hidden="true" />
+                Windows installer 0.4 (.exe) <Download size={12} aria-hidden="true" />
               </a>
               <a href={PORTABLE_URL} download>
-                Portable ZIP 0.3 <Download size={12} aria-hidden="true" />
+                Portable ZIP 0.4 <Download size={12} aria-hidden="true" />
               </a>
               <a href={GITHUB_URL} target="_blank" rel="noreferrer">
                 Source on GitHub <ArrowUpRight size={12} aria-hidden="true" />
@@ -82,7 +84,7 @@ export function Footer() {
             <div>
               <b>veilfinch.com is registered and serves this project.</b>
               <span>
-                Veilfinch 0.3 is a free, unsigned early build, not a finished product. The site is
+                Veilfinch 0.4 is a free, unsigned early build, not a finished product. The site is
                 static, hosted on Cloudflare Pages and published from the GitHub repository without
                 GitHub Actions. The legal pages are plain-language templates, not legal advice.
               </span>
@@ -90,7 +92,7 @@ export function Footer() {
           </div>
           <div className="footer-card-badge">
             <LogoMark size={22} />
-            Prototype 0.3
+            Prototype 0.4
           </div>
         </div>
 

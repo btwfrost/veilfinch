@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Veilfinch Start",
-  "version": "0.3.13",
-  "description": "Veilfinch start page: DuckDuckGo search, quick links, your local bookmarks and a Light, Dark or Auto theme.",
+  "version": "0.4.0",
+  "description": "Veilfinch start page: DuckDuckGo search, quick links, bookmarks, a welcome card and Forget this site. Light, Dark or Auto theme.",
   "browser_specific_settings": {
     "gecko": {
       "id": "veilfinch-start@veilfinch.local",
@@ -13,7 +13,14 @@
     "48": "icon-48.png",
     "128": "icon-128.png"
   },
-  "permissions": ["bookmarks"],
+  "permissions": ["bookmarks", "storage", "tabs", "browsingData"],
+  "browser_action": {
+    "default_title": "Forget this site",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icon-48.png"
+    }
+  },
   "chrome_url_overrides": {
     "newtab": "start.html"
   }

@@ -1,4 +1,4 @@
-VEILFINCH 0.3.13 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.0 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.13.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.0.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -115,10 +115,17 @@ THEMES AND START PAGE
   changes its internal selectors, the browser still works; only the colours fall
   back to the standard theme.
 - Start page: a clean, local page with one search box (DuckDuckGo), six compact
-  quick links, your latest 8 bookmarks (updated live) and a small theme button
-  (Auto > Light > Dark). The choice is saved on this PC. The page uses Windows
-  system fonts and loads nothing from the internet; it shows a "Private window"
-  badge in Private windows. Press / to jump to the search box.
+  quick links, your latest 8 bookmarks (updated live), a small theme button, a Private window
+  button and a "What you get" strip (uBlock Origin on, Encrypted DNS (Quad9), No tracking,
+  no telemetry, Private window keeps nothing). On first start it shows a welcome card with
+  three steps: bring your bookmarks (Chrome or Edge import), make Veilfinch your default
+  browser, try a Private window. "Got it, hide this" hides the card for good. The toolbar
+  button "Forget this site" clears cookies, site storage and cache for the site in the
+  active tab only (other sites stay signed in; history, downloads and saved passwords are
+  not touched). The theme button cycles Auto > Light > Dark (Auto follows Windows). The
+  choice is saved on this PC. The page uses Windows system fonts and loads nothing from
+  the internet; it shows a "Private window" badge in Private windows. Press / to jump to
+  the search box.
 - The start page and the browser theme are separate: the page button changes only
   the page; the browser chrome follows the theme chosen on that page.
 
@@ -156,8 +163,9 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.3.13 - the local start page (search, quick links, your
-      bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
+    * Veilfinch Start 0.4.0 - the local start page (search, quick links, your
+      bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
+      the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
   episode and season links on show pages lost their target. Since 0.3.9 Veilfinch
@@ -598,5 +606,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.13 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.0 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

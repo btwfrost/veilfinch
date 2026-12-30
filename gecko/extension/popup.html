@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Forget this site</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="pop">
+      <header class="pop-head">
+        <img src="mark.svg" alt="" width="22" height="22" />
+        <h1>Forget this site</h1>
+      </header>
+      <p id="site" class="site">Checking this tab…</p>
+      <button id="forget" class="forget" type="button" hidden>Forget this site</button>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p class="hint">Clears cookies, site storage and cache for this site only. Other sites stay signed in.</p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

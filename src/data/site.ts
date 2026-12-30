@@ -11,10 +11,13 @@ export const BRAND_KIT_URL = '/downloads/veilfinch-brand-kit.zip';
 export const NAV_LINKS = [
   { label: 'Preview', href: '#preview' },
   { label: 'Features', href: '#features' },
+  { label: 'Switch', href: '#switch' },
   { label: 'Compare', href: '#compare' },
   { label: 'Privacy', href: '#privacy' },
   { label: 'FAQ', href: '#faq' },
 ];
+
+export const CHANGELOG_URL = '/changelog.html';
 
 export const TRUST_POINTS = [
   'Normal + Private windows',

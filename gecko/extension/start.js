@@ -2,6 +2,7 @@
 
 (function () {
   var THEME_KEY = 'veilfinch.start.theme';
+  var WELCOME_KEY = 'veilfinch.start.welcome';
   var THEME_ICONS = {
     auto: '<circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4Z" fill="currentColor"/>',
     light: '<circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
@@ -15,15 +16,70 @@
   var searchInput = document.getElementById('q');
   var themeBtn = document.getElementById('theme-toggle');
   var privateBadge = document.getElementById('private-badge');
+  var privateBtn = document.getElementById('private-open');
+  var welcomeEl = document.getElementById('welcome');
+  var welcomeMsg = document.getElementById('welcome-msg');
   var root = document.documentElement;
   var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
+  function ext() {
+    return typeof browser !== 'undefined' ? browser : null;
+  }
+
+  /* ---------- Small storage helpers (extension storage, localStorage fallback) ---------- */
+  function localGet(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function localSet(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (error) {}
+  }
+
+  function loadFlag(key) {
+    return new Promise(function (resolve) {
+      var api = ext();
+      try {
+        if (api && api.storage && api.storage.local) {
+          api.storage.local.get(key).then(
+            function (result) {
+              resolve(result && result[key] !== undefined ? result[key] : localGet(key));
+            },
+            function () {
+              resolve(localGet(key));
+            }
+          );
+          return;
+        }
+      } catch (error) {}
+      resolve(localGet(key));
+    });
+  }
+
+  function saveFlag(key, value) {
+    var api = ext();
+    try {
+      if (api && api.storage && api.storage.local) {
+        var item = {};
+        item[key] = value;
+        api.storage.local.set(item).catch(function () {
+          localSet(key, value);
+        });
+        return;
+      }
+    } catch (error) {}
+    localSet(key, value);
+  }
+
   /* ---------- Theme: Auto / Light / Dark ---------- */
   function storedTheme() {
-    try {
-      var value = window.localStorage.getItem(THEME_KEY);
-      if (THEME_ORDER.indexOf(value) >= 0) return value;
-    } catch (error) {}
+    var value = localGet(THEME_KEY);
+    if (THEME_ORDER.indexOf(value) >= 0) return value;
     return 'auto';
   }
 
@@ -49,9 +105,7 @@
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {
       currentMode = THEME_ORDER[(THEME_ORDER.indexOf(currentMode) + 1) % THEME_ORDER.length];
-      try {
-        window.localStorage.setItem(THEME_KEY, currentMode);
-      } catch (error) {}
+      localSet(THEME_KEY, currentMode);
       applyTheme(currentMode);
     });
   }
@@ -73,6 +127,79 @@
     document.body.classList.add('private');
     if (privateBadge) privateBadge.hidden = false;
   }
+
+  /* ---------- Welcome card (three quick steps, shown until dismissed) ---------- */
+  function showWelcomeMessage(text) {
+    if (!welcomeMsg) return;
+    welcomeMsg.textContent = text;
+    welcomeMsg.hidden = false;
+  }
+
+  function openSettings(hash, fallbackText) {
+    var api = ext();
+    try {
+      if (api && api.tabs && api.tabs.create) {
+        api.tabs.create({ url: 'about:preferences' + hash }).catch(function () {
+          showWelcomeMessage(fallbackText);
+        });
+        return;
+      }
+    } catch (error) {}
+    showWelcomeMessage(fallbackText);
+  }
+
+  function openPrivateWindow() {
+    var api = ext();
+    var fallbackText = 'Press Ctrl+Shift+P to open a Private window.';
+    function openPrivatePage() {
+      try {
+        if (api && api.tabs && api.tabs.create) {
+          api.tabs.create({ url: 'about:privatebrowsing' }).catch(function () {
+            if (welcomeMsg && !welcomeEl.hidden) showWelcomeMessage(fallbackText);
+            else window.alert(fallbackText);
+          });
+          return;
+        }
+      } catch (error) {}
+      if (welcomeMsg && welcomeEl && !welcomeEl.hidden) showWelcomeMessage(fallbackText);
+      else window.alert(fallbackText);
+    }
+    try {
+      if (api && api.windows && api.windows.create) {
+        api.windows.create({ incognito: true }).catch(openPrivatePage);
+        return;
+      }
+    } catch (error) {}
+    openPrivatePage();
+  }
+
+  if (welcomeEl) {
+    loadFlag(WELCOME_KEY).then(function (done) {
+      if (done !== 'done') welcomeEl.hidden = false;
+    });
+    var doneBtn = document.getElementById('welcome-done');
+    if (doneBtn) {
+      doneBtn.addEventListener('click', function () {
+        welcomeEl.hidden = true;
+        saveFlag(WELCOME_KEY, 'done');
+      });
+    }
+    var importBtn = document.getElementById('welcome-import');
+    if (importBtn) {
+      importBtn.addEventListener('click', function () {
+        openSettings('#general', 'Open the menu (≡) > Settings > General > Import browser data.');
+      });
+    }
+    var defaultBtn = document.getElementById('welcome-default');
+    if (defaultBtn) {
+      defaultBtn.addEventListener('click', function () {
+        openSettings('#general', 'Open the menu (≡) > Settings and click “Make default”.');
+      });
+    }
+    var welcomePrivate = document.getElementById('welcome-private');
+    if (welcomePrivate) welcomePrivate.addEventListener('click', openPrivateWindow);
+  }
+  if (privateBtn) privateBtn.addEventListener('click', openPrivateWindow);
 
   /* ---------- Bookmarks ---------- */
   function hostOf(url) {

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veilfinch — Changelog</title>
+    <meta name="description" content="Veilfinch changelog: what each prototype version changed, newest first." />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="canonical" href="https://veilfinch.com/changelog.html" />
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4efe3; color: #14201a; font: 17px/1.65 Georgia, 'Times New Roman', serif; }
+      .wrap { max-width: 800px; margin: 0 auto; padding: 40px 22px 72px; }
+      header { border-bottom: 2px solid #14201a; padding-bottom: 18px; margin-bottom: 26px; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 22px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.02em; color: #14201a; text-decoration: none; }
+      .brand img { width: 30px; height: 30px; }
+      h1 { font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; margin: 22px 0 8px; }
+      h2 { font: 700 24px/1.2 ui-sans-serif, system-ui, sans-serif; margin: 0 0 4px; }
+      h3 { font: 700 16px/1.3 ui-sans-serif, system-ui, sans-serif; margin: 18px 0 4px; }
+      p, li { color: #2a362f; }
+      .meta { font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      .entry { border-top: 2px solid #14201a; padding: 22px 0 10px; margin-top: 28px; }
+      .entry .meta { margin: 0 0 8px; }
+      ul { padding-left: 22px; margin: 8px 0 12px; }
+      li { margin-bottom: 6px; }
+      a { color: #0d5c3f; }
+      nav.links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font: 600 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+      footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid #c9c1ad; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      code { font: 14px ui-monospace, Consolas, monospace; background: #e9e2d0; padding: 1px 5px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
+        <h1>Changelog</h1>
+        <p class="meta">What each prototype version changed. Newest first. Every release is on <a href="https://github.com/btwfrost/veilfinch/releases">GitHub Releases</a>.</p>
+        <nav class="links">
+          <a href="/">Home</a>
+          <a href="/#switch">Switch from Chrome or Edge</a>
+          <a href="/#compare">Compare</a>
+          <a href="/legal/privacy.html">Privacy Policy</a>
+          <a href="/legal/terms.html">Terms of Use</a>
+          <a href="https://github.com/btwfrost/veilfinch">Source code</a>
+        </nav>
+      </header>
+
+      <section class="entry" id="v0-4-0">
+        <h2>0.4.0</h2>
+        <p class="meta">30 December 2026 · first-start welcome, privacy extras in the browser, easier switching</p>
+        <ul>
+          <li><b>Welcome card on the start page.</b> Three steps on first start: bring your bookmarks from Chrome or Edge, make Veilfinch your default browser, try a Private window. “Got it” hides it for good.</li>
+          <li><b>“What you get” badges</b> on the start page: uBlock Origin on, encrypted DNS (Quad9), no tracking or telemetry, Private window keeps nothing.</li>
+          <li><b>Forget this site.</b> A new toolbar button clears cookies, site storage and cache for the site in the active tab only. Other sites stay signed in.</li>
+          <li><b>Private window button</b> in the start-page header (Ctrl+Shift+P works too).</li>
+          <li><b>Website:</b> new “Switch from Chrome or Edge” section with three steps and a Scoop command, and this changelog page.</li>
+          <li><b>Install with Scoop:</b> <code>scoop bucket add veilfinch https://github.com/btwfrost/veilfinch</code> then <code>scoop install veilfinch</code>.</li>
+        </ul>
+      </section>
+
+      <section class="entry" id="v0-3-13">
+        <h2>0.3.13</h2>
+        <p class="meta">30 December 2026 · Private-window Sec-GPC and DoH over GET match stock Firefox</p>
+        <ul>
+          <li>Private windows now send <code>Sec-GPC: 1</code> and normal windows send none, as Firefox 162 does.</li>
+          <li>Encrypted DNS to Quad9 uses GET requests, as Firefox does; checked with strict DoH only (mode 3).</li>
+          <li>Checked against Firefox 162.0.2: HTTP/3 on in both; 0-RTT stays off (replay protection); OCSP stays off while CRLite mode 2 and OCSP stapling match Firefox; HTTPS-Only, strict certificate pinning, punycode and no auto-trusted MITM roots stay as strict or stricter.</li>
+        </ul>
+      </section>
+
+      <section class="entry" id="v0-3-12">
+        <h2>0.3.12</h2>
+        <p class="meta">30 December 2026 · TLS handshake, IPv6 and connections per server match stock Firefox</p>
+        <ul>
+          <li>TLS ClientHello now matches Firefox 162.0.2 (JA3 9d42e90b0225e779f03141ddcd699df2, JA4 t13d1517h2_8daaf6152771_3cbfd9057e0d, peetprint a4bbbc7e3adf3db97d276fd0adb1efc4). LibreWolf’s extra ML-KEM-1024 key share and ML-DSA signatures are off.</li>
+          <li>IPv4 is preferred again (LibreWolf sorted IPv6 first; IPv6 is broken on some PCs and netflix.com publishes IPv6 addresses).</li>
+          <li>6 persistent connections per server (Firefox default; was 8).</li>
+        </ul>
+      </section>
+
+      <section class="entry" id="v0-3-11">
+        <h2>0.3.11</h2>
+        <p class="meta">29 December 2026 · Netflix sign-in cookies and Run in Private Windows</p>
+        <ul>
+          <li>Third-party cookies on the netflix.com sign-in page are stored partitioned to netflix.com instead of rejected (Google reCAPTCHA’s <code>_GRECAPTCHA</code> cookie).</li>
+          <li>Run in Private Windows on the real Add-ons page: Allow and Don’t Allow apply at once and stay after a restart.</li>
+          <li>Video memory cache 256 MB (Private windows keep video in memory only); hardware video decoding stays on every start.</li>
+        </ul>
+      </section>
+
+      <section class="entry" id="v0-3-10">
+        <h2>0.3.10 and earlier</h2>
+        <p class="meta">December 2026 · first public prototype releases</p>
+        <ul>
+          <li>0.3.10: ClearURLs removed (it stripped Netflix’s <code>jbv</code> and broke episode links); WebGL works like Firefox; update dialog and launcher require <code>pending.sha256</code>.</li>
+          <li>0.3.8–0.3.9: Restart to update works; ClearURLs no longer bundled.</li>
+          <li>0.3.0–0.3.7: Firefox-engine prototype with Veilfinch branding, start page, normal and Private windows, uBlock Origin in both, import from Chrome and Edge, encrypted DNS to Quad9, HTTPS-Only mode.</li>
+        </ul>
+      </section>
+
+      <footer>
+        Veilfinch 0.4 prototype · 30 December 2026 · Free, unsigned early build. Engine: Firefox 162 via LibreWolf, MPL-2.0. Veilfinch code: MIT.
+      </footer>
+    </div>
+  </body>
+</html>

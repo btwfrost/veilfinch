@@ -16,6 +16,14 @@
       </span>
       <div class="bar-right">
         <span id="private-badge" class="badge" hidden>Private window</span>
+        <button id="private-open" class="icon-btn" type="button" aria-label="Open a Private window" title="Open a Private window">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+            <circle cx="9.3" cy="11.4" r="1.5" fill="currentColor" />
+            <circle cx="14.7" cy="11.4" r="1.5" fill="currentColor" />
+            <path d="M9.5 14.8h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="Theme: Auto" title="Theme: Auto">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8" />
@@ -33,6 +41,40 @@
 
     <main class="wrap">
       <h1 class="sr-only">Veilfinch start page</h1>
+
+      <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+        <div class="welcome-head">
+          <img src="mark.svg" alt="" width="34" height="34" />
+          <div>
+            <h2 id="welcome-title">Welcome to Veilfinch</h2>
+            <p>Three quick steps. Each one takes a few seconds.</p>
+          </div>
+        </div>
+        <ol class="welcome-steps">
+          <li>
+            <button id="welcome-import" class="step-btn" type="button">
+              <strong>1. Bring your bookmarks</strong>
+              <span>Import bookmarks, history and passwords from Chrome or Edge.</span>
+            </button>
+          </li>
+          <li>
+            <button id="welcome-default" class="step-btn" type="button">
+              <strong>2. Make Veilfinch your default browser</strong>
+              <span>Opens Settings. Click “Make default”.</span>
+            </button>
+          </li>
+          <li>
+            <button id="welcome-private" class="step-btn" type="button">
+              <strong>3. Try a Private window</strong>
+              <span>Keeps no history or cookies. uBlock Origin still blocks ads.</span>
+            </button>
+          </li>
+        </ol>
+        <p id="welcome-msg" class="welcome-msg" role="status" hidden></p>
+        <div class="welcome-foot">
+          <button id="welcome-done" class="text-btn" type="button">Got it, hide this</button>
+        </div>
+      </section>
 
       <section class="search-wrap" aria-label="Search">
         <form id="search-form" class="search" action="https://duckduckgo.com/" method="get" autocomplete="off">
@@ -52,6 +94,13 @@
         </form>
         <p class="tagline">Search, quick links and your bookmarks. Nothing loads from the internet on this page.</p>
       </section>
+
+      <ul class="perks" aria-label="What you get out of the box">
+        <li><span class="dot" aria-hidden="true"></span>uBlock Origin on</li>
+        <li><span class="dot" aria-hidden="true"></span>Encrypted DNS (Quad9)</li>
+        <li><span class="dot" aria-hidden="true"></span>No tracking, no telemetry</li>
+        <li><span class="dot" aria-hidden="true"></span>Private window keeps nothing</li>
+      </ul>
 
       <nav class="quick" aria-label="Quick links">
         <a class="quick-link" href="https://en.wikipedia.org/">
@@ -95,7 +144,7 @@
     </main>
 
     <footer>
-      <span>Veilfinch 0.3.13</span>
+      <span>Veilfinch 0.4.0</span>
       <span>This page runs locally. Nothing is sent anywhere unless you search or open a link.</span>
     </footer>
 

@@ -520,14 +520,34 @@ try {
   const startHtml = existsSync(startHtmlPath) ? readFileSync(startHtmlPath, 'utf8') : '';
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
-    'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.13/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.0/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
     'Start page is self-contained and clean: no web fonts or external assets, has theme switch and private badge',
     /id="theme-toggle"/.test(startHtml) && /id="private-badge"/.test(startHtml) && /data-theme/.test(startCss) && /prefers-color-scheme: dark/.test(startCss) && !/fonts\.googleapis|fonts\.gstatic|@font-face|\.woff/i.test(startHtml + startCss) && !existsSync(join(ROOT, 'gecko', 'extension', 'fonts')),
     ''
+  );
+
+  // 0.4.0 start page additions: welcome card with three steps, "What you get" badges
+  // and the Private window button; the Forget this site toolbar popup.
+  const perksBlock = (/<ul class="perks"[\s\S]*?<\/ul>/.exec(startHtml) || [''])[0];
+  check(
+    'Start page 0.4: welcome card with three steps, "What you get" badges strip and a Private window button',
+    /id="welcome"/.test(startHtml) && (startHtml.match(/class="step-btn"/g) || []).length === 3 && /id="welcome-import"/.test(startHtml) && /id="welcome-default"/.test(startHtml) && /id="welcome-private"/.test(startHtml) && /id="welcome-done"/.test(startHtml) && /Welcome to Veilfinch/.test(startHtml) && (perksBlock.match(/<li>/g) || []).length === 4 && /uBlock Origin on/.test(perksBlock) && /Encrypted DNS \(Quad9\)/.test(perksBlock) && /Private window keeps nothing/.test(perksBlock) && /id="private-open"/.test(startHtml) && /openPrivateWindow/.test(readFileSync(join(ROOT, 'gecko', 'extension', 'start.js'), 'utf8')),
+    `steps=${(startHtml.match(/class="step-btn"/g) || []).length}, badges=${(perksBlock.match(/<li>/g) || []).length}`
+  );
+  const extDir = join(ROOT, 'gecko', 'extension');
+  const popupHtml = existsSync(join(extDir, 'popup.html')) ? readFileSync(join(extDir, 'popup.html'), 'utf8') : '';
+  const popupJs = existsSync(join(extDir, 'popup.js')) ? readFileSync(join(extDir, 'popup.js'), 'utf8') : '';
+  const popupCss = existsSync(join(extDir, 'popup.css')) ? readFileSync(join(extDir, 'popup.css'), 'utf8') : '';
+  const extManifest = JSON.parse(readFileSync(join(extDir, 'manifest.json'), 'utf8'));
+  const extPerms = Array.isArray(extManifest.permissions) ? extManifest.permissions : [];
+  check(
+    'Forget this site: toolbar button popup clears cookies, site storage and cache for the active site only (browsingData with hostnames; no external requests)',
+    extManifest.browser_action && extManifest.browser_action.default_popup === 'popup.html' && ['bookmarks', 'storage', 'tabs', 'browsingData'].every((p) => extPerms.includes(p)) && /id="forget"/.test(popupHtml) && /browsingData/.test(popupJs) && /\.remove\(/.test(popupJs) && /hostnames/.test(popupJs) && /cookies:\s*true/.test(popupJs) && /localStorage:\s*true/.test(popupJs) && /indexedDB:\s*true/.test(popupJs) && /cache:\s*true/.test(popupJs) && !/https?:\/\//.test(popupHtml + popupJs + popupCss),
+    `browser_action=${JSON.stringify(extManifest.browser_action || null)}, permissions=${extPerms.join(',')}, popup files=${[popupHtml, popupJs, popupCss].filter(Boolean).length}/3`
   );
 
   // Start page theme switch: Auto -> Light -> Dark, saved in localStorage.
@@ -557,6 +577,21 @@ try {
     'Normal tab on the start page is not marked as a Private window',
     startUi.ok && startUi.privateMarked === false && startUi.badgeHidden === true,
     `privateClass=${startUi.privateMarked}, badgeHidden=${startUi.badgeHidden}`
+  );
+
+  // Welcome card (0.4.0): shown on the start page until the user hides it. "Got it" hides
+  // it and saves the flag in extension storage, so a reload keeps it hidden.
+  await sleep(500);
+  const welcomeBefore = await asyncEval('const w = document.getElementById("welcome"); return w ? { hidden: w.hidden, steps: w.querySelectorAll(".step-btn").length, text: w.innerText || "" } : null;');
+  const welcomeAfterHide = await asyncEval('const w = document.getElementById("welcome"); const b = document.getElementById("welcome-done"); if (!w || !b) return null; b.click(); return { hidden: w.hidden };');
+  await sleep(600);
+  await goto(prime.homePage, 1300);
+  await sleep(400);
+  const welcomeAfterReload = await asyncEval('const w = document.getElementById("welcome"); return w ? { hidden: w.hidden } : null;');
+  check(
+    'Start page welcome card: three steps show on first start, "Got it" hides it and it stays hidden after a reload',
+    Boolean(welcomeBefore) && welcomeBefore.hidden === false && welcomeBefore.steps === 3 && /Welcome to Veilfinch/.test(welcomeBefore.text) && /Bring your bookmarks/.test(welcomeBefore.text) && /default browser/.test(welcomeBefore.text) && /Private window/.test(welcomeBefore.text) && welcomeAfterHide && welcomeAfterHide.hidden === true && welcomeAfterReload && welcomeAfterReload.hidden === true,
+    `before=${JSON.stringify(welcomeBefore && { hidden: welcomeBefore.hidden, steps: welcomeBefore.steps })}, afterHide=${JSON.stringify(welcomeAfterHide)}, afterReload=${JSON.stringify(welcomeAfterReload)}`
   );
 
   /* 3b. Veilfinch update UI: Help menu item (also in the app menu Help subview), the
@@ -659,7 +694,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.13/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.0/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -696,8 +731,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.13/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.13/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.0/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.0/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1468,7 +1503,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.13', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.0', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1509,7 +1544,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.13', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.0', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1678,7 +1713,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.13',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.0',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1804,7 +1839,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.13' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.0' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1824,7 +1859,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.13',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.0',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

@@ -24,7 +24,7 @@ export function Hero() {
               <span className="pulse-dot" aria-hidden="true" />
               Normal + Private browsing for Windows
             </span>
-            <span className="hero-version">Prototype 0.3</span>
+            <span className="hero-version">Prototype 0.4</span>
           </div>
 
           <h1 id="hero-title" className="hero-title">
@@ -65,7 +65,7 @@ export function Hero() {
           </div>
 
           <p className="hero-note">
-            Free prototype 0.3.13 · Single .exe installer · Firefox 162 engine · Windows 10 &amp; 11 ·
+            Free prototype 0.4.0 · Single .exe installer · Firefox 162 engine · Windows 10 &amp; 11 ·
             Unsigned early build
           </p>
         </div>

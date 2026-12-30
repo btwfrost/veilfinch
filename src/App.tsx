@@ -8,6 +8,7 @@ import {
   PrivacyPromise,
   TrustStrip,
 } from './components/Sections';
+import { Switch } from './components/Switch';
 import { Footer } from './components/Footer';
 
 export default function App() {
@@ -21,6 +22,7 @@ export default function App() {
         <Hero />
         <TrustStrip />
         <Features />
+        <Switch />
         <Compare />
         <PrivacyPromise />
         <Faq />

@@ -11,9 +11,13 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.13";
+  const APP_VERSION = "0.4.0";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "Welcome card on the start page: three quick steps on first start. 1) Bring your bookmarks: opens Settings > General > Import browser data, where Chrome and Edge can be imported. 2) Make Veilfinch your default browser: opens Settings, click Make default. 3) Try a Private window. Click Got it, hide this and the card stays hidden.",
+    "Forget this site: a new toolbar button (Veilfinch mark, left of the address bar tools or in the extensions list: right-click > Pin to Toolbar). Click it to clear cookies, site storage and cache for the site in the active tab only; the page reloads. Other sites stay signed in. It does not clear history, downloads or saved passwords.",
+    "Start page upgrades: a What you get strip (uBlock Origin on, Encrypted DNS (Quad9), No tracking, no telemetry, Private window keeps nothing), a Private window button in the header, and a cleaner look. The start page still loads nothing from the internet.",
+    "Website and install: a new Switch from Chrome or Edge section with three steps, a public changelog page, and Scoop: scoop bucket add veilfinch https://github.com/btwfrost/veilfinch then scoop install veilfinch. A winget manifest is in the repo but not submitted to the winget catalog yet. The installer is still unsigned (SmartScreen asks once).",
     "Private windows now send the Global Privacy Control header (Sec-GPC: 1), as Firefox 162 does; normal windows send none. Checked on real requests to the local test server from both window types. Up to 0.3.12 Veilfinch sent it in neither window.",
     "Encrypted DNS now uses GET requests to Quad9, as Firefox does (network.trr.useGET = true; the LibreWolf base sent POST). Checked: with DoH only (mode 3) a name not in the cache resolved over https://dns.quad9.net/dns-query. HTTP/3 is on in both Veilfinch and Firefox. 0-RTT early data stays off (replay protection) and plain OCSP queries stay off (certificate revocation still uses Firefox's CRLite data and OCSP stapling, and the certificate authority does not learn which sites you visit). HTTPS-Only mode, strict certificate pinning, punycode host names and no auto-trusted MITM roots stay at least as strict as Firefox.",
     "Safe Browsing stays off (no Google or Mozilla list lookups): phishing and malware warnings are the one protection stock Firefox has and this build does not. That is a privacy choice, written on the website and in README.txt. Check links before you open them.",

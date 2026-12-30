@@ -67,7 +67,7 @@ try {
   const h1 = (await page.locator('h1').first().innerText()).replace(/\s+/g, ' ').trim();
   check('Hero headline visible', /without the/i.test(h1), h1);
   const heroText = await page.locator('.hero').innerText();
-  check('Hero names the 0.3 Firefox-engine prototype', /Prototype 0\.3/i.test(heroText) && /Firefox engine/i.test(heroText), 'prototype version + engine named');
+  check('Hero names the 0.4 Firefox-engine prototype', /Prototype 0\.4/i.test(heroText) && /Firefox engine/i.test(heroText), 'prototype version + engine named');
   check('Hero leads with normal + Private windows and uBlock Origin in Private', /Normal windows/i.test(heroText) && /Private windows/i.test(heroText) && /uBlock Origin/i.test(heroText), 'normal/private + uBlock named');
   check('Page title mentions Veilfinch', /Veilfinch/.test(await page.title()), await page.title());
   check('Demo window rendered', await page.locator(tid('demo-window')).isVisible());
@@ -256,6 +256,20 @@ try {
   const privacyLink = await page.locator('a[href="/legal/privacy.html"]').count();
   check('Footer links to Terms and Privacy pages', termsLink >= 1 && privacyLink >= 1, `terms=${termsLink}, privacy=${privacyLink}`);
   check('Footer links to the open-source GitHub repository', (await page.locator('a[href="https://github.com/btwfrost/veilfinch"]').count()) >= 1, '');
+  const switchText = await page.locator('#switch').innerText();
+  check(
+    'Switch section: three steps from Chrome or Edge (installer, import, default) and a Scoop command',
+    /Switch from Chrome or Edge/i.test(switchText) && /Run the installer/i.test(switchText) && /Import browser data/i.test(switchText) && /Make it your default/i.test(switchText) && /scoop bucket add veilfinch https:\/\/github\.com\/btwfrost\/veilfinch/i.test(switchText) && /scoop install veilfinch/i.test(switchText),
+    ''
+  );
+  const clLink = await page.locator('a[href="/changelog.html"]').count();
+  const clRes = await context.request.get(`${BASE}/changelog.html`);
+  const clHtml = clRes.ok() ? await clRes.text() : '';
+  check(
+    'Changelog page loads and lists 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    `footer links=${clLink}, HTTP ${clRes.status()}`
+  );
   for (const [path, titleRe, mustHave] of [
     ['/legal/terms.html', /Terms of Use/i, /not legal advice/i],
     ['/legal/privacy.html', /Privacy Policy/i, /not legal advice/i],
@@ -272,8 +286,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.3.13',
-    feedRes.ok() && feed && feed.version === '0.3.13' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.0',
+    feedRes.ok() && feed && feed.version === '0.4.0' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
 

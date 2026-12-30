@@ -18,14 +18,43 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.13) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.4.0) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `e88488c3e51831bd271b1f1eded030af4eeb741f282a99e2655219e896e5f642` |
-| `Veilfinch-Portable.zip` | `bfe4cc1c3e427f12b81aac139e75e2584c3e2eccda69e94fc22461b4dd05d770` |
-| `Veilfinch-Update.zip` | `29def88ddd57c480ea328b22bf1cb02d425121b1f5ff7d96aa300f312471e2f1` |
+| `Veilfinch-Setup.exe` | `a21f1f852f8969e8814ce28261d397f1686ca40ec3ee42ec16cf30da241051c2` |
+| `Veilfinch-Portable.zip` | `febdd26786a04527ae17f11eb7375dc9a68a77b3058ca0605b23425fd4fe57a7` |
+| `Veilfinch-Update.zip` | `3eea540103a6048803883ccee071b47dbb6ebd200e4b6a9f5178643f14472b53` |
+
+## What is new in 0.4.0
+
+- **Welcome card on the start page (first start).** Three steps: bring your
+  bookmarks from Chrome or Edge (opens Settings > General > Import browser
+  data), make Veilfinch your default browser (opens Settings), try a Private
+  window. "Got it, hide this" hides the card for good (extension storage).
+  Checked live in verify-gecko: the card shows on first start with 3 steps,
+  the button hides it, and it stays hidden after a reload.
+- **"What you get" badges on the start page**: uBlock Origin on, Encrypted DNS
+  (Quad9), No tracking, no telemetry, Private window keeps nothing; plus a
+  Private window button in the start page header. Still no external requests.
+- **Forget this site (toolbar button).** Click the Veilfinch button in the
+  toolbar: a small popup names the site in the active tab. One click clears
+  cookies, site storage (localStorage, IndexedDB), cache, service workers and
+  plugin data for that site only, then reloads the page. Other sites stay
+  signed in. History, downloads and saved passwords are not touched. Manifest
+  permissions: `bookmarks`, `storage`, `tabs`, `browsingData` (assembly and
+  JS of the popup are checked in verify-gecko).
+- **Website:** new "Switch from Chrome or Edge" section with three steps and a
+  Scoop command, a public changelog page (`/changelog.html`, footer link), and
+  updated 0.4 copy. The site already had the interactive browser demo and the
+  comparison table.
+- **Scoop:** `scoop bucket add veilfinch https://github.com/btwfrost/veilfinch`
+  then `scoop install veilfinch` (manifest `bucket/veilfinch.json`). winget
+  manifests are in `packaging/winget/` but are **not yet submitted** to the
+  winget catalog.
+- **Not done yet (planned):** code signing of the installer and an independent
+  security audit (item 9 from the growth list). Safe Browsing stays off.
 
 ## What is new in 0.3.13
 
@@ -717,7 +746,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.13.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.0.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -839,7 +868,9 @@ Ctrl+Shift+Delete.
   (verify-gecko section 6c). 0.3.12: the TLS ClientHello, IPv6 preference and
   connections per server also match stock Firefox 162.0.2 now (see "What is
   new in 0.3.12"). 0.3.13: DoH uses GET and Private windows send Sec-GPC like
-  Firefox (see "What is new in 0.3.13"). DNS-over-HTTPS to
+  Firefox (see "What is new in 0.3.13"). 0.4.0 adds the start-page welcome
+  card, "What you get" badges, the Private window button and the "Forget this
+  site" toolbar popup (see "What is new in 0.4.0"). DNS-over-HTTPS to
   Quad9 stays on; if a video buffers, try turning Secure DNS off in Settings
   for a test, to compare the Netflix server your provider's DNS picks. On the
   test PC, the 30 December 08:17 UTC session was signed in freshly and
@@ -893,14 +924,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.13",
+  "version": "0.4.0",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.13). The manifest must
+- The launcher compares `version` with its own version (0.4.0). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1032,7 +1063,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.13.exe`) and packs `Veilfinch-Portable-0.3.13.zip` into
+`Veilfinch-Setup-0.4.0.exe`) and packs `Veilfinch-Portable-0.4.0.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
