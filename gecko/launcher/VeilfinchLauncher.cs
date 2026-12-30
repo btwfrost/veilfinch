@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.3.0")]
-[assembly: AssemblyVersion("0.3.3.0")]
-[assembly: AssemblyInformationalVersion("0.3.3 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.4.0")]
+[assembly: AssemblyVersion("0.3.4.0")]
+[assembly: AssemblyInformationalVersion("0.3.4 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.3";
+        internal const string AppVersion = "0.3.4";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -71,17 +71,13 @@ namespace Veilfinch
             string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
 
             // A previous self-update renamed the old launcher to Veilfinch.exe.old.
-            try
-            {
-                string oldLauncher = Path.Combine(appDir, "Veilfinch.exe.old");
-                if (File.Exists(oldLauncher)) File.Delete(oldLauncher);
-            }
-            catch { }
+            CleanupOldLauncherFiles(appDir);
 
             // Update helper modes (used by the in-app updater and by the tests).
             if (HasFlag(args, "--check-update")) return RunCheckUpdate(appDir);
             if (HasFlag(args, "--apply-update")) return RunApplyUpdate(appDir);
             if (HasFlag(args, "--download-update")) return RunDownloadUpdate(appDir);
+            if (HasFlag(args, "--restart-to-update")) return RunRestartToUpdate(appDir);
 
             if (!File.Exists(engineExe))
             {
@@ -101,9 +97,16 @@ namespace Veilfinch
             // user.js) and then returns without opening the browser. Used by verify-gecko.mjs.
             bool prepareOnly = HasFlag(args, "--prepare-only");
 
-            // A downloaded update is applied here, before the browser starts.
+            // A downloaded update is applied here, before the browser starts, but only
+            // when no browser from this folder is running: copying over a running
+            // engine fails on locked files (xul.dll, veilfinch-engine.exe) and leaves a
+            // half-updated install. With a browser already open, the second launch just
+            // forwards its window to that browser and the update waits for a restart.
             string appliedVersion;
-            ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+            if (!IsEngineRunning(engineDir))
+            {
+                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+            }
 
             string profileDir = ResolveProfileDir(appDir);
             Directory.CreateDirectory(profileDir);
@@ -365,9 +368,7 @@ namespace Veilfinch
                 string status = CheckForUpdate(appDir);
                 try
                 {
-                    string updatesDir = Path.Combine(appDir, "updates");
-                    Directory.CreateDirectory(updatesDir);
-                    File.WriteAllText(Path.Combine(updatesDir, "status.txt"), status, new UTF8Encoding(false));
+                    WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), status);
                 }
                 catch { }
                 return status.StartsWith("error:") ? 2 : 0;
@@ -647,12 +648,83 @@ namespace Veilfinch
             string status = CheckForUpdate(appDir);
             try
             {
-                string updatesDir = Path.Combine(appDir, "updates");
-                Directory.CreateDirectory(updatesDir);
-                File.WriteAllText(Path.Combine(updatesDir, "status.txt"), status, new UTF8Encoding(false));
+                WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), status);
             }
             catch { }
             return status.StartsWith("error:") ? 2 : 0;
+        }
+
+        // "Restart to Update" helper (started by the browser UI: Help menu, app menu
+        // banner, Settings). The browser quits at the same time. This helper closes
+        // any engine process that is left, applies the pending update and starts the
+        // launcher again (which is the new launcher after a successful update).
+        private static int RunRestartToUpdate(string appDir)
+        {
+            string engineDir = Path.Combine(appDir, "engine");
+            string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
+            string logPath = Path.Combine(appDir, "updates", "apply.log");
+            try
+            {
+                // Do not copy anything while the engine still runs. Give the browser a
+                // few seconds to finish its own clean shutdown first.
+                for (int i = 0; i < 20 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
+                if (IsEngineRunning(engineDir)) CloseEngine(engineDir);
+                for (int i = 0; i < 40 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
+            }
+            catch { }
+            string version;
+            bool applied = ApplyPendingUpdateIfAny(appDir, out version);
+            try
+            {
+                if (applied)
+                {
+                    WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), "uptodate:" + version);
+                }
+            }
+            catch { }
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(appDir, "updates"));
+                string line = applied
+                    ? DateTime.UtcNow.ToString("s") + " restart-to-update applied " + version + Environment.NewLine
+                    : DateTime.UtcNow.ToString("s") + " restart-to-update: no update applied (see earlier lines)" + Environment.NewLine;
+                File.AppendAllText(logPath, line);
+            }
+            catch { }
+            // Start again through Veilfinch.exe (the new launcher after an update) so
+            // prefs, user.js and the update session are set up again, as Firefox does.
+            // VEILFINCH_NO_RELAUNCH=1 lets tests run this helper on a fake app folder.
+            if (Environment.GetEnvironmentVariable("VEILFINCH_NO_RELAUNCH") == "1") return 0;
+            try
+            {
+                ProcessStartInfo relaunch = new ProcessStartInfo();
+                relaunch.FileName = Path.Combine(appDir, "Veilfinch.exe");
+                relaunch.WorkingDirectory = appDir;
+                relaunch.UseShellExecute = false;
+                Process.Start(relaunch);
+            }
+            catch
+            {
+                try { StartEngine(engineExe, engineDir, ""); } catch { }
+            }
+            return 0;
+        }
+
+        // Removes old launcher copies left by earlier self-updates (Veilfinch.exe.old
+        // and unique-name leftovers such as Veilfinch.exe.1234.old).
+        private static void CleanupOldLauncherFiles(string appDir)
+        {
+            try
+            {
+                foreach (string pattern in new string[] { "Veilfinch.exe.old", "Veilfinch.exe.*.old" })
+                {
+                    foreach (string file in Directory.GetFiles(appDir, pattern))
+                    {
+                        try { File.Delete(file); } catch { }
+                    }
+                }
+            }
+            catch { }
         }
 
         private static int RunApplyUpdate(string appDir)
@@ -672,9 +744,7 @@ namespace Veilfinch
             }
             try
             {
-                string updatesDir = Path.Combine(appDir, "updates");
-                Directory.CreateDirectory(updatesDir);
-                File.WriteAllText(Path.Combine(updatesDir, "apply-status.txt"), status, new UTF8Encoding(false));
+                WriteTextAtomic(Path.Combine(appDir, "updates", "apply-status.txt"), status);
             }
             catch { }
             return status.StartsWith("failed") ? 1 : 0;
@@ -845,7 +915,7 @@ namespace Veilfinch
                 }
                 File.Copy(partPath, Path.Combine(updatesDir, "pending.zip"), true);
                 try { File.Delete(partPath); } catch { }
-                File.WriteAllText(Path.Combine(updatesDir, "pending.txt"), version, new UTF8Encoding(false));
+                WriteTextAtomic(Path.Combine(updatesDir, "pending.txt"), version);
                 return "pending:" + version;
             }
             catch (Exception ex)
@@ -854,37 +924,135 @@ namespace Veilfinch
             }
         }
 
+        // Writes a small text file so readers never see a half-written value (status.txt,
+        // pending.txt): write to a temp file, then replace the target.
+        private static void WriteTextAtomic(string path, string text)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            try
+            {
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+            }
+            catch
+            {
+                try { File.Copy(tmp, path, true); } catch { }
+                try { File.Delete(tmp); } catch { }
+            }
+        }
+
+        // Core engine files Windows locks while a browser from this folder runs. If one
+        // of them cannot be opened for writing, an update must not start copying: a
+        // failed copy would leave the install half old and half new.
+        private static bool CanWriteCoreFiles(string appDir, out string lockedName)
+        {
+            lockedName = null;
+            string engineDir = Path.Combine(appDir, "engine");
+            string[] names = { "veilfinch-engine.exe", "xul.dll", "CoreMessagingXP.dll", "nss3.dll", "gkcodecs.dll", "mozavcodec.dll" };
+            foreach (string name in names)
+            {
+                string path = Path.Combine(engineDir, name);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    using (FileStream probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                }
+                catch (IOException)
+                {
+                    lockedName = name;
+                    return false;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    lockedName = name;
+                    return false;
+                }
+            }
+            return true;
+        }
+
         // Copies an update payload over the app folder, skipping user data (Profiles) and
-        // the updates folder itself. Returns true when nothing is pending or it was applied.
+        // the updates folder itself. Returns true when it was applied. Only one apply runs
+        // at a time (named mutex), nothing is copied while the browser runs or its files
+        // are locked, and a failed apply removes its unpack folder and keeps the pending
+        // files so the update is retried on the next start.
         private static bool ApplyPendingUpdateIfAny(string appDir, out string version)
         {
             version = null;
             string updatesDir = Path.Combine(appDir, "updates");
             string pendingTxt = Path.Combine(updatesDir, "pending.txt");
             string pendingZip = Path.Combine(updatesDir, "pending.zip");
-            if (!File.Exists(pendingTxt) || !File.Exists(pendingZip)) return false;
-
             string logPath = Path.Combine(updatesDir, "apply.log");
             string unpackDir = Path.Combine(updatesDir, "unpack");
+
+            Mutex applyMutex = null;
+            bool applyOwned = false;
             try
             {
-                version = File.ReadAllText(pendingTxt, Encoding.UTF8).Trim();
-                if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true);
-                ZipFile.ExtractToDirectory(pendingZip, unpackDir);
-                CopyTree(unpackDir, appDir, 0);
-                Directory.Delete(unpackDir, true);
-                try { File.Delete(pendingZip); } catch { }
-                try { File.Delete(pendingTxt); } catch { }
-                File.WriteAllText(Path.Combine(updatesDir, "applied.txt"),
-                    version + " " + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), new UTF8Encoding(false));
-                File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " applied " + version + Environment.NewLine);
-                return true;
+                applyMutex = new Mutex(false, "Local\\VeilfinchApply_" + AppPathHash(appDir));
+                try { applyOwned = applyMutex.WaitOne(180000); }
+                catch (AbandonedMutexException) { applyOwned = true; }
             }
-            catch (Exception ex)
+            catch
             {
-                try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply failed: " + OneLine(ex.Message) + Environment.NewLine); } catch { }
-                version = null;
-                return false;
+                applyOwned = true;
+                applyMutex = null;
+            }
+            try
+            {
+                if (!applyOwned) return false;
+                if (!File.Exists(pendingTxt) || !File.Exists(pendingZip)) return false;
+                // A half-unpacked folder from an interrupted earlier attempt is never reused.
+                try { if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true); } catch { }
+                try
+                {
+                    if (IsEngineRunning(Path.Combine(appDir, "engine")))
+                    {
+                        File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply deferred: the browser is still running" + Environment.NewLine);
+                        return false;
+                    }
+                    string lockedName;
+                    if (!CanWriteCoreFiles(appDir, out lockedName))
+                    {
+                        File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply deferred: engine\\" + lockedName + " is locked by another process" + Environment.NewLine);
+                        return false;
+                    }
+                }
+                catch { }
+                try
+                {
+                    version = File.ReadAllText(pendingTxt, Encoding.UTF8).Trim();
+                    if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true);
+                    ZipFile.ExtractToDirectory(pendingZip, unpackDir);
+                    CopyTree(unpackDir, appDir, 0);
+                    try { Directory.Delete(unpackDir, true); } catch { }
+                    try { File.Delete(pendingZip); } catch { }
+                    try { File.Delete(pendingTxt); } catch { }
+                    WriteTextAtomic(Path.Combine(updatesDir, "applied.txt"),
+                        version + " " + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+                    File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " applied " + version + Environment.NewLine);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    // Never leave a half-unpacked folder behind; pending.zip and pending.txt
+                    // stay so the update is tried again on the next start.
+                    try { if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true); } catch { }
+                    try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply failed: " + OneLine(ex.Message) + Environment.NewLine); } catch { }
+                    version = null;
+                    return false;
+                }
+            }
+            finally
+            {
+                if (applyMutex != null)
+                {
+                    try { if (applyOwned) applyMutex.ReleaseMutex(); } catch { }
+                    try { applyMutex.Dispose(); } catch { }
+                }
             }
         }
 
@@ -913,25 +1081,48 @@ namespace Veilfinch
         }
 
         // Windows locks a running .exe against being overwritten but allows renaming it.
-        // The running launcher is moved to Veilfinch.exe.old, the new launcher is copied
-        // into place, and the old file is deleted on the next start.
-        private static void ReplaceRunningExe(string sourceFile, string destFile)
+        // The old launcher (this process, the update-session launcher, or both) is moved
+        // to Veilfinch.exe.old, the new launcher is copied into place, and the .old file
+        // is deleted on the next start. Retries cover another launcher still exiting.
+        private static void ReplaceExeFile(string sourceFile, string destFile)
         {
-            string oldFile = destFile + ".old";
-            if (File.Exists(oldFile))
+            Exception last = null;
+            for (int attempt = 0; attempt < 12; attempt++)
             {
-                try { File.Delete(oldFile); } catch { }
+                try
+                {
+                    File.Copy(sourceFile, destFile, true);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    last = ex;
+                }
+                try
+                {
+                    if (File.Exists(destFile))
+                    {
+                        string oldFile = destFile + ".old";
+                        try
+                        {
+                            if (File.Exists(oldFile)) File.Delete(oldFile);
+                        }
+                        catch
+                        {
+                            oldFile = destFile + "." + Process.GetCurrentProcess().Id + "." + attempt + ".old";
+                        }
+                        File.Move(destFile, oldFile);
+                    }
+                    File.Copy(sourceFile, destFile, true);
+                    return;
+                }
+                catch (Exception ex2)
+                {
+                    last = ex2;
+                }
+                Thread.Sleep(400);
             }
-            File.Move(destFile, oldFile);
-            try
-            {
-                File.Copy(sourceFile, destFile, true);
-            }
-            catch
-            {
-                try { if (!File.Exists(destFile)) File.Move(oldFile, destFile); } catch { }
-                throw;
-            }
+            throw last ?? new IOException("Could not replace " + destFile);
         }
 
         private static void CopyTree(string fromDir, string toDir, int depth)
@@ -941,9 +1132,10 @@ namespace Veilfinch
             {
                 string name = Path.GetFileName(file);
                 string dest = Path.Combine(toDir, name);
-                if (runningExe != null && IsSamePath(dest, runningExe))
+                bool isLauncher = depth == 0 && string.Equals(name, "Veilfinch.exe", StringComparison.OrdinalIgnoreCase);
+                if (isLauncher || (runningExe != null && IsSamePath(dest, runningExe)))
                 {
-                    ReplaceRunningExe(file, dest);
+                    ReplaceExeFile(file, dest);
                 }
                 else
                 {
@@ -1132,6 +1324,7 @@ namespace Veilfinch
             sb.AppendLine("user_pref(\"browser.startup.homepage\", \"" + homepage + "\");");
             // Normal windows keep cookies, history and logins like an everyday browser.
             sb.AppendLine("user_pref(\"privacy.sanitize.sanitizeOnShutdown\", false);");
+            sb.AppendLine("user_pref(\"privacy.clearOnShutdown_v2.cookiesAndStorage\", false);");
             sb.AppendLine("user_pref(\"network.cookie.lifetimePolicy\", 0);");
             sb.AppendLine("user_pref(\"general.useragent.override\", \"" + BuildUserAgent(engineDir) + "\");");
             File.WriteAllText(Path.Combine(profileDir, "user.js"), sb.ToString(), new UTF8Encoding(false));

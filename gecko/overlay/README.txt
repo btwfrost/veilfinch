@@ -1,4 +1,4 @@
-VEILFINCH 0.3.3 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.4 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -12,8 +12,8 @@ data, and uBlock Origin, ClearURLs and the Veilfinch start page still protect th
 
 Veilfinch adds its own name and icon everywhere (window, taskbar and Start pin,
 Private windows, About window, Task Manager), Light and Dark themes, a clean
-start page, a launcher with an updater ("Restart to update"), a single-file
-installer, and privacy defaults on top of the engine.
+start page, a launcher with an updater (Check for Updates, Restart to update), a
+single-file installer, and privacy defaults on top of the engine.
 
 This is an unsigned early build, not a finished product. Read the whole file and
 veilfinch.com/legal before you use it with anything important.
@@ -21,10 +21,12 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.3.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.4.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
-shortcuts, and starts Veilfinch. Your profile stays in that folder and is kept when
-you run the installer again. No administrator rights are needed.
+shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
+Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
+profile stays in that folder and is kept when you run the installer again. No
+administrator rights are needed.
 
 Portable ZIP: extract the whole folder to a place you can write to (Documents or
 Desktop, not Program Files) and run Veilfinch.exe. The profile is in
@@ -84,8 +86,8 @@ cookie with its own expiry date (Netflix, banks, shops, mail) stays until that
 date; a site that keeps the login only in the session still signs you out when
 you close the browser normally, as in Firefox.
 
-Encrypted DNS, strict tracking protection, HTTPS-Only mode, targeted Fingerprinting
-Protection and the rest of the hardening still apply in both kinds of window.
+Encrypted DNS, HTTPS-Only mode and baseline fingerprinting protection still apply
+in both kinds of window. Tracking protection uses Firefox's Standard category.
 
 
 THEMES AND START PAGE
@@ -136,7 +138,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.3 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.4 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -147,7 +149,8 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   Password generator, address autofill and credit-card autofill are enabled (check
   card autofill before relying on it). Logins are stored only on this PC in
   logins.db and key4.db; Mozilla breach-alert lookups are off.
-- Import from other browsers: Settings > General > Import browser data opens
+- Import from other browsers: Settings > Account and sync > Import browser data
+  (Settings > General > Import browser data in the old layout) opens
   Firefox's built-in migration wizard (Veilfinch's policies.json sets
   DisableProfileImport = false). In the 0.3 end-to-end check
   (scripts\verify-import.mjs, 18/18 checks) the real wizard imported:
@@ -172,24 +175,36 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
 - Streaming sites such as Netflix: LibreWolf turns Resist Fingerprinting (RFP) on.
   RFP makes the browser report rounded screen sizes, a fake timezone and blocked
   APIs, and streaming sites then reject the session ("session expired", automatic
-  sign-out). Veilfinch leaves RFP OFF, keeps Firefox's targeted Fingerprinting
-  Protection (FPP), forces DRM on every start (media.eme.enabled,
+  sign-out). Veilfinch leaves RFP OFF, keeps Firefox's Standard fingerprinting
+  defaults (baseline protection on, full FPP off), forces DRM on every start (media.eme.enabled,
   media.gmp-widevinecdm.enabled, media.gmp-manager.updateEnabled and
   media.eme.require-app-approval=false; Widevine and its updates come from Mozilla
   as in Firefox), sends the standard Firefox user agent and allows autoplay so
   players can start the next episode (Firefox blocks audio by default; change it
-  in Settings > Privacy). Normal windows keep cookies with their expiry
-  date (also HttpOnly cookies) and local storage across restarts, and they do not
-  clear anything on close. The check saves a login-style HttpOnly cookie, a script
+  in Settings > Privacy).
+  Since 0.3.4 web pages get Firefox's own default content settings instead of
+  LibreWolf's extra restrictions: Enhanced Tracking Protection is Standard (not
+  Strict), Firefox's query-parameter stripping is OFF, Referer is sent as in
+  Firefox (XOriginTrimmingPolicy 0), the Sec-GPC header is not sent, sendBeacon
+  works, temporary redirects open without a prompt, subresource HTTP auth is
+  allowed, and bounce tracking protection and cookies use Firefox's defaults
+  (mode 3, Total Cookie Protection). uBlock Origin and ClearURLs still block ads,
+  trackers and tracking parameters in normal and Private windows.
+  Normal windows keep cookies with their expiry date (also HttpOnly cookies) and
+  local storage across restarts; the launcher writes
+  privacy.clearOnShutdown_v2.cookiesAndStorage=false as well, and nothing is
+  cleared on close. The check saves a login-style HttpOnly cookie, a script
   cookie and localStorage, closes the browser, and after the restart confirms that
   the HttpOnly cookie is still in cookies.sqlite with its expiry date and is sent to
   the local test server again, and that the script cookie and localStorage are
   still readable. Netflix was not tested with an account in this build (no test
-  account); on our test PC Netflix's server had already stopped accepting the
-  saved Netflix cookies (it sent the browser back to the sign-in page), so sign in
-  again after updating. Account playback itself is unverified. Resist
-  Fingerprinting can be turned on in about:config - some sites, including
-  streaming services, may then sign you out again.
+  account). On our test PC Netflix's server had already stopped accepting the
+  saved Netflix cookies (it sent the browser back to the sign-in page) even with
+  the Standard settings and the standard Firefox user agent, and we could not
+  find the cause; the sign-in page itself loaded normally. If Netflix signs you
+  out or shows a signed-out error, sign in again and report it. Account playback
+  itself is unverified. Resist Fingerprinting can be turned on in about:config -
+  some sites, including streaming services, may then sign you out again.
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
   memory media cache, 8 connections per server and session saving once a minute.
   A small headless benchmark against stock Firefox 162 on one PC
@@ -225,12 +240,34 @@ it (or the tray menu) to close Veilfinch, install the update and start
 Veilfinch.exe again; choose "Later" and it is installed on the next start. If you
 close the browser while an update is ready, it is applied at once and nothing is
 reopened.
+Updates in the browser window (since 0.3.4):
+  - Menu > Help > Check for Updates... (also in the application menu > Help)
+    checks at once. A small window shows whether Veilfinch is up to date, the
+    version and what is new. When an update is downloaded the item changes to
+    "Restart to Update to X": click it and Veilfinch closes, installs the update
+    and starts again; open tabs and sessions come back.
+  - The application menu shows a "Restart to update to X" banner while an update
+    is ready, with the same Restart button.
+  - Settings > About Veilfinch has a "Veilfinch Updates" section with the
+    version, what is new in it, Check for Updates and (when ready) Restart to
+    Update. (The new Settings layout has no General pane; if the old General pane
+    is turned on, the section appears there instead.)
+  - The first launch after setup opens Veilfinch by itself (the installer shows a
+    short message, then starts it).
+Safer applying: the launcher no longer applies an update in a start that finds
+Veilfinch already running from the same folder, and a helper that finds a
+running browser or a locked engine file (for example xul.dll) defers instead of
+half-replacing files. A deferred apply is written to updates\apply.log, removes
+the unpack folder, keeps pending.zip for a retry and reports failure. Only
+--restart-to-update (used by the Restart buttons) closes the browser, waits for
+it, then applies.
 The running Veilfinch.exe cannot be overwritten on Windows, so the launcher
 renames itself to Veilfinch.exe.old, puts the new launcher in place, and deletes
 the .old file on the next start. Profiles (your data) are never touched by
 updates; the update ZIP is not allowed to replace the root Profiles or updates
-folders. If applying fails, the failure is written to updates\apply.log and the
-browser reopens with the old files.
+folders. If applying fails, the failure is written to updates\apply.log, the
+pending update stays for a later retry, and the browser reopens with the old
+files.
 
 Important for old builds: 0.3.0 and 0.3.1 could not download updates at all. Their
 updater used .NET Framework's default old TLS settings, which veilfinch.com
@@ -271,26 +308,33 @@ On every start Veilfinch.exe:
 Other settings you change in Settings or about:config are not touched. Editing
 user.js or the theme by hand lasts until the next start.
 Command-line helpers (for testers): --prepare-only, --check-update, --apply-update,
---download-update.
+--download-update, --restart-to-update.
 Environment variables: VEILFINCH_PROFILE_DIR (profile folder), VEILFINCH_UPDATE_URL
-(update manifest), VEILFINCH_NO_UPDATE_CHECK=1, VEILFINCH_NO_TRAY=1.
+(update manifest), VEILFINCH_NO_UPDATE_CHECK=1, VEILFINCH_NO_TRAY=1,
+VEILFINCH_NO_RELAUNCH=1 (with --restart-to-update: apply, but do not start the
+launcher again; used by the checks).
 
 
 HARDENING (kept on top of LibreWolf's privacy base)
 ---------------------------------------------------
-- Enhanced Tracking Protection: Strict; total cookie protection; query-parameter
-  stripping; trimmed Referer; WebRTC local-IP protection; session store keeps all
+- Enhanced Tracking Protection: Standard, Firefox's default category (the
+  content-blocking prefs stay at Firefox's defaults: Total Cookie Protection,
+  bounce tracking protection mode 3, baseline fingerprinting protection);
+  Firefox's query-parameter stripping is off; Referer is sent as in Firefox
+  (XOriginTrimmingPolicy 0); WebRTC local-IP protection; session store keeps all
   session data, HTTPS included (browser.sessionstore.privacy_level = 0, the
   Firefox default).
-- Targeted Fingerprinting Protection (FPP) on in normal and Private windows; Resist
-  Fingerprinting off by default (see "Streaming sites such as Netflix" above).
+- Fingerprinting protection follows Firefox Standard: baseline fingerprinting
+  protection on, full Fingerprinting Protection (FPP) off; Resist Fingerprinting
+  off by default (see "Streaming sites such as Netflix" above).
   Telemetry, studies, Firefox Home / sponsored content, Pocket, Mozilla
   suggestions, "More from Mozilla", AI chat and smart features are off (many locked
   by policy); Firefox Accounts / Sync off.
 - HTTPS-Only mode; encrypted DNS (DNS-over-HTTPS) to Quad9 with system fallback
   (network.trr.mode = 2) - changeable in Settings.
-- Three protection layers: uBlock Origin, Firefox tracking protection (Strict) and
-  ClearURLs + Firefox query stripping.
+- Protection layers: uBlock Origin, Firefox tracking protection (Standard) and
+  ClearURLs. Firefox's own query stripping and the Sec-GPC header stay off so
+  normal websites, players and sign-in flows get the same requests as in Firefox.
 - Unsigned add-ons allowed (xpinstall.signatures.required = false); prefer
   addons.mozilla.org, and only install add-ons you trust.
 - No Safe Browsing lookups (LibreWolf base), so addresses you visit are not sent to
@@ -307,8 +351,10 @@ WHAT THIS BUILD DOES NOT DO
 ---------------------------
 - Paid DRM streaming (Netflix, Spotify, Disney+ ...) was not tested with an
   account. Widevine works in our tests, RFP is off, DRM is forced on, Widevine
-  updates are on and the user agent is the standard Firefox one, but account
-  playback itself is unverified (after updating, sign in to Netflix again).
+  updates are on, web content settings match Firefox defaults and the user agent
+  is the standard Firefox one, but account playback itself is unverified. On our
+  test PC Netflix's server rejected a saved session even with those settings; if
+  Netflix signs you out, sign in again.
 - It does not hide your IP address. No VPN or relay is included.
 - Chrome extensions do not run (Firefox engine).
 - Not a new engine: Firefox 162 via LibreWolf 162.0.1-1, with Veilfinch's launcher,
@@ -370,8 +416,11 @@ restart (saved login, bookmark, HttpOnly login cookie with expiry, script cookie
 and localStorage), a live Private window opened through the browser that leaves no
 history or cookies, the updater (check -> download -> apply, HTTPS Range resume,
 and a real HTTPS request to the live veilfinch.com update feed),
-the automated engine security update check (scripts\check-engine-updates.mjs), and
-Widevine DRM with a direct launch (no WebDriver): the CDM downloads and the key
+the automated engine security update check (scripts\check-engine-updates.mjs), the
+update UI in the browser (Help and application-menu item, app-menu "Restart to
+update" banner, update window with a live check, Settings > About Veilfinch version and
+What's new card), startup and locked-file deferral of updates, --restart-to-update,
+and Widevine DRM with a direct launch (no WebDriver): the CDM downloads and the key
 system is granted. Import is tested separately by scripts\verify-import.mjs (real
 wizard against synthetic Chrome and Edge profiles) and speed by
 scripts\benchmark.mjs; results are in the project README.md.
@@ -390,5 +439,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.3 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.4 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch installer")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.3.0")]
-[assembly: AssemblyVersion("0.3.3.0")]
+[assembly: AssemblyFileVersion("0.3.4.0")]
+[assembly: AssemblyVersion("0.3.4.0")]
 
 namespace VeilfinchSetup
 {
@@ -20,7 +20,7 @@ namespace VeilfinchSetup
     // shortcuts, and starts Veilfinch. Existing Profiles and updates folders are kept.
     //
     // Silent use (tests, scripted installs):
-    //   Veilfinch-Setup-0.3.3.exe --silent --dir <folder> --no-launch
+    //   Veilfinch-Setup-0.3.4.exe --silent --dir <folder> --no-launch
     internal static class Program
     {
         [STAThread]
@@ -47,7 +47,7 @@ namespace VeilfinchSetup
             if (!silent)
             {
                 DialogResult answer = MessageBox.Show(
-                    "Install Veilfinch 0.3.3 to:\n\n" + dir +
+                    "Install Veilfinch 0.3.4 to:\n\n" + dir +
                     "\n\nBookmarks, saved passwords and settings already in that folder are kept. " +
                     "The installer is unsigned, so Windows may ask you to confirm.",
                     "Veilfinch Setup",
@@ -84,13 +84,22 @@ namespace VeilfinchSetup
                 if (!silent)
                 {
                     CreateShortcuts(dir, exe);
-                    if (!noLaunch) Launch(exe, dir);
+                    // Tell the user setup is done first, then open Veilfinch when they
+                    // click OK, so the new browser window is not hidden behind this
+                    // dialog and setup cannot exit before Veilfinch has started.
                     MessageBox.Show(
-                        "Veilfinch 0.3.3 is installed.\n\nOpen it from the Desktop shortcut or the Start menu. " +
-                        "Bookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.",
+                        "Veilfinch 0.3.4 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
                         "Veilfinch Setup",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
+                    if (!noLaunch && !Launch(exe, dir))
+                    {
+                        MessageBox.Show(
+                            "Veilfinch is installed, but could not be opened automatically.\n\nOpen it from the Desktop shortcut or the Start menu.",
+                            "Veilfinch Setup",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
                 }
                 else if (!noLaunch)
                 {
@@ -108,12 +117,33 @@ namespace VeilfinchSetup
             }
         }
 
-        private static void Launch(string exe, string dir)
+        private static bool Launch(string exe, string dir)
         {
-            ProcessStartInfo start = new ProcessStartInfo();
-            start.FileName = exe;
-            start.WorkingDirectory = dir;
-            Process.Start(start);
+            try
+            {
+                ProcessStartInfo start = new ProcessStartInfo();
+                start.FileName = exe;
+                start.WorkingDirectory = dir;
+                start.UseShellExecute = false;
+                Process.Start(start);
+                return true;
+            }
+            catch
+            {
+                try
+                {
+                    ProcessStartInfo shell = new ProcessStartInfo();
+                    shell.FileName = exe;
+                    shell.WorkingDirectory = dir;
+                    shell.UseShellExecute = true;
+                    Process.Start(shell);
+                    return true;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
         }
 
         // Extracts the payload over the target folder. Existing user data (Profiles) and

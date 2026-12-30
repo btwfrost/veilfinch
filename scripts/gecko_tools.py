@@ -50,6 +50,18 @@ PRIME_FILES = {
     "chrome/browser/content/browser/veilfinch-prime.js": "veilfinch-prime.js",
 }
 
+# Veilfinch update UI: browser window script (Help menu, app menu banner, update
+# dialog), the dialog page itself, the shared helper library and the Settings
+# group module.
+UPDATE_FILES = {
+    "chrome/browser/content/browser/veilfinch-update-lib.js": "veilfinch-update-lib.js",
+    "chrome/browser/content/browser/veilfinch-updates.js": "veilfinch-updates.js",
+    "chrome/browser/content/browser/veilfinch-updates.xhtml": "veilfinch-updates.xhtml",
+    "chrome/browser/content/browser/veilfinch-updates-dialog.js": "veilfinch-updates-dialog.js",
+    "chrome/browser/content/browser/veilfinch-updates.css": "veilfinch-updates.css",
+    "chrome/browser/content/browser/preferences/config/veilfinch-prefs-updates.mjs": "veilfinch-prefs-updates.mjs",
+}
+
 # Veilfinch artwork that replaces LibreWolf/Firefox logos and private-window art.
 OVERLAY_ASSETS = {
     "chrome/browser/content/branding/firefox-wordmark.svg": "brand-wordmark.svg",
@@ -136,6 +148,13 @@ def _rewrite_zip(omni_path, transform):
     return stats
 
 
+def _replace_once(data, old, new, label):
+    """Replaces the first occurrence of old in data, failing loudly when it is absent."""
+    if old not in data:
+        raise ValueError("patch-omni: expected text not found for " + label)
+    return data.replace(old, new, 1)
+
+
 def _is_en_us_ui(name):
     low = name.lower()
     if not low.endswith((".ftl", ".dtd", ".properties", ".html", ".xhtml")):
@@ -176,10 +195,14 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
         mark_b64 = base64.b64encode(f.read()).decode("ascii")
 
     prime_files = {}
+    update_files = {}
     if overlay_dir:
         for entry, file_name in PRIME_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
                 prime_files[entry] = f.read()
+        for entry, file_name in UPDATE_FILES.items():
+            with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                update_files[entry] = f.read()
 
     # ---- browser/omni.ja: icons, logo SVG, brand.ftl, other UI text, primer ----
     def transform_browser(name, data, existing, stats):
@@ -222,6 +245,80 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             if new != data:
                 stats["brand_text"] += 1
             return new if new != data else None
+        if name == "chrome/browser/content/browser/browser.xhtml":
+            # Help menu item (also cloned into the app menu Help subview), the update
+            # stylesheet and the browser-window update script.
+            new = _replace_once(
+                data,
+                b'      <menuseparator id="aboutSeparator"/>',
+                b'      <menuitem id="menu_checkUpdates" label="Check for Updates\xe2\x80\xa6"/>\n      <menuseparator id="aboutSeparator"/>',
+                "browser.xhtml Help menu item",
+            )
+            new = _replace_once(
+                new,
+                b"</head>",
+                b'  <link rel="stylesheet" href="chrome://browser/content/veilfinch-updates.css"/>\n</head>',
+                "browser.xhtml stylesheet",
+            )
+            new = _replace_once(
+                new,
+                b'<script src="chrome://browser/content/browser-menubar.js" />',
+                b'<script src="chrome://browser/content/browser-menubar.js" />\n<script src="chrome://browser/content/veilfinch-update-lib.js" />\n<script src="chrome://browser/content/veilfinch-updates.js" />',
+                "browser.xhtml update script",
+            )
+            stats["replaced"].append(name)
+            return new
+        if name == "chrome/browser/content/browser/preferences/preferences.xhtml":
+            new = _replace_once(
+                data,
+                b'<script src="chrome://browser/content/preferences/preferences.js"/>',
+                b'<script src="chrome://browser/content/preferences/preferences.js"/>\n  <script src="chrome://browser/content/veilfinch-update-lib.js"></script>',
+                "preferences.xhtml update library",
+            )
+            new = _replace_once(
+                new,
+                b'<html:setting-group groupid="updates" data-category="paneGeneral" hidden="true" data-srd-migrated="" />',
+                b'<html:setting-group groupid="updates" data-category="paneGeneral" hidden="true" data-srd-migrated="" />\n\n<!-- Veilfinch updates -->\n<html:setting-group groupid="veilfinchUpdates" id="veilfinchUpdatesGroup" data-category="paneGeneral" hidden="true" data-srd-migrated="" />',
+                "preferences.xhtml Veilfinch updates group",
+            )
+            stats["replaced"].append(name)
+            return new
+        if name == "chrome/browser/content/browser/preferences/main.js":
+            new, count = re.subn(
+                rb'(importIntoWindow\(\s*"chrome://browser/content/preferences/config/about-firefox\.mjs"\s*\);)',
+                rb'\1\nimportIntoWindow(\n  "chrome://browser/content/preferences/config/veilfinch-prefs-updates.mjs"\n);',
+                data,
+                count=1,
+            )
+            if not count:
+                raise ValueError("patch-omni: expected text not found for preferences/main.js import")
+            new = _replace_once(
+                new,
+                b'    initSettingGroup("importBrowserData");',
+                b'    initSettingGroup("importBrowserData");\n    initSettingGroup("veilfinchUpdates");',
+                "preferences/main.js Veilfinch updates group init",
+            )
+            stats["replaced"].append(name)
+            return new
+        if name == "chrome/browser/content/browser/preferences/preferences.js":
+            # The redesigned Settings has no General pane: the About pane (version,
+            # updates, support) is where the Veilfinch Updates group goes. In legacy
+            # mode the call in main.js shows it in the General pane instead.
+            if b'"veilfinchUpdates", "updates", "support"' not in data:
+                new = _replace_once(
+                    data,
+                    b'groupIds: ["updates", "support"],',
+                    b'groupIds: ["veilfinchUpdates", "updates", "support"],',
+                    "preferences.js About pane Veilfinch updates group",
+                )
+                stats["replaced"].append(name)
+                return new
+            return None
+        if name == "localization/en-US/browser/preferences/preferences.ftl":
+            if b"veilfinch-updates-heading" not in data:
+                data = data.rstrip() + b"\n\nveilfinch-updates-heading =\n    .label = Veilfinch Updates\n"
+                stats["replaced"].append(name)
+            # Fall through to the branding text pass below (LibreWolf/Firefox -> Veilfinch).
         if BRAND_FTL_RE.match(name) and b"LibreWolf" in data:
             stats["brand_ftl"] += 1
             stats["replaced"].append(name)
@@ -230,9 +327,10 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
         return new if new != data else None
 
     transform_browser.additions = dict(prime_files)
+    transform_browser.additions.update(update_files)
     stats = _rewrite_zip(omni_path, transform_browser)
-    replacement_names = set(replacements) | set(prime_files)
-    missing = sorted(n for n in replacement_names - set(prime_files) if n not in stats["replaced"])
+    replacement_names = set(replacements) | set(prime_files) | set(update_files)
+    missing = sorted(n for n in replacement_names - set(prime_files) - set(update_files) if n not in stats["replaced"])
     described = ("replaced {brand_files} branding files, {brand_ftl} brand.ftl files, {brand_text} other UI text files, "
                  "{firefox_text} Firefox text files, added {added} new files").format(
         brand_files=len([n for n in stats["replaced"] if n in replacements]),
@@ -346,7 +444,8 @@ def brand_scan(engine_dir):
     browser_jar = os.path.join(engine_dir, "browser", "omni.ja")
     toolkit_jar = os.path.join(engine_dir, "omni.ja")
     out = {"librewolf_ui": [], "firefox_ui": [], "assets": {}, "app_constants": False,
-           "about_dialog": False, "about_page": False, "theme_css": False}
+           "about_dialog": False, "about_page": False, "theme_css": False,
+           "update_ui": False}
     for path in (browser_jar, toolkit_jar):
         z = zipfile.ZipFile(path)
         for n in z.namelist():
@@ -378,6 +477,22 @@ def brand_scan(engine_dir):
         if os.path.exists(p):
             t = open(p, encoding="utf-8").read()
             out["theme_css"] = "prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
+    names = set(bz.namelist())
+    ui_ok = all(entry in names for entry in UPDATE_FILES)
+    for entry, marker in (
+        ("chrome/browser/content/browser/browser.xhtml", b"menu_checkUpdates"),
+        ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-update-lib.js"),
+        ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-updates.js"),
+        ("chrome/browser/content/browser/preferences/preferences.xhtml", b"veilfinchUpdatesGroup"),
+        ("chrome/browser/content/browser/preferences/preferences.xhtml", b"veilfinch-update-lib.js"),
+        ("chrome/browser/content/browser/preferences/main.js", b"veilfinch-prefs-updates.mjs"),
+        ("chrome/browser/content/browser/preferences/main.js", b'initSettingGroup("veilfinchUpdates")'),
+        ("chrome/browser/content/browser/preferences/preferences.js", b'"veilfinchUpdates", "updates", "support"'),
+        ("localization/en-US/browser/preferences/preferences.ftl", b"veilfinch-updates-heading"),
+    ):
+        if entry not in names or marker not in bz.read(entry):
+            ui_ok = False
+    out["update_ui"] = ui_ok
     return out
 
 

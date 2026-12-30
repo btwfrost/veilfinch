@@ -11,21 +11,76 @@
 
 Veilfinch runs on a real Firefox engine (Gecko 162, through the open-source
 LibreWolf 162.0.1-1 hardened build). Veilfinch adds a branded launcher with an
-updater ("Restart to update"), a single-file installer, preferences for normal
+updater (Check for Updates, Restart to update), a single-file installer, preferences for normal
 and Private browsing, complete Veilfinch branding (window, taskbar/Start pin,
 Private windows, About window, app name), Light and Dark themes, a clean local
 start page, an automated engine security update check and a static website. It is
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.3) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.4) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `90fd0d0ab1f1cee1688ff36db1e07ea4857fbc25470d531dd2fe3db44fe85577` |
-| `Veilfinch-Portable.zip` | `91494c11f95104006ac91578d650f15430cc163cd24286c76263a1b828146058` |
-| `Veilfinch-Update.zip` | `7f0546a159fc025be48d0c69d918a6f71232d764e6e1c8d6693d83fe13f2947c` |
+| `Veilfinch-Setup.exe` | `b848467172bb43f24568f040e9edc3488a736e6fd1cf846b7e438fa64defc22c` |
+| `Veilfinch-Portable.zip` | `e975f0de3389436907c5b35ff4ff13641668d638e9b51bd3d65f5b3f8c31bcb1` |
+| `Veilfinch-Update.zip` | `f4045b03822ad395ec9ee47dc3ee5dfb86c3fb4b525f6c41086c1fcf447ceaa5` |
+
+## What is new in 0.3.4
+
+- **Check for Updates, like Firefox.** Menu > Help > Check for Updates… (also in
+  the application menu > Help) checks the update feed at once and opens a small
+  Veilfinch Updates window: it shows the version and whether Veilfinch is up to
+  date, with Check Again and Close, and "What's new in 0.3.4". When an update has
+  been downloaded the item changes to **Restart to Update to <version>**: click
+  it and Veilfinch closes cleanly, installs the update and starts again (open tabs
+  and sessions come back). While an update is ready, the application menu shows a
+  "Restart to update to <version>" banner with the same Restart button.
+- **Settings shows the version and what is new.** Settings > About Veilfinch has
+  a "Veilfinch Updates" section with the installed version, the update status, a
+  Check for Updates button, a Restart to Update button when a download is ready,
+  and the What's new list. (The engine's new Settings layout has no General pane;
+  if the old General pane is enabled, the same section appears there.)
+- **Updates are safer to apply.** The 0.3.3 launcher could start applying a
+  pending update while the browser was still running (for example on a second
+  launch), which mixed old and new engine files and left a stale `updates\unpack`
+  folder. Now a start that finds a browser running from the same folder does not
+  apply; the apply takes a per-folder mutex and waits out a running browser,
+  checks that the core engine files are not locked (for example `xul.dll`) and
+  otherwise defers, cleans the unpack folder, keeps the pending zip for a retry
+  and logs the reason to `updates\apply.log`. New helper
+  `Veilfinch.exe --restart-to-update` closes the engine, applies and starts the
+  launcher again (used by the Restart buttons).
+- **Fresh installs open Veilfinch.** Setup now shows "installed … Click OK to
+  open Veilfinch" first and then starts the browser (silent installs launch too,
+  unless `--no-launch` is given). 0.3.3 started the browser before its dialog and
+  could close it when the dialog was acknowledged.
+- **More pages render like Firefox (Netflix, streaming and complex sites).** Web
+  pages now get Firefox's Standard content-blocking settings instead of
+  LibreWolf's stricter ones: Enhanced Tracking Protection category Standard (not
+  Strict, not Custom), Firefox's query-parameter stripping is off (ClearURLs
+  still removes tracking parameters), Referer is sent as in Firefox
+  (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the temporary-redirect
+  prompt are off, sendBeacon is enabled, subresource HTTP auth is allowed and
+  bounce tracking protection and cookies use Firefox's defaults (mode 3, Total
+  Cookie Protection). Resist Fingerprinting stays off; fingerprinting protection
+  is Firefox's Standard baseline (full FPP off). uBlock Origin and ClearURLs still
+  block ads, trackers and tracking parameters in normal and Private windows.
+- **Normal windows keep cookies on restart or close.** Besides clean-on-shutdown
+  being off, the launcher now also writes
+  `privacy.clearOnShutdown_v2.cookiesAndStorage=false`; the existing checks
+  confirm an HttpOnly login cookie with expiry, a script cookie and localStorage
+  survive close and restart.
+- **Netflix: honest status.** With the Standard content settings and the standard
+  Firefox user agent, Netflix's sign-in page loads normally, but on the test PC
+  Netflix's server still did not accept the saved Netflix cookies or the same
+  cookies in a fresh profile: `/browse` answered with a redirect to `/login`.
+  That happens before the browser renders anything and is not changed by
+  tracking-protection, referrer or user-agent settings, so the cause could not be
+  found without an account. Signing in again is required; account sign-in and
+  playback are still unverified. The sign-in POST was not tested (no
+  credentials).
 
 ## What is new in 0.3.3
 
@@ -226,7 +281,7 @@ on first run.
 | Saved passwords / bookmarks | Kept | Kept, available on request |
 | Search suggestions | On (DuckDuckGo) | Off |
 | uBlock Origin, ClearURLs, Veilfinch Start | Active | Active |
-| Strict ETP, HTTPS-Only, DoH (Quad9), FPP (Resist Fingerprinting off) | On | On |
+| ETP Standard (Firefox defaults), HTTPS-Only, DoH (Quad9), baseline fingerprinting protection (Resist Fingerprinting off) | On | On |
 
 Delete normal-window data any time in Settings > Privacy & Security or with
 Ctrl+Shift+Delete.
@@ -234,7 +289,7 @@ Ctrl+Shift+Delete.
 ## What works (checked by the scripts in `scripts/`)
 
 - Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
-  0.3.3. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
+  0.3.4. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
   windows (`privateBrowsingAllowed === true`); the browser starts in normal mode.
 - uBlock Origin is on and pinned by default: policy `normal_installed` +
   `private_browsing`, AddonManager `userDisabled=false`, `appDisabled=false`,
@@ -249,9 +304,10 @@ Ctrl+Shift+Delete.
   through AddonManager and reads the chrome colours: light toolbar
   `rgb(250, 246, 236)` (Warm Paper), dark toolbar `rgb(15, 29, 23)` (Night Ink).
 - Hardening prefs: DNS-over-HTTPS to Quad9 (mode 2), Resist Fingerprinting **off**
-  with targeted Fingerprinting Protection (FPP) on, Enhanced Tracking Protection
-  Strict, HTTPS-Only, unsigned add-ons allowed, no Firefox Account / telemetry /
-  studies.
+  with Firefox Standard fingerprinting protection (baseline on, full FPP off),
+  Enhanced Tracking Protection Standard (Firefox's default category, not Strict or
+  Custom), no query stripping or referrer trimming, HTTPS-Only, unsigned add-ons
+  allowed, no Firefox Account / telemetry / studies.
 - Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`,
   `privacy.clearOnShutdown_v2.*=false` (cookies/storage, cache, site settings,
   form data, history), `network.cookie.lifetimePolicy=0`,
@@ -313,10 +369,13 @@ Ctrl+Shift+Delete.
 ### What does not work, or was not verified
 
 - **Paid streaming services were not tested with an account.** Widevine works in
-  our tests (see above) and the Resist Fingerprinting setting that caused Netflix
-  "session expired" sign-outs is now off by default, but no Netflix, Spotify or
-  Disney+ account was used, so account playback is unverified. If you turn RFP
-  back on in about:config, streaming sites may reject the session again.
+  our tests (see above), Resist Fingerprinting is off by default and web content
+  settings follow Firefox Standard, but no Netflix, Spotify or Disney+ account was
+  used, so account playback is unverified. On the test PC, Netflix's server no
+  longer accepted the saved Netflix cookies (it redirected `/browse` to `/login`)
+  even with the Standard settings and the standard Firefox user agent, and the
+  cause was not found; sign in to Netflix again. If you turn RFP back on in
+  about:config, streaming sites may reject the session again.
 - **Not faster than Firefox in our benchmark.** `scripts/benchmark.mjs` ran
   headless against stock Firefox 162.0.2 on one PC: startup (1481 vs 1545 ms),
   JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) were about equal; Firefox
@@ -362,14 +421,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.3",
+  "version": "0.3.4",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.3). The manifest must
+- The launcher compares `version` with its own version (0.3.4). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -389,24 +448,48 @@ Ctrl+Shift+Delete.
   "Restart to update" closes the browser, extracts the zip over the app folder
   (skipping root `Profiles` and `updates`) and starts `Veilfinch.exe` again (the
   new launcher after an update); "Later" applies it on the next start.
+- **In-browser update UI** (`veilfinch-updates.js`, `veilfinch-update-lib.js`,
+  `veilfinch-updates.xhtml`, `veilfinch-prefs-updates.mjs`, built into
+  `browser/omni.ja`): Help menu > Check for Updates… (also in the app menu Help
+  view); an app-menu banner and "Restart to Update to <version>" label while
+  `updates\pending.txt` + `pending.zip` name a newer version; an update dialog
+  that runs `Veilfinch.exe --download-update` and shows the status and What's new;
+  a "Veilfinch Updates" group in Settings > About Veilfinch (legacy General pane
+  when `browser.settings-redesign.enabled` is off) with version, status, Check for
+  Updates, Restart to Update and What's new. The Restart buttons run
+  `Veilfinch.exe --restart-to-update` and then quit the browser cleanly.
+- **Applying is safe against a running browser**: the launcher skips the startup
+  apply while a `veilfinch-engine.exe` from its folder is running, takes a
+  per-folder mutex, waits for a running browser, refuses to touch core engine
+  files that are locked (`CanWriteCoreFiles`: veilfinch-engine.exe, xul.dll,
+  CoreMessagingXP.dll, nss3.dll, gkcodecs.dll, mozavcodec.dll), cleans
+  `updates\unpack`, keeps pending files, writes `apply deferred: …` to
+  `updates\apply.log` and reports `failed`. `--restart-to-update` closes the
+  engine, applies, writes `status.txt` `uptodate:<applied version>` and starts
+  `Veilfinch.exe` again (env `VEILFINCH_NO_RELAUNCH=1` skips the relaunch for
+  tests). Status/pending/applied files are written atomically.
 - The running `Veilfinch.exe` cannot be overwritten on Windows. When the update zip
   contains a new `Veilfinch.exe`, the launcher renames the running one to
   `Veilfinch.exe.old`, copies the new launcher into place, and deletes the `.old`
   file at the next start. If applying fails, the failure is written to
-  `updates\apply.log`, the browser reopens with the old files, and the pending zip
-  stays for a later retry.
+  `updates\apply.log`, the pending zip stays, and the browser reopens with the old
+  files.
 - Launcher helper modes: `--check-update` (writes `updates\status.txt`:
   `uptodate:<v>`, `pending:<v>` or `error:<reason>`; exit 2 on error),
   `--download-update` (background helper: same check and download, one instance;
-  safe to run on every start) and `--apply-update` (writes
-  `updates\apply-status.txt`: `applied:<v>`, `none`, `failed`). Environment
+  safe to run on every start), `--apply-update` (writes
+  `updates\apply-status.txt`: `applied:<v>`, `none`, `failed`) and
+  `--restart-to-update`. Environment
   overrides: `VEILFINCH_UPDATE_URL`, `VEILFINCH_PROFILE_DIR`,
-  `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`. The check in
+  `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`,
+  `VEILFINCH_NO_RELAUNCH=1`. The check in
   `verify-gecko.mjs` covers uptodate, bad manifest, wrong SHA-256, download,
   apply, Range resume from a half-finished part file, a corrupt part file,
   `--download-update` (uptodate; single instance through the mutex while a slow
-  download finishes), and a real HTTPS request to the live `stable.json` (the TLS
-  regression test).
+  download finishes), deferral while an engine file is locked and retry,
+  `--restart-to-update`, startup skip while an engine runs, the update UI in the
+  browser window (menus, banner, dialog with a live check, Settings group), and a
+  real HTTPS request to the live `stable.json` (the TLS regression test).
 - **Engine security updates** are detected automatically and applied manually:
   `scripts/check-engine-updates.mjs` (`npm run engine:check`) runs daily in
   `.github/workflows/engine-update-check.yml`, compares the pinned engine with the
@@ -468,7 +551,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.3.exe`) and packs `Veilfinch-Portable-0.3.3.zip` into
+`Veilfinch-Setup-0.3.4.exe`) and packs `Veilfinch-Portable-0.3.4.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -476,7 +559,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 89 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper, login state, cleanup + pins, Private window)
+node scripts/verify-gecko.mjs            # 100 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper + lock/restart, update UI, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

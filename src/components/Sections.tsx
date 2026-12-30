@@ -103,9 +103,9 @@ export function Features() {
               </div>
               <h3>Shields up before the page loads.</h3>
               <p>
-                uBlock Origin runs from the first launch, backed by Firefox’s strict Enhanced
-                Tracking Protection and real filter lists. Ads, analytics and trackers are
-                blocked on every tab — you do not have to set anything up.
+                uBlock Origin runs from the first launch with real filter lists, backed by
+                Firefox-like privacy settings in Standard mode. Ads, analytics and trackers
+                are blocked on every tab — you do not have to set anything up.
               </p>
 
               <div className="shield-demo" aria-hidden="true">
@@ -146,9 +146,10 @@ export function Features() {
               </div>
               <h3>Links, without the luggage.</h3>
               <p>
-                Newsletters, ads and social apps add tags to the links you click. ClearURLs and
-                Firefox’s query stripping remove them before the page opens, so your visit does
-                not carry a receipt.
+                Newsletters, ads and social apps add tags to the links you click. ClearURLs
+                removes them before the page opens, so your visit does not carry a receipt.
+                Firefox’s own query stripping stays off so sites that need link parameters keep
+                working.
               </p>
 
               <div className="link-demo" aria-hidden="true">
@@ -329,7 +330,7 @@ interface CompareRow {
 const COMPARE_ROWS: CompareRow[] = [
   {
     label: 'Blocks ads and trackers by default',
-    veilfinch: { kind: 'yes', text: 'uBlock Origin + strict ETP' },
+    veilfinch: { kind: 'yes', text: 'uBlock Origin + ETP Standard' },
     chrome: { kind: 'no', text: 'No, needs add-ons' },
     firefox: { kind: 'partial', text: 'Some known trackers' },
     brave: { kind: 'yes', text: 'Shields built in' },
@@ -381,9 +382,9 @@ function CompareCellView({ cell }: { cell: CompareCell }) {
 }
 
 const VF_WINS = [
-  'uBlock Origin and strict tracking protection are on from the first launch — in normal and Private windows.',
+  'uBlock Origin and tracking protection are on from the first launch — in normal and Private windows.',
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
-  'One .exe installer with Restart to update, plus an import tool for Chrome and Edge.',
+  'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome and Edge.',
   'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
   'Encrypted DNS, HTTPS-Only, fingerprinting protection and Veilfinch branding everywhere — no ad business, no account.',
 ];
@@ -535,7 +536,7 @@ const PRIVACY_CARDS = [
     number: '03',
     icon: Eraser,
     title: 'Private leaves nothing',
-    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin, ClearURLs and strict tracking protection still block ads and trackers.',
+    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin, ClearURLs and the Veilfinch start page still protect you.',
   },
 ];
 
@@ -563,7 +564,7 @@ const LIMITS = [
   {
     icon: LockKeyhole,
     title: 'DRM streaming (Netflix and similar)',
-    body: 'Paid streaming needs Widevine DRM. In our test the engine downloaded Widevine and played an encrypted demo stream, but we did not test Netflix, Spotify or Disney+ with an account. Veilfinch turns Resist Fingerprinting off by default (it causes streaming sites to report "session expired"), but check your service before you rely on it. YouTube plays.',
+    body: 'Paid streaming needs Widevine DRM. In our test the engine downloaded Widevine and played an encrypted demo stream, but we did not test Netflix, Spotify or Disney+ with an account. Veilfinch uses Firefox\'s Standard tracking protection, keeps site cookies and logins in normal windows, and turns Resist Fingerprinting off by default. On our test PC, Netflix\'s server rejected a previously saved session and asked for sign-in again, and we could not find why; sign in again if it happens to you. Check your service before you rely on it. YouTube plays.',
   },
   {
     icon: Monitor,
@@ -675,15 +676,15 @@ const FAQS = [
   },
   {
     q: 'Can I import my bookmarks and history from Chrome or Edge?',
-    a: 'Settings > General > Import browser data opens Firefox’s migration wizard. In our end-to-end test, Chrome brought bookmarks and history, and Edge brought favorites (bookmarks) and history. From Chrome on Windows the wizard also offers passwords through a CSV export; we did not test that flow. Cookies and open tabs are not offered, and Firefox or LibreWolf profiles are not listed (Firefox’s own import only runs during a profile refresh, which Veilfinch does not have). Other Chromium browsers use the same engine code but were not tested.',
+    a: 'Settings > Account and sync > Import browser data (General in the old layout) opens Firefox’s migration wizard. In our end-to-end test, Chrome brought bookmarks and history, and Edge brought favorites (bookmarks) and history. From Chrome on Windows the wizard also offers passwords through a CSV export; we did not test that flow. Cookies and open tabs are not offered, and Firefox or LibreWolf profiles are not listed (Firefox’s own import only runs during a profile refresh, which Veilfinch does not have). Other Chromium browsers use the same engine code but were not tested.',
   },
   {
     q: 'Is it really better than Chrome or Firefox?',
-    a: 'In some ways, yes: uBlock Origin and strict tracking protection are on by default and also run in Private windows, normal and Private modes are clearly separated, importing from Chrome and Edge is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), paid streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
+    a: 'In some ways, yes: uBlock Origin is on by default and runs in Private windows too, tracking protection starts in Firefox\'s Standard mode, normal and Private modes are clearly separated, importing from Chrome and Edge is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), paid streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
   },
   {
     q: 'How do updates work?',
-    a: 'Veilfinch checks veilfinch.com/updates/stable.json at start and again every 6 hours while it stays open. If a newer version exists it downloads the update in the background, checks its SHA-256, and shows a notification-area icon: Restart to update. Choose Restart and Veilfinch closes, installs the update and starts again; choose Later and it installs on the next start. If you close the browser while an update is ready, it is installed at once. Updates replace files in place, so your taskbar pin keeps working and your profile is never touched. There is no silent update while the browser stays open, and the build is not code-signed, so the HTTPS manifest and SHA-256 are the integrity check.',
+    a: 'Veilfinch checks veilfinch.com/updates/stable.json at start and again every 6 hours while it stays open. Choose Check for Updates… in the Help menu, the application menu or Settings > About Veilfinch to check at once: a small window shows whether Veilfinch is up to date and what is new, and Settings > About Veilfinch shows the version and the What\'s new list. When a newer version exists it downloads in the background, checks its SHA-256, and the Help menu, the application menu and its update banner change to Restart to Update to <version>; the notification-area icon also offers Restart to update. Choose Restart and Veilfinch closes, installs the update and starts again; choose Later and it installs on the next start. If you close the browser while an update is ready, it is installed at once. Applying waits while the browser is still running or a browser file is in use, so a failed attempt keeps the pending update for a retry, and a start that finds a browser already open applies the update on the next start. Updates replace files in place, so your taskbar pin keeps working and your profile is never touched. The first launch after setup opens Veilfinch by itself. There is no silent update while the browser stays open, and the build is not code-signed, so the HTTPS manifest and SHA-256 are the integrity check.',
   },
   {
     q: 'Can I pick a light or dark theme?',
@@ -699,7 +700,7 @@ const FAQS = [
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Resist Fingerprinting is off, DRM is forced on with Widevine updates enabled, the user agent is the standard Firefox one, normal windows keep cookies and logins when the browser closes, and the built-in update check works over HTTPS. We did not test Netflix, Spotify or Disney+ with an account, so try your service before you rely on it (if a streaming site still says session expired, sign out and in again once). Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.'
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Veilfinch uses Firefox\'s Standard tracking protection, does not strip query parameters or trim referrers, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox user agent. We could not test Netflix, Spotify or Disney+ with an account. On our test PC, Netflix\'s server no longer accepted a previously saved session (it redirected to the sign-in page) even though the sign-in page loaded normally, and we could not find the cause; if Netflix signs you out or shows a signed-out error, sign in again and tell us what happens. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.'
   },
   {
     q: 'When will version 1.0 launch?',

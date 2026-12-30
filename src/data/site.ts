@@ -20,16 +20,16 @@ export const TRUST_POINTS = [
   'Normal + Private windows',
   'uBlock Origin in Private windows too',
   'Import from Chrome & Edge',
-  'Restart to update',
+  'Check for updates, restart to update',
   'Firefox add-ons work',
   'No account needed',
 ];
 
 export const PROTOTYPE_FEATURES = [
-  'One .exe installer with Restart to update',
+  'One .exe installer with Check for Updates and Restart to update',
   'Normal windows keep history, cookies and logins',
   'Private windows keep no history or search history',
-  'uBlock Origin + strict tracking protection in both',
+  'uBlock Origin + tracking protection in both',
   'ClearURLs link cleaning',
   'Firefox add-ons from addons.mozilla.org',
   'Import from Chrome & Edge (bookmarks and history)',

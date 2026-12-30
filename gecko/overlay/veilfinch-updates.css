@@ -1,0 +1,171 @@
+/* Veilfinch update dialog and Settings > General "Veilfinch Updates" card. */
+
+:root {
+  color-scheme: light dark;
+}
+
+.vf-upd-window {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: #faf6ec;
+  color: #12211a;
+  font: message-box;
+  font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .vf-upd-window {
+    background: #0c1712;
+    color: #f5f1e6;
+  }
+}
+
+.vf-upd-dialog {
+  box-sizing: border-box;
+  padding: 22px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vf-upd-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #0c1712 0%, #1f4a35 100%);
+  border: 2px solid #d7f36a;
+  box-shadow: inset 0 0 0 5px #0c1712;
+}
+
+.vf-upd-h1 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.vf-upd-version {
+  margin: 0;
+  font-size: 12.5px;
+  opacity: 0.72;
+}
+
+.vf-upd-status {
+  margin: 8px 0 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 2.9em;
+}
+
+.vf-upd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.vf-upd-btn {
+  appearance: none;
+  border: 1px solid rgba(12, 23, 18, 0.25);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13px;
+  background: #ffffff;
+  color: #12211a;
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  .vf-upd-btn {
+    background: #172a21;
+    color: #f5f1e6;
+    border-color: rgba(245, 241, 230, 0.25);
+  }
+}
+
+.vf-upd-btn:hover:not(:disabled) {
+  border-color: #2f6b4f;
+}
+
+.vf-upd-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.vf-upd-btn.primary {
+  background: #d7f36a;
+  border-color: #b9d84b;
+  color: #12211a;
+  font-weight: 600;
+}
+
+.vf-upd-btn.primary:hover:not(:disabled) {
+  background: #c9e85a;
+}
+
+.vf-upd-notes {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(12, 23, 18, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  .vf-upd-notes {
+    border-top-color: rgba(245, 241, 230, 0.16);
+  }
+}
+
+.vf-upd-h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vf-upd-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  max-height: 118px;
+  overflow-y: auto;
+}
+
+.vf-upd-list li {
+  margin-bottom: 2px;
+}
+
+/* Settings > General card (inside about:preferences). */
+.vf-upd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 640px;
+}
+
+.vf-upd-card .vf-upd-line {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.vf-upd-card .vf-upd-sub {
+  margin: 0;
+  font-size: 12.5px;
+  opacity: 0.78;
+}
+
+.vf-upd-card .vf-upd-actions {
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+
+.vf-upd-card .vf-upd-notes {
+  margin-top: 4px;
+}
+
+.vf-upd-card .vf-upd-list {
+  max-height: none;
+}
