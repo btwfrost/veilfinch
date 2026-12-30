@@ -1,4 +1,4 @@
-VEILFINCH 0.3.8 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.9 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.8.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.9.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -139,11 +139,15 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.3.8 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.9 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
-  episode and season links on show pages lost their target. You can still
+  episode and season links on show pages lost their target. Since 0.3.9 Veilfinch
+  also removes the old bundled ClearURLs add-on from existing profiles: on the
+  first start the hidden primer uninstalls it (the 0.3.8 update no longer
+  installed it, but Firefox keeps an add-on that is already installed) and the
+  leftover clearurls.xpi is deleted from the engine folder. You can still
   install it yourself from addons.mozilla.org like any other Firefox add-on.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -213,7 +217,9 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   prompt (librewolf.webgl.prompt) is off, so pages no longer say "WebGL is
   currently disabled." until you click Allow.
   Since 0.3.8 the ClearURLs extension is no longer bundled (see the add-on list
-  above); Netflix links keep their jbv, tctx and trackId parameters again.
+  above), and since 0.3.9 it is also uninstalled from existing profiles on start:
+  0.3.8 updates left ClearURLs active, which kept breaking Netflix links. Netflix
+  links keep their jbv, tctx and trackId parameters again.
   The Netflix playback error (the play request answered UNAUTHENTICATED, then
   "session expired" and the sign-in page) still has no proven browser-side
   cause. Veilfinch sends the same cookies and headers as Firefox in our checks,
@@ -281,7 +287,8 @@ starting anything again. A start waits for an engine that is still opening
 or closing before it forwards to it or starts a new one, and after an update is
 applied on start the new launcher takes over the session. The same fix applies
 to the next update only after 0.3.8 is installed (older builds still have the old
-tray and helper code).
+tray and helper code; the 0.3.7 -> 0.3.8 update on 30 December at 10:49 UTC
+showed both restart paths in updates\apply.log, which started Veilfinch twice).
 Updates in the browser window (since 0.3.4):
   - Menu > Help > Check for Updates... (also in the application menu > Help)
     checks at once. A small window shows whether Veilfinch is up to date, the
@@ -473,7 +480,10 @@ restart (saved login, bookmark, HttpOnly login cookie with expiry, script cookie
 and localStorage), a live Private window opened through the browser that leaves no
 history or cookies, the updater (check -> download -> apply, HTTPS Range resume,
 and a real HTTPS request to the live veilfinch.com update feed),
-the automated engine security update check (scripts\check-engine-updates.mjs), the
+a profile with ClearURLs installed losing that add-on on the next launcher start
+(hidden primer, then later starts skip it), the stale clearurls.xpi being deleted
+from the engine folder, the automated engine security update check
+(scripts\check-engine-updates.mjs), the
 update UI in the browser (Help and application-menu item, app-menu "Restart to
 update" banner, update window with a live check, Settings > About Veilfinch version and
 What's new card), startup and locked-file deferral of updates, --restart-to-update
@@ -500,5 +510,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.8 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.9 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

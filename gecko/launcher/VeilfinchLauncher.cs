@@ -16,16 +16,22 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.8.0")]
-[assembly: AssemblyVersion("0.3.8.0")]
-[assembly: AssemblyInformationalVersion("0.3.8 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.9.0")]
+[assembly: AssemblyVersion("0.3.9.0")]
+[assembly: AssemblyInformationalVersion("0.3.9 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.8";
+        internal const string AppVersion = "0.3.9";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
+        // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
+        // trackId from every request and broke episode/season links and sign-in. The
+        // 0.3.8 policy no longer installs it, but Firefox keeps an add-on that is
+        // already in a profile, so profiles from older builds are cleaned below.
+        private const string LegacyClearUrlsId = "{74145f27-f039-47ce-a470-a662b129930a}";
+        private const string LegacyClearUrlsToken = "74145f27-f039-47ce-a470-a662b129930a";
 
         [STAThread]
         private static int Main(string[] args)
@@ -139,12 +145,17 @@ namespace Veilfinch
 
             string profileDir = ResolveProfileDir(appDir);
             Directory.CreateDirectory(profileDir);
+            // An in-place update adds and replaces files but never deletes files the new
+            // build dropped: remove the old ClearURLs XPI from the engine folder.
+            RemoveObsoleteBundledFiles(engineDir);
             WritePolicies(engineDir);
 
             // On the very first start, let the engine prepare the profile and install the
             // bundled add-ons hidden (headless), so the first visible window already has
-            // the Veilfinch start page and no LibreWolf first-run tabs.
-            PrimeProfileIfNeeded(engineExe, engineDir, profileDir);
+            // the Veilfinch start page and no LibreWolf first-run tabs. Existing profiles
+            // from 0.3.7 or earlier run it once more to uninstall the old ClearURLs add-on
+            // (only when no engine is running: the primer needs the profile to itself).
+            PrimeProfileIfNeeded(engineExe, engineDir, profileDir, !engineRunning);
             // The hidden primer is an engine process too: wait until every engine process
             // has ended before the visible browser starts on the same profile.
             WaitForNoEngine(engineDir, 10000);
@@ -1510,14 +1521,58 @@ namespace Veilfinch
             }
         }
 
+        // Removes files that older Veilfinch builds put in the engine folder but that are
+        // no longer part of the bundle. An in-place update only adds and replaces files.
+        private static void RemoveObsoleteBundledFiles(string engineDir)
+        {
+            try
+            {
+                string old = Path.Combine(engineDir, "distribution", "veilfinch", "extensions", "clearurls.xpi");
+                if (File.Exists(old)) File.Delete(old);
+            }
+            catch
+            {
+                // Best effort: the policy no longer points at the file either way.
+            }
+        }
+
+        // True when a profile made by 0.3.7 or earlier still has the bundled ClearURLs
+        // add-on. The 0.3.8 policy no longer installs it, but Firefox keeps an add-on that
+        // is already installed, so the hidden primer uninstalls it with AddonManager.
+        // The marker file stops the primer from running forever if the entry stays in
+        // extensions.json without the add-on file.
+        private static bool ProfileHasLegacyClearUrls(string profileDir)
+        {
+            try
+            {
+                if (File.Exists(Path.Combine(profileDir, "extensions", LegacyClearUrlsId + ".xpi"))) return true;
+                if (File.Exists(Path.Combine(profileDir, ".veilfinch-legacy-cleanup"))) return false;
+                string extJson = Path.Combine(profileDir, "extensions.json");
+                if (File.Exists(extJson))
+                {
+                    string text = File.ReadAllText(extJson, Encoding.UTF8);
+                    if (text.IndexOf(LegacyClearUrlsToken, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                }
+            }
+            catch
+            {
+                // Unreadable profile: do not start a primer for it.
+            }
+            return false;
+        }
+
         // Runs the engine hidden (headless) on a privileged helper page that quits cleanly
-        // as soon as the bundled add-ons are active. Only happens on the first start.
-        private static void PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir)
+        // as soon as the bundled add-ons are active. Runs on the first start, and once
+        // more for old profiles that still have the bundled ClearURLs add-on (the primer
+        // uninstalls it with the browser's AddonManager).
+        private static void PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool allowLegacyCleanup)
         {
             // Done only when the add-ons file exists AND prefs.js has the start-page UUID.
             // If a previous primer was killed part-way, the next start primes again.
-            if (File.Exists(Path.Combine(profileDir, "extensions.json")) &&
-                ReadStartPageUuid(Path.Combine(profileDir, "prefs.js")) != null) return;
+            bool prepared = File.Exists(Path.Combine(profileDir, "extensions.json")) &&
+                ReadStartPageUuid(Path.Combine(profileDir, "prefs.js")) != null;
+            bool legacyAddon = allowLegacyCleanup && ProfileHasLegacyClearUrls(profileDir);
+            if (prepared && !legacyAddon) return;
 
             try
             {
@@ -1543,6 +1598,19 @@ namespace Veilfinch
             catch
             {
                 // Priming is best effort; the browser still starts without it.
+            }
+            if (legacyAddon)
+            {
+                // Fallback when the primer could not remove the add-on (for example it was
+                // killed): delete the XPI file; Firefox drops an add-on whose file is gone
+                // on the next start. The marker keeps the primer from running every start.
+                try
+                {
+                    string xpi = Path.Combine(profileDir, "extensions", LegacyClearUrlsId + ".xpi");
+                    if (File.Exists(xpi)) File.Delete(xpi);
+                }
+                catch { }
+                try { File.WriteAllText(Path.Combine(profileDir, ".veilfinch-legacy-cleanup"), "done"); } catch { }
             }
         }
 

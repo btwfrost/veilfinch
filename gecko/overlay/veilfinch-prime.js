@@ -57,6 +57,31 @@
       note("AddonManager import failed: " + e);
     }
 
+    // Profiles made by 0.3.7 or earlier still have the bundled ClearURLs add-on.
+    // Its Netflix rule removed jbv, tctx and trackId from every Netflix request and
+    // broke episode/season links and sign-in. The 0.3.8 policy no longer installs it,
+    // but Firefox keeps add-ons that are already installed, so uninstall it here
+    // with the browser's own AddonManager.
+    if (AddonManager) {
+      try {
+        var legacy = await AddonManager.getAddonByID(
+          "{74145f27-f039-47ce-a470-a662b129930a}"
+        );
+        if (legacy) {
+          var legacyVersion = legacy.version || "";
+          await legacy.uninstall();
+          note("removed legacy ClearURLs " + legacyVersion);
+          try {
+            Services.prefs.setStringPref("veilfinch.prime.legacy", "removed " + legacyVersion);
+          } catch (e) {
+            // The pref is only for the checks.
+          }
+        }
+      } catch (e) {
+        note("legacy ClearURLs removal failed: " + e);
+      }
+    }
+
     var deadline = Date.now() + MAX_WAIT_MS;
     var ready = false;
     var rounds = 0;

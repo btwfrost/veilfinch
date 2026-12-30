@@ -514,7 +514,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.8/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.9/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -652,7 +652,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.8/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.9/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -689,8 +689,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.8/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.8/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.9/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.9/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1255,7 +1255,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.8', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.9', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1296,7 +1296,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.8', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.9', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1465,7 +1465,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.8',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.9',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1591,7 +1591,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.8' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.9' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1611,7 +1611,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.8',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.9',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -1734,6 +1734,8 @@ try {
       writeFileSync(join(runEngine, 'veilfinch-engine.exe'), 'fake engine');
     }
     writeFileSync(join(runEngine, 'distribution', 'policies.template.json'), JSON.stringify({ policies: {} }));
+    mkdirSync(join(runEngine, 'distribution', 'veilfinch', 'extensions'), { recursive: true });
+    writeFileSync(join(runEngine, 'distribution', 'veilfinch', 'extensions', 'clearurls.xpi'), 'old bundled add-on left by an in-place update');
     writeFileSync(join(runApp, 'marker.txt'), 'old');
     writeFileSync(join(runApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(runApp, 'updates', 'pending.txt'), '9.9.9');
@@ -1756,6 +1758,74 @@ try {
       startWhileRunning && rAfterRun.status === 0 && readAt(runApp, 'marker.txt') === 'new 9.9.9',
       `running start: exit ${rStartWhileRunning.status}, marker "${readAt(runApp, 'marker.txt')}", pending=${existsSync(join(runApp, 'updates', 'pending.zip'))}; after close: exit ${rAfterRun.status}, marker "${readAt(runApp, 'marker.txt')}"`
     );
+    check(
+      'Launcher deletes the old bundled clearurls.xpi from the engine folder on start (an in-place update never deletes dropped files)',
+      !existsSync(join(runEngine, 'distribution', 'veilfinch', 'extensions', 'clearurls.xpi')),
+      `exists after start=${existsSync(join(runEngine, 'distribution', 'veilfinch', 'extensions', 'clearurls.xpi'))}`
+    );
+  }
+
+  /* 12b. A profile made by 0.3.7 or earlier still has the bundled ClearURLs add-on: the
+   * 0.3.8 policy stopped installing it, but Firefox keeps an add-on that is already
+   * installed. The launcher must run the hidden primer once to uninstall it with
+   * AddonManager (and delete the add-on file), and the next start must skip the primer. */
+  try {
+    const amoXpi = join(updateWork, 'clearurls.xpi');
+    let xpiOk = false;
+    try {
+      const r = spawnSync('curl', ['-sSL', '-m', '90', '-o', amoXpi, 'https://addons.mozilla.org/firefox/downloads/latest/clearurls/latest.xpi'], { windowsHide: true, encoding: 'utf8' });
+      xpiOk = r.status === 0 && existsSync(amoXpi) && statSync(amoXpi).size > 100000;
+    } catch {
+      xpiOk = false;
+    }
+    if (!xpiOk) {
+      note('Legacy ClearURLs cleanup check', 'skipped: could not download ClearURLs from addons.mozilla.org');
+    } else {
+      const legacyProfile = mkdtempSync(join(tmpdir(), 'vf-verify-legacy-'));
+      const legacyRead = (name) => { try { return readFileSync(join(legacyProfile, name), 'utf8'); } catch { return ''; } };
+      const legacyPrepare = () => {
+        const started = Date.now();
+        const r = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: legacyProfile } });
+        return { status: r.status, ms: Date.now() - started };
+      };
+      const first = legacyPrepare();
+      const second = legacyPrepare();
+      mkdirSync(join(legacyProfile, 'extensions'), { recursive: true });
+      // Firefox installs an XPI dropped into the profile extensions folder on the next
+      // start, the same way 0.3.7's launcher installed the bundled ClearURLs.
+      copyFileSync(amoXpi, join(legacyProfile, 'extensions', CLEARURLS_ID + '.xpi'));
+      const legacySession = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', legacyProfile] } } } });
+      let oldAddon = null;
+      try {
+        await sleep(3000);
+        await wd('POST', `/session/${legacySession.sessionId}/moz/context`, { context: 'chrome' });
+        const res = await wd('POST', `/session/${legacySession.sessionId}/execute/async`, {
+          script: 'const cb = arguments[arguments.length - 1]; (async () => { const AddonManager = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager; const a = await AddonManager.getAddonByID("' + CLEARURLS_ID + '"); cb({ ok: true, v: a ? { active: a.isActive, version: a.version } : null }); })().catch(e => cb({ ok: false, e: String(e) }));',
+          args: [],
+        });
+        oldAddon = res.ok ? res.v : null;
+      } finally {
+        try { await wd('DELETE', `/session/${legacySession.sessionId}`); } catch {}
+        await sleep(1200);
+      }
+      const hadAddon = !!oldAddon && oldAddon.active === true && existsSync(join(legacyProfile, 'extensions', CLEARURLS_ID + '.xpi')) && legacyRead('extensions.json').includes('74145f27');
+      const cleanup = legacyPrepare();
+      const legacyPrefs = legacyRead('prefs.js');
+      const removed =
+        !existsSync(join(legacyProfile, 'extensions', CLEARURLS_ID + '.xpi')) &&
+        !legacyRead('extensions.json').includes('74145f27') &&
+        /veilfinch\.prime\.legacy", "removed 1\./.test(legacyPrefs) &&
+        existsSync(join(legacyProfile, '.veilfinch-legacy-cleanup'));
+      const again = legacyPrepare();
+      check(
+        'Legacy profile: the bundled ClearURLs add-on is uninstalled on start (hidden primer), and later starts skip the primer again',
+        first.status === 0 && second.status === 0 && hadAddon && cleanup.status === 0 && removed && again.status === 0 && again.ms < 5000,
+        `addon before=${JSON.stringify(oldAddon)}, cleanup exit ${cleanup.status} (${cleanup.ms} ms), removed=${removed}, next start ${again.ms} ms`
+      );
+      try { rmSync(legacyProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
+    }
+  } catch (error) {
+    check('Legacy ClearURLs cleanup check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
   /* 13. Cleanup of old LibreWolf branding on start: engine\librewolf.ico, engine\librewolf.exe,

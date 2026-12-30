@@ -11,15 +11,14 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.8";
+  const APP_VERSION = "0.3.9";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
-    "ClearURLs is no longer bundled. Its Netflix rule removed the jbv, tctx and trackId parameters from every Netflix link and request, which broke episode and season links on show pages. uBlock Origin and Firefox's own privacy settings do the blocking; Veilfinch does not rewrite links.",
-    "Fixed the first window closing by itself after an update: the tray icon no longer closes or restarts the browser when you close it yourself; the tray icon and the browser menu now use one restart helper, so the browser starts only once; a new launch waits for a browser that is still opening or closing.",
-    "After Veilfinch applies an update on start, the new launcher takes over the session.",
-    "Includes 0.3.7: the update UI only offers \"Restart to Update\" when the downloaded update has its checksum file; the launcher checks every update redirect before it contacts the new address.",
-    "Includes 0.3.6: WebGL 1 and WebGL 2 work like Firefox on every profile, and updates check the zip's SHA-256 again before unpacking and reject zip-slip paths.",
-    "Normal windows keep cookies and site logins after restart or close; Private windows still keep nothing.",
+    "ClearURLs is now removed from existing profiles too. The 0.3.8 update stopped installing it, but Firefox keeps an add-on that is already installed, so profiles made by 0.3.7 or earlier still ran ClearURLs. Its Netflix rule removed jbv, tctx and trackId from every Netflix request, so Netflix still lost episode and season links and signed you out. On the first start of 0.3.9 Veilfinch uninstalls ClearURLs from the profile and deletes the old clearurls.xpi from the app folder.",
+    "Restart to update no longer opens the browser and closes it again: the 0.3.7 to 0.3.8 update still ran the old 0.3.7 tray and helper code once, which started Veilfinch twice. From 0.3.8 onward one helper closes, applies and starts again, and a late helper leaves a running browser open.",
+    "Cookies are kept: Normal windows save cookies with their expiry date, the keep-cookies settings are on, and bounce tracking protection runs in its dry-run mode, so it does not remove cookies.",
+    "Netflix with an account is still not tested here (no account). After this update, sign in to Netflix once more: cookies set while ClearURLs was active may be stale.",
+    "Includes 0.3.8 and earlier: the update UI and launcher require pending.sha256 and check every redirect; WebGL works like Firefox on every profile; updates re-check the zip SHA-256 and reject zip-slip paths and oversized files.",
   ];
 
   function compareVersions(a, b) {
