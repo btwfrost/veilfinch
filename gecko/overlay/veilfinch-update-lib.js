@@ -11,13 +11,13 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.6";
+  const APP_VERSION = "0.3.7";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
-    "Netflix and other WebGL sites work on a fresh profile: LibreWolf's per-site WebGL permission prompt is off, so WebGL 1 and WebGL 2 work like Firefox without clicking Allow.",
-    "WebGL was blocked until allowed by hand (the cause of the Netflix playback error on a fresh profile), and the 0.3.4 updater bug could replace engine files while the browser was running; both are fixed.",
-    "Updates check the downloaded file's SHA-256 again before unpacking, refuse unsafe archive paths, and reject update requests that redirect away from HTTPS.",
-    "Existing profiles get the WebGL fix on the next start, keep their cookies and sign-ins, and old Strict tracking-protection values are cleaned up automatically.",
+    "The update UI only offers \"Restart to Update\" when the downloaded update has its checksum file, so it never offers an update the launcher would refuse.",
+    "The launcher checks every update redirect before it contacts the new address; it never follows a redirect to plain http or a URL with a user name.",
+    "After an update is applied, the status line shows the installed version as up to date.",
+    "Includes 0.3.6: WebGL 1 and WebGL 2 work like Firefox on every profile (LibreWolf's per-site WebGL permission prompt is off, the browser-side cause found for the Netflix playback error), and updates check the zip's SHA-256 again before unpacking and reject zip-slip paths.",
     "Web pages use the engine's Standard settings: Firefox defaults for referrers, query parameters, beacons and redirect prompts.",
     "Normal windows keep cookies and site logins after restart or close; Private windows still keep nothing.",
   ];
@@ -107,6 +107,10 @@ var VeilfinchUpdateLib = (function () {
       const version = await readTextFile(joinPath(dir, "pending.txt"));
       if (!version || !/^[0-9]+(\.[0-9]+)*$/.test(version)) return null;
       if (!(await IOUtils.exists(joinPath(dir, "pending.zip")))) return null;
+      // The launcher refuses a pending zip without a valid checksum file, so the UI
+      // must not offer "Restart to Update" for one either.
+      const sha = await readTextFile(joinPath(dir, "pending.sha256"));
+      if (!sha || !/^[0-9a-fA-F]{64}$/.test(sha)) return null;
       return compareVersions(version, APP_VERSION) > 0 ? version : null;
     } catch (e) {
       return null;

@@ -1,4 +1,4 @@
-VEILFINCH 0.3.6 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.7 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.6.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.7.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -140,7 +140,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.6 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.7 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -204,14 +204,16 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   still readable.
   Since 0.3.6 WebGL works like Firefox: LibreWolf's per-site WebGL permission
   prompt (librewolf.webgl.prompt) is off, so pages no longer say "WebGL is
-  currently disabled." until you click Allow. That prompt was why Netflix
-  playback failed with an error code on a fresh profile until WebGL was allowed
-  by hand. The sign-outs seen on the test PC on 30 December happened while the
-  old 0.3.4 updater was trying to replace locked engine files during a running
-  session (updates\apply.log shows the locked xul.dll failures) and while the
-  old 0.3.2 user agent still carried an extra Veilfinch token; both are fixed in
-  0.3.5 and 0.3.6. Netflix was not tested with an account in this build (no test
-  account). On our test PC Netflix's server had already revoked the saved
+  currently disabled." until you click Allow. That prompt is the browser-side
+  cause found for the Netflix playback error on a fresh profile: the error was
+  reported while WebGL was blocked, and the profile only allowed WebGL by hand
+  later. The sign-outs seen on the test PC on 30 December 04:27-04:29 UTC
+  happened while the old 0.3.4 updater was trying to replace locked engine files
+  during a running session (updates\apply.log shows the locked xul.dll failures)
+  and while the old 0.3.2 user agent still carried an extra Veilfinch token; both
+  are fixed in 0.3.3 and 0.3.5. This matches the logs and timestamps; it was not
+  proven with an account test. Netflix was not tested with an account in this
+  build (no test account). On our test PC Netflix's server had already revoked the saved
   cookies (it sent the browser back to the sign-in page in Veilfinch and in stock
   Firefox), so sign in again after updating; the sign-in page itself loads
   normally, DRM/Widevine is on and WebGL 1 and 2 work. Account playback itself
@@ -242,7 +244,11 @@ or 1.3 with normal certificate checks. If a newer version exists the helper
 downloads the update ZIP, checks its SHA-256 and marks it pending. Since 0.3.6 the launcher saves that
 checksum and checks the zip again before unpacking; a missing, altered or corrupt
 zip is refused and dropped, archive paths that try to leave the unpack folder are
-rejected, and update requests that redirect away from HTTPS fail. An interrupted
+rejected, and update requests that redirect away from HTTPS fail. Since 0.3.7 the
+launcher checks every redirect target before it contacts it (no plain http and no
+URL with a user name), the in-browser update UI offers "Restart to Update" only
+when pending.sha256 is present as well, and a successful apply sets status.txt to
+uptodate:<version>. An interrupted
 download continues from the partial file on the next start (HTTP Range), so a slow
 line does not start again from zero. The helper keeps going if you close the
 browser early and the next start installs the finished update automatically.
@@ -444,7 +450,9 @@ update UI in the browser (Help and application-menu item, app-menu "Restart to
 update" banner, update window with a live check, Settings > About Veilfinch version and
 What's new card), startup and locked-file deferral of updates, --restart-to-update,
 and Widevine DRM with a direct launch (no WebDriver): the CDM downloads and the key
-system is granted. Import is tested separately by scripts\verify-import.mjs (real
+system is granted. The updater hardening is tested too (tampered pending zip,
+zip-slip archive, redirects to plain http, manifest URL with a user name). Import
+is tested separately by scripts\verify-import.mjs (real
 wizard against synthetic Chrome and Edge profiles) and speed by
 scripts\benchmark.mjs; results are in the project README.md.
 
@@ -462,5 +470,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.6 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.7 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

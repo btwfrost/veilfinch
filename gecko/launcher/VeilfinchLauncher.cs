@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.6.0")]
-[assembly: AssemblyVersion("0.3.6.0")]
-[assembly: AssemblyInformationalVersion("0.3.6 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.7.0")]
+[assembly: AssemblyVersion("0.3.7.0")]
+[assembly: AssemblyInformationalVersion("0.3.7 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.6";
+        internal const string AppVersion = "0.3.7";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -812,30 +812,80 @@ namespace Veilfinch
         }
 
         // https only; plain http is allowed just for loopback addresses (local tests).
+        // Addresses with a user name (http://user:pass@host/) are never allowed.
         private static bool IsAllowedUpdateUri(Uri uri)
         {
             if (uri == null) return false;
+            if (!string.IsNullOrEmpty(uri.UserInfo)) return false;
             if (uri.Scheme == Uri.UriSchemeHttps) return true;
             return uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
         }
 
-        private static string HttpGetString(string url, int timeoutMs)
+        private static HttpWebRequest MakeUpdateRequest(Uri uri, int timeoutMs, long rangeStart)
         {
-            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.Timeout = timeoutMs;
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(uri);
+            req.Timeout = Math.Min(timeoutMs, 30000);
             req.ReadWriteTimeout = timeoutMs;
             req.UserAgent = "Veilfinch-Updater/" + AppVersion;
-            req.AllowAutoRedirect = true;
+            // Redirects are followed by hand so every target is checked BEFORE it is contacted.
+            req.AllowAutoRedirect = false;
             req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
-            using (WebResponse resp = req.GetResponse())
+            if (rangeStart > 0) req.AddRange(rangeStart);
+            return req;
+        }
+
+        // Opens an update URL (manifest or zip) and follows at most 5 redirects. Each
+        // Location is checked with IsAllowedUpdateUri before the next request is made, so
+        // the launcher never contacts a plain-http, user-name or other disallowed address.
+        // A 416 answer is returned to the caller so a resume probe can treat it as done.
+        private static HttpWebResponse OpenUpdateResponse(Uri uri, int timeoutMs, long rangeStart)
+        {
+            Uri current = uri;
+            if (!IsAllowedUpdateUri(current)) throw new IOException("Update address is not allowed.");
+            for (int hop = 0; hop <= 5; hop++)
             {
-                // Do not follow a redirect from https to plain http or another unsafe target.
-                if (!IsAllowedUpdateUri(resp.ResponseUri)) throw new IOException("Update request was redirected to an insecure address.");
-                using (Stream s = resp.GetResponseStream())
-                using (StreamReader reader = new StreamReader(s, Encoding.UTF8))
+                HttpWebRequest req = MakeUpdateRequest(current, timeoutMs, rangeStart);
+                HttpWebResponse resp;
+                try
                 {
-                    return reader.ReadToEnd();
+                    resp = (HttpWebResponse)req.GetResponse();
                 }
+                catch (WebException ex)
+                {
+                    HttpWebResponse errResp = ex.Response as HttpWebResponse;
+                    if (errResp != null && errResp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) return errResp;
+                    throw;
+                }
+                int code = (int)resp.StatusCode;
+                if (code >= 300 && code < 400)
+                {
+                    string location = resp.Headers[HttpResponseHeader.Location];
+                    resp.Close();
+                    Uri next;
+                    if (string.IsNullOrEmpty(location) || !Uri.TryCreate(current, location, out next) || !IsAllowedUpdateUri(next))
+                    {
+                        throw new IOException("Update request was redirected to an insecure address.");
+                    }
+                    current = next;
+                    continue;
+                }
+                if (!IsAllowedUpdateUri(resp.ResponseUri))
+                {
+                    resp.Close();
+                    throw new IOException("Update request was redirected to an insecure address.");
+                }
+                return resp;
+            }
+            throw new IOException("Update request had too many redirects.");
+        }
+
+        private static string HttpGetString(string url, int timeoutMs)
+        {
+            using (HttpWebResponse resp = OpenUpdateResponse(new Uri(url), timeoutMs, 0))
+            using (Stream s = resp.GetResponseStream())
+            using (StreamReader reader = new StreamReader(s, Encoding.UTF8))
+            {
+                return reader.ReadToEnd();
             }
         }
 
@@ -849,23 +899,19 @@ namespace Veilfinch
             {
                 try { FileInfo fi = new FileInfo(path); if (fi.Exists) existing = fi.Length; } catch { existing = 0; }
             }
-            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.Timeout = 30000;
-            req.ReadWriteTimeout = timeoutMs;
-            req.UserAgent = "Veilfinch-Updater/" + AppVersion;
-            req.AllowAutoRedirect = true;
-            if (existing > 0) req.AddRange(existing);
-            try
+            using (HttpWebResponse resp = OpenUpdateResponse(new Uri(url), timeoutMs, existing))
             {
-                using (WebResponse resp = req.GetResponse())
+                if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
                 {
-                    if (!IsAllowedUpdateUri(resp.ResponseUri)) throw new IOException("Update download was redirected to an insecure address.");
+                    // The part file is already as large as the file on the server; the
+                    // SHA-256 check in CheckForUpdate decides whether it is complete.
+                    return;
+                }
                 using (Stream s = resp.GetResponseStream())
                 {
                     // Only 206 Partial Content continues the part file; any other answer
                     // (for example a server that ignores Range) starts the file again.
-                    HttpWebResponse httpResp = resp as HttpWebResponse;
-                    bool append = existing > 0 && httpResp != null && httpResp.StatusCode == HttpStatusCode.PartialContent;
+                    bool append = existing > 0 && resp.StatusCode == HttpStatusCode.PartialContent;
                     using (FileStream fs = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None))
                     {
                         byte[] buffer = new byte[65536];
@@ -876,19 +922,6 @@ namespace Veilfinch
                         }
                     }
                 }
-                }
-            }
-            catch (WebException ex)
-            {
-                HttpWebResponse hr = ex.Response as HttpWebResponse;
-                if (existing > 0 && hr != null && hr.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
-                {
-                    // The part file is already as large as the file on the server; the
-                    // SHA-256 check in CheckForUpdate decides whether it is complete.
-                    try { hr.Close(); } catch { }
-                    return;
-                }
-                throw;
             }
         }
 
@@ -1143,6 +1176,7 @@ namespace Veilfinch
                     try { File.Delete(Path.Combine(updatesDir, "pending.sha256")); } catch { }
                     WriteTextAtomic(Path.Combine(updatesDir, "applied.txt"),
                         version + " " + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+                    try { WriteTextAtomic(Path.Combine(updatesDir, "status.txt"), "uptodate:" + version); } catch { }
                     File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " applied " + version + Environment.NewLine);
                     return true;
                 }

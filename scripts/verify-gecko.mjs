@@ -106,6 +106,15 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Accept-Ranges': 'bytes', 'Content-Length': zipBytes.length });
     return res.end(zipBytes);
   }
+  // 0.3.7: redirects to a plain-http host must be refused before that host is contacted.
+  if (url.pathname === '/redirect.zip') {
+    res.writeHead(302, { Location: 'http://example.com/update.zip' });
+    return res.end();
+  }
+  if (url.pathname === '/updates/redirect-manifest.json') {
+    res.writeHead(302, { Location: 'http://example.com/update-manifest.json' });
+    return res.end();
+  }
   const html = (body, headers = {}) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
     res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Veilfinch test</title></head><body>${body}</body></html>`);
@@ -496,7 +505,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.6/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.7/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -567,6 +576,15 @@ try {
     mkdirSync(stageUpdates, { recursive: true });
     writeFileSync(join(stageUpdates, 'pending.txt'), '9.9.9');
     writeFileSync(join(stageUpdates, 'pending.zip'), 'fake');
+    // 0.3.7: the launcher refuses a pending zip without pending.sha256, so the UI
+    // must not offer the update without it either.
+    const menuNoSha = await chromeEval('await window.VeilfinchUpdates.refresh(); return document.getElementById("menu_checkUpdates").getAttribute("label");');
+    check(
+      'Without pending.sha256 the UI does not offer "Restart to Update"',
+      menuNoSha === 'Check for Updates\u2026',
+      String(menuNoSha)
+    );
+    writeFileSync(join(stageUpdates, 'pending.sha256'), 'a'.repeat(64));
     const menuPending = await chromeEval(
       `await window.VeilfinchUpdates.refresh();
        PanelUI.show();
@@ -593,6 +611,7 @@ try {
     );
     rmSync(join(stageUpdates, 'pending.txt'), { force: true });
     rmSync(join(stageUpdates, 'pending.zip'), { force: true });
+    rmSync(join(stageUpdates, 'pending.sha256'), { force: true });
     const menuAfter = await chromeEval('await window.VeilfinchUpdates.refresh(); return document.getElementById("menu_checkUpdates").getAttribute("label");');
     check('Help menu returns to "Check for Updates…" after the pending update is gone', menuAfter === 'Check for Updates\u2026', String(menuAfter));
 
@@ -624,7 +643,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.6/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.7/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -661,8 +680,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.6/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.6/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.7/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.7/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1216,13 +1235,14 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.6', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.7', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
     updateDelay['/updates/slow-good.json'] = 1500;
     updateManifests['/updates/nosha.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/update.zip`, notes: 'test update without checksum' });
     updateManifests['/updates/badurl.json'] = JSON.stringify({ version: '9.9.9', url: 'http://example.com/update.zip', sha256: sha, notes: 'test update with plain http url' });
+    updateManifests['/updates/redirect-zip.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/redirect.zip`, sha256: sha, notes: 'test update whose zip redirects to plain http' });
     // Must be async: the update manifest is served by this same Node process, so the
     // event loop has to stay free while the launcher runs.
     const runUpd = (args, manifest) =>
@@ -1256,7 +1276,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.6', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.7', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1270,6 +1290,49 @@ try {
       'Updater: plain-http URL outside loopback is rejected as bad-manifest',
       rBadUrl.status === 2 && readTxt('updates/status.txt') === 'error:bad-manifest' && !existsSync(join(fakeApp, 'updates', 'pending.zip')),
       `exit ${rBadUrl.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
+    const rRedirManifest = await runUpd(['--check-update'], 'redirect-manifest.json');
+    check(
+      'Updater: a manifest redirect to a plain-http host is refused',
+      rRedirManifest.status === 2 && /^error:/.test(readTxt('updates/status.txt')) && /redirected|insecure/i.test(readTxt('updates/status.txt')) && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
+      `exit ${rRedirManifest.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
+    const rRedirZip = await runUpd(['--check-update'], 'redirect-zip.json');
+    check(
+      'Updater: a zip redirect to a plain-http host is refused and leaves nothing pending',
+      rRedirZip.status === 2 && /^error:/.test(readTxt('updates/status.txt')) && /redirected|insecure/i.test(readTxt('updates/status.txt')) && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')) && !existsSync(join(fakeApp, 'updates', 'pending.zip.part')),
+      `exit ${rRedirZip.status}, status "${readTxt('updates/status.txt')}"`
+    );
+
+    // 0.3.7: a manifest URL with a user name is rejected before any request is made.
+    const noCredUrl = `http://user:pass@127.0.0.1:${server.address().port}/updates/good.json`;
+    const rUserInfo = await new Promise((resolve) => {
+      const child = spawn(fakeExe, ['--check-update'], {
+        windowsHide: true,
+        env: { ...process.env, VEILFINCH_UPDATE_URL: noCredUrl, VEILFINCH_NO_TRAY: '1' },
+      });
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+      }, 40000);
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ status: code });
+      });
+      child.on('error', () => {
+        clearTimeout(timer);
+        resolve({ status: -1 });
+      });
+    });
+    check(
+      'Updater: a manifest URL with a user name is rejected as bad-manifest',
+      rUserInfo.status === 2 && readTxt('updates/status.txt') === 'error:bad-manifest' && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
+      `exit ${rUserInfo.status}, status "${readTxt('updates/status.txt')}"`
     );
 
     const rBad = await runUpd(['--check-update'], 'bad.json');
@@ -1289,7 +1352,7 @@ try {
     const rApply = await runUpd(['--apply-update'], 'good.json');
     check(
       'Updater: applies the pending update over the app files',
-      rApply.status === 0 && readTxt('updates/apply-status.txt') === 'applied:9.9.9' && readTxt('marker.txt') === 'new 9.9.9' && readTxt('engine/updater-probe.txt') === 'applied' && readTxt('updates/applied.txt').startsWith('9.9.9') && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
+      rApply.status === 0 && readTxt('updates/apply-status.txt') === 'applied:9.9.9' && readTxt('marker.txt') === 'new 9.9.9' && readTxt('engine/updater-probe.txt') === 'applied' && readTxt('updates/applied.txt').startsWith('9.9.9') && readTxt('updates/status.txt') === 'uptodate:9.9.9' && !existsSync(join(fakeApp, 'updates', 'pending.zip')) && !existsSync(join(fakeApp, 'updates', 'pending.txt')),
       `exit ${rApply.status}, status "${readTxt('updates/apply-status.txt')}", marker "${readTxt('marker.txt')}"`
     );
     check(
@@ -1382,7 +1445,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.6',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.7',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1508,7 +1571,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.6' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.7' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1528,7 +1591,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.6',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.7',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
