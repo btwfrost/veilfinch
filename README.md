@@ -18,14 +18,39 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.4) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.5) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `b848467172bb43f24568f040e9edc3488a736e6fd1cf846b7e438fa64defc22c` |
-| `Veilfinch-Portable.zip` | `e975f0de3389436907c5b35ff4ff13641668d638e9b51bd3d65f5b3f8c31bcb1` |
-| `Veilfinch-Update.zip` | `f4045b03822ad395ec9ee47dc3ee5dfb86c3fb4b525f6c41086c1fcf447ceaa5` |
+| `Veilfinch-Setup.exe` | `6e2cc3faa8500c23d3fb44f6b3ebc086e43877c6267de1632178858d93082a43` |
+| `Veilfinch-Portable.zip` | `736e767402a0d02a6d284591c45d4e9f6d19bac1aae7ea31307904251edc857e` |
+| `Veilfinch-Update.zip` | `e1af2af54a8de8ae6729aefa9c14a4640951c6f7e6c5286c5af42664347470d8` |
+
+## What is new in 0.3.5
+
+- **Check for Updates gives the right answer at once.** Only one update helper
+  runs per app folder now, and a helper started later (a click on Check for
+  Updates during the start-up check) waits for the running one and then writes
+  the fresh result, or `pending:<version>` when the update is already
+  downloaded. The browser UI accepts only a `status.txt` written by that check,
+  so an old "up to date" line or a false error is not shown.
+- **A stale update can no longer downgrade a newer install.** Before applying,
+  the launcher compares the pending version with its own; a pending update that
+  is not newer (for example left over from before a manual install of a newer
+  Setup) is dropped, logged as `apply skipped`, and `status.txt` is set to
+  `uptodate:<installed version>`.
+- **Honest tracking-protection wording.** Enhanced Tracking Protection stays on
+  the Standard category (not Strict, not Custom). In this engine build the
+  tracking-protection lists are off at Standard, as the LibreWolf base sets
+  them, so **uBlock Origin** does the list-based blocking (in normal and Private
+  windows) and ClearURLs cleans links. Total Cookie Protection, bounce tracking
+  protection mode 3 and baseline fingerprinting protection stay on. The site,
+  README and docs now say this plainly instead of claiming Firefox's
+  tracking-protection lists are active.
+- Everything from 0.3.4 (update menu items, update dialog, Restart to Update,
+  Settings > About Veilfinch, automatic open after setup, Standard web content
+  defaults, cookies kept on close) is included.
 
 ## What is new in 0.3.4
 
@@ -56,16 +81,16 @@ these SHA-256 checksums:
   open Veilfinch" first and then starts the browser (silent installs launch too,
   unless `--no-launch` is given). 0.3.3 started the browser before its dialog and
   could close it when the dialog was acknowledged.
-- **More pages render like Firefox (Netflix, streaming and complex sites).** Web
-  pages now get Firefox's Standard content-blocking settings instead of
-  LibreWolf's stricter ones: Enhanced Tracking Protection category Standard (not
-  Strict, not Custom), Firefox's query-parameter stripping is off (ClearURLs
-  still removes tracking parameters), Referer is sent as in Firefox
-  (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the temporary-redirect
-  prompt are off, sendBeacon is enabled, subresource HTTP auth is allowed and
-  bounce tracking protection and cookies use Firefox's defaults (mode 3, Total
-  Cookie Protection). Resist Fingerprinting stays off; fingerprinting protection
-  is Firefox's Standard baseline (full FPP off). uBlock Origin and ClearURLs still
+- **Web content uses the engine's Standard settings instead of LibreWolf's
+  stricter ones.** Enhanced Tracking Protection category is Standard (not
+  Strict, not Custom). In this engine build the tracking-protection lists are
+  off at Standard, as the LibreWolf base sets them; Total Cookie Protection and
+  bounce tracking protection mode 3 are on. Firefox's query-parameter stripping
+  is off (ClearURLs still removes tracking parameters), Referer is sent as in
+  Firefox (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the
+  temporary-redirect prompt are off, sendBeacon is enabled and subresource HTTP
+  auth is allowed. Resist Fingerprinting stays off; fingerprinting protection is
+  the engine's Standard baseline (full FPP off). uBlock Origin and ClearURLs
   block ads, trackers and tracking parameters in normal and Private windows.
 - **Normal windows keep cookies on restart or close.** Besides clean-on-shutdown
   being off, the launcher now also writes
@@ -281,7 +306,7 @@ on first run.
 | Saved passwords / bookmarks | Kept | Kept, available on request |
 | Search suggestions | On (DuckDuckGo) | Off |
 | uBlock Origin, ClearURLs, Veilfinch Start | Active | Active |
-| ETP Standard (Firefox defaults), HTTPS-Only, DoH (Quad9), baseline fingerprinting protection (Resist Fingerprinting off) | On | On |
+| ETP category Standard (engine defaults: lists off, Total Cookie Protection on), HTTPS-Only, DoH (Quad9), baseline fingerprinting protection (Resist Fingerprinting off); list blocking by uBlock Origin | On | On |
 
 Delete normal-window data any time in Settings > Privacy & Security or with
 Ctrl+Shift+Delete.
@@ -289,7 +314,7 @@ Ctrl+Shift+Delete.
 ## What works (checked by the scripts in `scripts/`)
 
 - Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
-  0.3.4. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
+  0.3.5. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
   windows (`privateBrowsingAllowed === true`); the browser starts in normal mode.
 - uBlock Origin is on and pinned by default: policy `normal_installed` +
   `private_browsing`, AddonManager `userDisabled=false`, `appDisabled=false`,
@@ -305,9 +330,11 @@ Ctrl+Shift+Delete.
   `rgb(250, 246, 236)` (Warm Paper), dark toolbar `rgb(15, 29, 23)` (Night Ink).
 - Hardening prefs: DNS-over-HTTPS to Quad9 (mode 2), Resist Fingerprinting **off**
   with Firefox Standard fingerprinting protection (baseline on, full FPP off),
-  Enhanced Tracking Protection Standard (Firefox's default category, not Strict or
-  Custom), no query stripping or referrer trimming, HTTPS-Only, unsigned add-ons
-  allowed, no Firefox Account / telemetry / studies.
+  Enhanced Tracking Protection category Standard (not Strict or Custom; in this
+  engine build the tracking-protection lists are off, Total Cookie Protection
+  on; uBlock Origin does list blocking), no query stripping or referrer
+  trimming, HTTPS-Only, unsigned add-ons allowed, no Firefox Account / telemetry
+  / studies.
 - Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`,
   `privacy.clearOnShutdown_v2.*=false` (cookies/storage, cache, site settings,
   form data, history), `network.cookie.lifetimePolicy=0`,
@@ -421,14 +448,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.4",
+  "version": "0.3.5",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.4). The manifest must
+- The launcher compares `version` with its own version (0.3.5). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -463,8 +490,9 @@ Ctrl+Shift+Delete.
   per-folder mutex, waits for a running browser, refuses to touch core engine
   files that are locked (`CanWriteCoreFiles`: veilfinch-engine.exe, xul.dll,
   CoreMessagingXP.dll, nss3.dll, gkcodecs.dll, mozavcodec.dll), cleans
-  `updates\unpack`, keeps pending files, writes `apply deferred: …` to
-  `updates\apply.log` and reports `failed`. `--restart-to-update` closes the
+  `updates\unpack`, keeps pending files, writes   `apply deferred: …` to
+  `updates\apply.log` and reports `failed`. A pending version that is not newer
+  than the app is dropped (`apply skipped`), never applied. `--restart-to-update` closes the
   engine, applies, writes `status.txt` `uptodate:<applied version>` and starts
   `Veilfinch.exe` again (env `VEILFINCH_NO_RELAUNCH=1` skips the relaunch for
   tests). Status/pending/applied files are written atomically.
@@ -476,7 +504,9 @@ Ctrl+Shift+Delete.
   files.
 - Launcher helper modes: `--check-update` (writes `updates\status.txt`:
   `uptodate:<v>`, `pending:<v>` or `error:<reason>`; exit 2 on error),
-  `--download-update` (background helper: same check and download, one instance;
+  `--download-update` (background helper: same check and download, one helper
+  per app folder through a per-folder mutex; a second helper waits up to 180 s
+  for the first and then writes `pending:<v>`, or a fresh check result;
   safe to run on every start), `--apply-update` (writes
   `updates\apply-status.txt`: `applied:<v>`, `none`, `failed`) and
   `--restart-to-update`. Environment
@@ -551,7 +581,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.4.exe`) and packs `Veilfinch-Portable-0.3.4.zip` into
+`Veilfinch-Setup-0.3.5.exe`) and packs `Veilfinch-Portable-0.3.5.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -559,7 +589,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 100 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper + lock/restart, update UI, login state, cleanup + pins, Private window)
+node scripts/verify-gecko.mjs            # 102 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper + lock/restart + stale-pending guard, update UI, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

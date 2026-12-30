@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.4.0")]
-[assembly: AssemblyVersion("0.3.4.0")]
-[assembly: AssemblyInformationalVersion("0.3.4 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.5.0")]
+[assembly: AssemblyVersion("0.3.5.0")]
+[assembly: AssemblyInformationalVersion("0.3.5 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.4";
+        internal const string AppVersion = "0.3.5";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -347,24 +347,35 @@ namespace Veilfinch
 
         // Background helper mode: checks the feed and downloads a newer update on its own,
         // so a slow download is not cut off when the browser closes. Only one helper runs
-        // at a time (named mutex). The result is written to updates\status.txt.
+        // per app folder (named mutex). The result is written to updates\status.txt.
         private static int RunDownloadUpdate(string appDir)
         {
             Mutex mutex = null;
             bool owned = false;
             try
             {
-                mutex = new Mutex(true, "Local\\VeilfinchUpdater", out owned);
+                mutex = new Mutex(false, "Local\\VeilfinchUpdater_" + AppPathHash(appDir));
+                try { owned = mutex.WaitOne(180000); }
+                catch (AbandonedMutexException) { owned = true; }
             }
             catch
             {
-                // Abandoned or unavailable mutex: run without it rather than skip the update.
+                // Unavailable mutex: run without it rather than skip the update.
                 owned = true;
+                mutex = null;
             }
-            if (!owned) return 0;
             try
             {
-                if (ReadPendingNewerVersion(appDir) != null) return 0;
+                // An update that is already downloaded wins over a new check. Write its
+                // status again (also when this helper waited for the helper that found
+                // it), so a click on "Check for Updates" never reads an old uptodate line.
+                string pending = ReadPendingNewerVersion(appDir);
+                if (pending != null)
+                {
+                    try { WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), "pending:" + pending); } catch { }
+                    return 0;
+                }
+                if (!owned) return 0;
                 string status = CheckForUpdate(appDir);
                 try
                 {
@@ -740,7 +751,11 @@ namespace Veilfinch
             {
                 string version;
                 bool ok = ApplyPendingUpdateIfAny(appDir, out version);
-                status = ok ? "applied:" + version : "failed";
+                bool stillPending = File.Exists(Path.Combine(appDir, "updates", "pending.txt")) &&
+                                    File.Exists(Path.Combine(appDir, "updates", "pending.zip"));
+                // No pending files left after a false result means the update was dropped
+                // (not newer than this app) or already applied by another helper.
+                status = ok ? "applied:" + version : (stillPending ? "failed" : "none");
             }
             try
             {
@@ -1022,9 +1037,21 @@ namespace Veilfinch
                     }
                 }
                 catch { }
+                string pendingVersion = File.ReadAllText(pendingTxt, Encoding.UTF8).Trim();
+                if (CompareVersions(pendingVersion, AppVersion) <= 0)
+                {
+                    // A pending zip that is not newer than this app (for example left over
+                    // from before a manual install of a newer Setup) must never replace
+                    // newer files. Drop it and report the installed version.
+                    try { File.Delete(pendingZip); } catch { }
+                    try { File.Delete(pendingTxt); } catch { }
+                    try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply skipped: pending " + OneLine(pendingVersion) + " is not newer than " + AppVersion + Environment.NewLine); } catch { }
+                    try { WriteTextAtomic(Path.Combine(updatesDir, "status.txt"), "uptodate:" + AppVersion); } catch { }
+                    return false;
+                }
                 try
                 {
-                    version = File.ReadAllText(pendingTxt, Encoding.UTF8).Trim();
+                    version = pendingVersion;
                     if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true);
                     ZipFile.ExtractToDirectory(pendingZip, unpackDir);
                     CopyTree(unpackDir, appDir, 0);

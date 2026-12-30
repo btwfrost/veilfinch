@@ -478,7 +478,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.4/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.5/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -606,7 +606,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.4/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.5/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -643,8 +643,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.4/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.4/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.5/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.5/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -705,8 +705,8 @@ try {
     `network.cookie.lifetimePolicy=${prefs.cookLifetime}, browser.sessionstore.privacy_level=${prefs.sessionPrivacy}`
   );
   check(
-    'Enhanced Tracking Protection is Standard (Firefox default, not Strict or Custom)',
-    prefs.cbCategory === 'standard' && prefs.tpEnabled === false && prefs.tpSocial === false && prefs.tpEmail === false && prefs.cookieBehavior === 5 && prefs.historyCustom === false,
+    'Enhanced Tracking Protection category is Standard (not Strict or Custom); in this engine build the tracking-protection lists are off, Total Cookie Protection is on',
+    prefs.cbCategory === 'standard' && prefs.tpEnabled === false && prefs.tpPbmode === false && prefs.tpSocial === false && prefs.tpEmail === false && prefs.cookieBehavior === 5 && prefs.historyCustom === false,
     `browser.contentblocking.category=${prefs.cbCategory}, trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, custom=${prefs.historyCustom}`
   );
   check(
@@ -1173,7 +1173,7 @@ try {
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.4', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.5', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1213,7 +1213,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.4', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.5', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1265,6 +1265,26 @@ try {
       'Updater: replaced launcher runs and deletes Veilfinch.exe.old on start; nothing pending reports "none"',
       rNone.status === 0 && readTxt('updates/apply-status.txt') === 'none' && !existsSync(join(fakeApp, 'Veilfinch.exe.old')),
       `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}", .old ${existsSync(join(fakeApp, 'Veilfinch.exe.old')) ? 'still present' : 'removed'}`
+    );
+
+    // A pending update that is not newer than the app (for example left over from
+    // before a manual install of a newer Setup) must be dropped, not applied.
+    const staleApp = join(updateWork, 'stale-pending');
+    mkdirSync(join(staleApp, 'updates'), { recursive: true });
+    mkdirSync(join(staleApp, 'engine'), { recursive: true });
+    copyFileSync(LAUNCHER, join(staleApp, 'Veilfinch.exe'));
+    for (const engineFile of ['veilfinch-engine.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+      writeFileSync(join(staleApp, 'engine', engineFile), 'stub');
+    }
+    writeFileSync(join(staleApp, 'marker.txt'), 'old');
+    writeFileSync(join(staleApp, 'updates', 'pending.txt'), '0.3.5');
+    writeFileSync(join(staleApp, 'updates', 'pending.zip'), 'not a real zip');
+    const rStalePending = spawnSync(join(staleApp, 'Veilfinch.exe'), ['--apply-update'], { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1' }, encoding: 'utf8' });
+    const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
+    check(
+      'Updater: a pending update that is not newer than the app is dropped and never applied',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.5',
+      `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
     // Real HTTPS: the updater must reach the live feed. Regression test for .NET
@@ -1390,20 +1410,30 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.4' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.5' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
     await sleep(300);
-    const secondHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
+    const secondHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     const firstResult = await firstHelper;
     check(
-      'Updater helper: a second helper exits at once (single instance) while the first finishes the download',
-      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms < 1200 && firstResult.ms >= 1000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && existsSync(join(helperDir, 'updates', 'pending.zip')),
+      'Updater helper: one helper per folder - a second helper waits for the first and then reports the pending update instead of an old result',
+      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms >= 400 && firstResult.ms >= 1000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && existsSync(join(helperDir, 'updates', 'pending.zip')),
       `first exit ${firstResult.status} in ${firstResult.ms} ms, second exit ${secondHelper.status} in ${secondHelper.ms} ms, status "${helperRead('updates/status.txt')}"`
     );
+    // A later helper with nothing pending reports the fresh check result, even when a
+    // pending update was already applied.
+    rmSync(join(helperDir, 'updates', 'pending.txt'), { force: true });
+    rmSync(join(helperDir, 'updates', 'pending.zip'), { force: true });
+    const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
+    check(
+      'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.5',
+      `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
+    );
 
-    // 0.3.4 hardening: a locked engine file defers the apply instead of half-replacing
+    // 0.3.4/0.3.5 hardening: a locked engine file defers the apply instead of half-replacing
     // the install; a stale unpack folder is removed; the retry applies cleanly.
     const lockApp = join(updateWork, 'locked-app');
     const lockEngine = join(lockApp, 'engine');

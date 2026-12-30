@@ -1,4 +1,4 @@
-VEILFINCH 0.3.4 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.5 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.4.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.5.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -87,7 +87,9 @@ date; a site that keeps the login only in the session still signs you out when
 you close the browser normally, as in Firefox.
 
 Encrypted DNS, HTTPS-Only mode and baseline fingerprinting protection still apply
-in both kinds of window. Tracking protection uses Firefox's Standard category.
+in both kinds of window. Enhanced Tracking Protection uses the Standard
+category; in this engine build the tracking-protection lists are off, so uBlock
+Origin and ClearURLs do the list-based blocking (see HARDENING below).
 
 
 THEMES AND START PAGE
@@ -138,7 +140,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.4 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.5 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -182,14 +184,16 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   as in Firefox), sends the standard Firefox user agent and allows autoplay so
   players can start the next episode (Firefox blocks audio by default; change it
   in Settings > Privacy).
-  Since 0.3.4 web pages get Firefox's own default content settings instead of
-  LibreWolf's extra restrictions: Enhanced Tracking Protection is Standard (not
-  Strict), Firefox's query-parameter stripping is OFF, Referer is sent as in
-  Firefox (XOriginTrimmingPolicy 0), the Sec-GPC header is not sent, sendBeacon
-  works, temporary redirects open without a prompt, subresource HTTP auth is
-  allowed, and bounce tracking protection and cookies use Firefox's defaults
-  (mode 3, Total Cookie Protection). uBlock Origin and ClearURLs still block ads,
-  trackers and tracking parameters in normal and Private windows.
+  Since 0.3.4 web pages use the engine's Standard content settings instead of
+  LibreWolf's extra restrictions: Enhanced Tracking Protection category is
+  Standard (not Strict, not Custom). In this engine build the tracking-protection
+  lists are off at that category, as the LibreWolf base sets them; Total Cookie
+  Protection and bounce tracking protection mode 3 are on. Firefox's
+  query-parameter stripping is OFF, Referer is sent as in Firefox
+  (XOriginTrimmingPolicy 0), the Sec-GPC header is not sent, sendBeacon works,
+  temporary redirects open without a prompt and subresource HTTP auth is
+  allowed. uBlock Origin and ClearURLs block ads, trackers and tracking
+  parameters in normal and Private windows.
   Normal windows keep cookies with their expiry date (also HttpOnly cookies) and
   local storage across restarts; the launcher writes
   privacy.clearOnShutdown_v2.cookiesAndStorage=false as well, and nothing is
@@ -254,6 +258,11 @@ Updates in the browser window (since 0.3.4):
     is turned on, the section appears there instead.)
   - The first launch after setup opens Veilfinch by itself (the installer shows a
     short message, then starts it).
+  - Since 0.3.5 only one update helper runs per app folder: a click on Check for
+    Updates waits for a start-up check that is still running and then shows the
+    real result (or the ready update) instead of an old line, and a pending
+    update that is not newer than the installed version is dropped, never
+    applied.
 Safer applying: the launcher no longer applies an update in a start that finds
 Veilfinch already running from the same folder, and a helper that finds a
 running browser or a locked engine file (for example xul.dll) defers instead of
@@ -317,13 +326,14 @@ launcher again; used by the checks).
 
 HARDENING (kept on top of LibreWolf's privacy base)
 ---------------------------------------------------
-- Enhanced Tracking Protection: Standard, Firefox's default category (the
-  content-blocking prefs stay at Firefox's defaults: Total Cookie Protection,
-  bounce tracking protection mode 3, baseline fingerprinting protection);
-  Firefox's query-parameter stripping is off; Referer is sent as in Firefox
-  (XOriginTrimmingPolicy 0); WebRTC local-IP protection; session store keeps all
-  session data, HTTPS included (browser.sessionstore.privacy_level = 0, the
-  Firefox default).
+- Enhanced Tracking Protection: Standard category. The content-blocking prefs
+  stay at this engine's defaults for Standard: tracking-protection lists off
+  (the LibreWolf base disables them; uBlock Origin is the list blocker), Total
+  Cookie Protection, bounce tracking protection mode 3, baseline fingerprinting
+  protection. Firefox's query-parameter stripping is off; Referer is sent as in
+  Firefox (XOriginTrimmingPolicy 0); WebRTC local-IP protection; session store
+  keeps all session data, HTTPS included (browser.sessionstore.privacy_level =
+  0, the Firefox default).
 - Fingerprinting protection follows Firefox Standard: baseline fingerprinting
   protection on, full Fingerprinting Protection (FPP) off; Resist Fingerprinting
   off by default (see "Streaming sites such as Netflix" above).
@@ -332,9 +342,10 @@ HARDENING (kept on top of LibreWolf's privacy base)
   by policy); Firefox Accounts / Sync off.
 - HTTPS-Only mode; encrypted DNS (DNS-over-HTTPS) to Quad9 with system fallback
   (network.trr.mode = 2) - changeable in Settings.
-- Protection layers: uBlock Origin, Firefox tracking protection (Standard) and
-  ClearURLs. Firefox's own query stripping and the Sec-GPC header stay off so
-  normal websites, players and sign-in flows get the same requests as in Firefox.
+- Protection layers: uBlock Origin (blocking lists in both window types) and
+  ClearURLs (link cleaning). Firefox's own tracking-protection lists, query
+  stripping and the Sec-GPC header stay off so normal websites, players and
+  sign-in flows get the same requests as in Firefox.
 - Unsigned add-ons allowed (xpinstall.signatures.required = false); prefer
   addons.mozilla.org, and only install add-ons you trust.
 - No Safe Browsing lookups (LibreWolf base), so addresses you visit are not sent to
@@ -439,5 +450,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.4 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.5 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

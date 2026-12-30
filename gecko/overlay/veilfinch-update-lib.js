@@ -11,14 +11,14 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.4";
+  const APP_VERSION = "0.3.5";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
-    "Check for Updates in the Help menu, the app menu and Settings > About Veilfinch.",
-    "Restart to Update appears in the Help menu, the app menu and Settings when an update is ready.",
-    "Updates never copy over a running browser, and a failed or half-unpacked update is cleaned up and retried.",
-    "A fresh install opens Veilfinch by itself when setup finishes.",
-    "Better rendering on complex sites: Standard tracking protection and Firefox defaults for referrers, query parameters, beacons and redirect prompts.",
+    "Check for Updates is reliable right after launch: a check waits for a running update check and shows the real result or the ready update.",
+    "A downloaded update that is not newer than the installed version is dropped instead of being applied over newer files.",
+    "Updates no longer copy over a running browser, and a failed or half-unpacked update is cleaned up and retried.",
+    "Settings > About Veilfinch shows the version, update status and What's new.",
+    "Web pages use the engine's Standard settings: Firefox defaults for referrers, query parameters, beacons and redirect prompts.",
     "Normal windows keep cookies and site logins after restart or close; Private windows still keep nothing.",
   ];
 
@@ -121,6 +121,18 @@ var VeilfinchUpdateLib = (function () {
     }
   }
 
+  // Last write time of status.txt in ms (0 when the file is missing).
+  async function statusModified() {
+    try {
+      const path = joinPath(resolveAppDir(), "updates", "status.txt");
+      if (!(await IOUtils.exists(path))) return 0;
+      const info = await IOUtils.stat(path);
+      return info.lastModified || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   function describeStatus(status) {
     if (!status) {
       return {
@@ -194,6 +206,7 @@ var VeilfinchUpdateLib = (function () {
     const slow = setTimeout(() => progress("downloading"), 7000);
     try {
       const appDir = await resolveAppDir();
+      const startedAt = Date.now();
       const proc = spawnHelper(appDir, "--download-update");
       const done = await waitForExit(proc, 300000);
       clearTimeout(slow);
@@ -204,13 +217,28 @@ var VeilfinchUpdateLib = (function () {
           text: "The update check is taking too long. Try again later.",
         };
       }
-      // The launcher writes status.txt just before it exits; give a just-written or
-      // briefly locked file a few short retries before reporting an error.
+      // The launcher writes status.txt just before it exits. Accept only a file
+      // written by this check (or the helper it waited for): an older status.txt
+      // from an earlier check must not be shown as the answer.
       let raw = null;
-      for (let i = 0; i < 10; i++) {
+      let fresh = false;
+      for (let i = 0; i < 24; i++) {
         raw = await readStatus();
-        if (raw) break;
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        fresh = raw !== null && (await statusModified()) >= startedAt - 2000;
+        if (raw && fresh) break;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (!raw || !fresh) {
+        // Another helper is still working (for example a large download).
+        const pendingVersion = await readPendingVersion();
+        const info = pendingVersion
+          ? describeStatus("pending:" + pendingVersion)
+          : {
+              state: "checking",
+              text: "An update check is already running. Try again in a moment.",
+            };
+        progress(info.state);
+        return info;
       }
       const info = describeStatus(raw);
       progress(info.state);

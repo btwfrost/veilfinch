@@ -29,7 +29,7 @@ export const PROTOTYPE_FEATURES = [
   'One .exe installer with Check for Updates and Restart to update',
   'Normal windows keep history, cookies and logins',
   'Private windows keep no history or search history',
-  'uBlock Origin + tracking protection in both',
+  'uBlock Origin + ClearURLs in both',
   'ClearURLs link cleaning',
   'Firefox add-ons from addons.mozilla.org',
   'Import from Chrome & Edge (bookmarks and history)',
