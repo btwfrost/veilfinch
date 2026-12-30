@@ -177,7 +177,7 @@ function StartPage({ onOpenPage, onSearch, onOpenPanel, onWipe }: DemoPageProps)
         </div>
         <div>
           <Eraser size={15} strokeWidth={2.2} aria-hidden="true" />
-          <span>Tracking tags removed from links</span>
+          <span>ClearURLs is gone: links stay whole</span>
         </div>
         <div>
           <LockKeyhole size={15} strokeWidth={2.2} aria-hidden="true" />
@@ -577,8 +577,8 @@ function ExternalPage({ tab, onOpenPage, onSearch }: DemoPageProps) {
         </h2>
         <p>
           You asked for <code>{url || 'an address'}</code>. The preview cannot load real
-          websites. The Windows prototype can, with the same shield, link cleaner, normal and
-          Private windows, and import from other browsers.
+          websites. The Windows prototype can, with the same shield, normal and Private
+          windows, and import from other browsers.
         </p>
         <div className="pg-external-actions">
           <a href={DOWNLOAD_URL} className="btn btn--ink btn--sm" download>

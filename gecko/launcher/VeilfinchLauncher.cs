@@ -170,7 +170,7 @@ namespace Veilfinch
             // Keep the launcher alive while the browser runs so it can check for an update
             // and offer "Restart to update" in the notification area (like Firefox).
             if (Environment.GetEnvironmentVariable("VEILFINCH_NO_TRAY") == "1") return 0;
-            return RunUpdateSession(engine, appDir, engineExe, engineDir, argLine.ToString(), args);
+            return RunUpdateSession(engine, appDir, engineDir, argLine.ToString());
         }
 
         private static Process StartEngine(string engineExe, string engineDir, string engineArgs)
@@ -289,7 +289,7 @@ namespace Veilfinch
         /* Restart-to-update session                                           */
         /* ------------------------------------------------------------------ */
 
-        private static int RunUpdateSession(Process engine, string appDir, string engineExe, string engineDir, string engineArgs, string[] rawArgs)
+        private static int RunUpdateSession(Process engine, string appDir, string engineDir, string engineArgs)
         {
             // One launcher owns the update session per app folder. A second launch (double
             // click, or a second shortcut) already opened its window in the same browser; it
@@ -334,7 +334,7 @@ namespace Veilfinch
                     string pendingVersion = ReadPendingNewerVersion(appDir);
                     if (pendingVersion != null)
                     {
-                        return RunTray(appDir, engineExe, engineDir, engineArgs, rawArgs, pendingVersion);
+                        return RunTray(appDir, engineDir, pendingVersion);
                     }
                     if (checkEnv != "1" && DateTime.UtcNow >= nextCheck)
                     {
@@ -632,7 +632,7 @@ namespace Veilfinch
         // the browser UI starts, so there is one code path that closes the browser, applies
         // the update and starts Veilfinch again. When the browser closes on its own while
         // an update is ready, the update is applied here and nothing is closed or reopened.
-        private static int RunTray(string appDir, string engineExe, string engineDir, string engineArgs, string[] rawArgs, string version)
+        private static int RunTray(string appDir, string engineDir, string version)
         {
             bool restart = false;
             NotifyIcon tray = new NotifyIcon();
@@ -751,17 +751,32 @@ namespace Veilfinch
                 {
                     // Another helper is restarting right now. Wait for it, then check whether
                     // it got as far as starting Veilfinch again.
-                    DateTime markerBefore = RestartMarkerTime(appDir);
                     try { owned = restartMutex.WaitOne(60000); }
                     catch (AbandonedMutexException) { owned = true; }
                     catch { owned = false; }
                     if (!owned) return 0;
                     waitedForOther = true;
-                    if (RestartMarkerTime(appDir) > markerBefore) return 0;
                 }
                 string engineDir = Path.Combine(appDir, "engine");
                 string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
                 string logPath = Path.Combine(appDir, "updates", "apply.log");
+                // A helper that started earlier already wrote the restart marker after this
+                // helper began: that restart is done and the browser it started may be running
+                // now. Exit without closing or starting anything (this also covers a helper
+                // that waited on the mutex and woke up after the first helper had ended).
+                if (RestartMarkerTime(appDir) > startedAt) return 0;
+                // Nothing pending: do not close a browser that is running (for example a late
+                // or repeated helper call); leave it open and start nothing.
+                if (ReadPendingNewerVersion(appDir) == null && IsEngineRunning(engineDir))
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Path.Combine(appDir, "updates"));
+                        File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " restart-to-update: nothing pending, browser left running" + Environment.NewLine);
+                    }
+                    catch { }
+                    return 0;
+                }
                 try
                 {
                     // Do not copy anything while the engine still runs. Give the browser a

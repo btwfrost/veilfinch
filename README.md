@@ -23,9 +23,9 @@ these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `69999eeca858130a154a73279286eb625d42e0d7ca25d62c3251e638758ebb73` |
-| `Veilfinch-Portable.zip` | `c2e9462565a72dc4a595153f6834a9335c5d43cbd0c63f74fadd76bd12b1aff5` |
-| `Veilfinch-Update.zip` | `11289f6bb9594967786c25306621502eb99fe9fec04614337ea8cd582f461011` |
+| `Veilfinch-Setup.exe` | `3264c7826d030813578e1c9f73743c9ea9067cfd7748c6ce0bbe0cf0907ca277` |
+| `Veilfinch-Portable.zip` | `7aba693738cf263278ecbb4185867da3a82e4e9608bfee0d8ddd09fc9c94ef65` |
+| `Veilfinch-Update.zip` | `ccae763300ed41a66c75c632b17cd28dc44bbfba360299221e5a312f2670840c` |
 
 ## What is new in 0.3.8
 
@@ -64,6 +64,10 @@ these SHA-256 checksums:
     second helper that waited for the first one sees the marker and exits, so the
     browser starts only once (if the first helper crashed before restarting, the
     second takes over);
+  - a helper that finds no pending update leaves a running browser open and
+    returns at once, and a helper whose start time is older than the last restart
+    marker exits without applying or starting anything (a late helper cannot close
+    the browser another helper just opened);
   - a new start calls `WaitForEngineToSettle`: when engine processes exist but
     none has a visible window (still opening or still closing), it waits up to
     12 s for the window to appear or for the engine to exit, instead of handing
@@ -116,11 +120,13 @@ these SHA-256 checksums:
   was the browser-side cause found (not a proven account-test result), and the
   sign-outs are described as matching the failed 0.3.4 apply attempts and the old
   0.3.2 user-agent token, without claiming proof.
-- **Checked:** `scripts/verify-gecko.mjs` has 110 checks, including 4 new checks
+- **Checked:** `scripts/verify-gecko.mjs` has 112 checks, including 4 new checks
   (a manifest redirect and a zip redirect to a plain-http host are refused, a
   manifest URL with a user name is rejected as `bad-manifest`, and the browser UI
-  does not offer "Restart to Update" without `pending.sha256`), plus the
-  `uptodate` status after apply. **Not verified:** real Netflix sign-in and
+  does not offer "Restart to Update" without `pending.sha256`), the `uptodate`
+  status after apply, and 2 checks for the restart helper (a helper with nothing
+  pending leaves a running fake engine open and returns at once; a helper that
+  started before the last restart marker exits without applying or restarting). **Not verified:** real Netflix sign-in and
   playback (no account); the saved cookies are revoked, so sign in again.
 - Everything from 0.3.6 is included.
 
@@ -507,9 +513,10 @@ Ctrl+Shift+Delete.
   and Favorites/History for Edge, never cookies or open tabs. A Firefox fixture
   imported through the startup-migration path (not exposed in Veilfinch's UI)
   copied bookmarks, history, saved logins, form data and cookies.
-- uBlock Origin scored 100/100 on adblock-tester.com; links are not rewritten (a
-  link with `utm_*` and `jbv` parameters keeps them, so Netflix's episode/season
-  parameter survives).
+- uBlock Origin scored 100/100 on adblock-tester.com; no bundled add-on rewrites
+  links (a link with `jbv=80057281` and `keep=1` keeps both, so Netflix's
+  episode/season parameter survives; the engine's own list removes `utm_*` and
+  `tctx` on top-level navigations, see "What is new in 0.3.8").
 - Password manager stores a login and autofills the login form; bookmark saved
   and survives restart; saved login survives restart; history and cookies are
   kept after a clean shutdown; profile keeps `logins.db` and `key4.db`.
@@ -737,7 +744,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 110 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper + lock/restart + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window)
+node scripts/verify-gecko.mjs            # 112 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper + lock/restart + late-helper/marker guard + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

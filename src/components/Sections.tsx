@@ -384,7 +384,7 @@ function CompareCellView({ cell }: { cell: CompareCell }) {
 }
 
 const VF_WINS = [
-  'uBlock Origin is on from the first launch — in normal and Private windows — and links are not rewritten, so sign-in and streaming links keep their parameters.',
+  'uBlock Origin is on from the first launch — in normal and Private windows — and no bundled add-on rewrites links, so Netflix episode and season links keep their jbv parameter.',
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
   'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome and Edge.',
   'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
@@ -702,7 +702,7 @@ const FAQS = [
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Veilfinch uses the Standard tracking protection category with uBlock Origin on, does not rewrite links, strip query parameters or trim referrers, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox user agent. ClearURLs, which stripped Netflix\'s episode and season link parameters, was removed in 0.3.8. We could not test Netflix, Spotify or Disney+ with an account. On our test PC, Netflix\'s server answered a fresh sign-in\'s play request with UNAUTHENTICATED (session expired) even though the sign-in page loaded normally; we compared cookies, headers, DRM settings and the user agent with Firefox and found no browser-side cause; if Netflix signs you out or shows a signed-out error, sign in again and tell us what happens. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin is bundled). Chrome extensions do not run.'
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Veilfinch uses the Standard tracking protection category with uBlock Origin on, adds no link cleaner (ClearURLs, which stripped Netflix\'s jbv episode and season link parameter, was removed in 0.3.8), keeps Referer as in Firefox, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox user agent. The engine\'s own list still removes common tracking tags such as utm_* from top-level links; it keeps jbv. We could not test Netflix, Spotify or Disney+ with an account. On our test PC, Netflix\'s server answered a fresh sign-in\'s play request with UNAUTHENTICATED (session expired) even though the sign-in page loaded normally; we compared cookies, headers, DRM settings and the user agent with Firefox and found no browser-side cause; if Netflix signs you out or shows a signed-out error, sign in again and tell us what happens. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin is bundled). Chrome extensions do not run.'
   },
   {
     q: 'When will version 1.0 launch?',

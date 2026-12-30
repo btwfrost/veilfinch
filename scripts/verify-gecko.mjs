@@ -25,8 +25,8 @@
  *   VEILFINCH_GECKODRIVER  path to geckodriver.exe (default: %TEMP%\vf-gecko-cache\geckodriver.exe)
  *   VEILFINCH_MEDIA_DIR media cache with flower.mp4 + flower.webm (default: %TEMP%\vf-gecko-cache)
  *
- * Needs internet access for: uBlock Origin check, example.com, Netflix link check,
- * YouTube, and the
+ * Needs internet access for: uBlock Origin check, example.com (including a Netflix-style
+ * jbv link), YouTube, and the
  * Widevine CDM download (Widevine is checked by direct launch, without WebDriver).
  * Only Node.js 22+ built-ins are used (node:sqlite, fetch, http).
  */
@@ -34,7 +34,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -514,7 +514,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) &&       /Veilfinch 0\.3\.8/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.8/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1670,6 +1670,50 @@ try {
       'Updater: --restart-to-update applies the pending update, marks it uptodate and clears pending files',
       rRestart.status === 0 && readAt(restartApp, 'marker.txt') === 'new 9.9.9' && readAt(restartApp, 'updates/status.txt') === 'uptodate:9.9.9' && readAt(restartApp, 'updates/applied.txt').startsWith('9.9.9') && !existsSync(join(restartApp, 'updates', 'pending.zip')) && /restart-to-update applied 9\.9\.9/.test(readAt(restartApp, 'updates/apply.log')),
       `exit ${rRestart.status}, marker "${readAt(restartApp, 'marker.txt')}", status "${readAt(restartApp, 'updates/status.txt')}"`
+    );
+
+    // A restart helper that finds no pending update must leave a running browser open and
+    // return at once (a late or repeated "Restart to update" call), and a helper whose
+    // start time is older than the last restart marker must not apply or restart again.
+    const pingExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
+    const lateApp = join(updateWork, 'restart-late');
+    const lateEngine = join(lateApp, 'engine');
+    mkdirSync(join(lateApp, 'updates'), { recursive: true });
+    mkdirSync(lateEngine, { recursive: true });
+    copyFileSync(LAUNCHER, join(lateApp, 'Veilfinch.exe'));
+    const latePing = existsSync(pingExe);
+    if (latePing) copyFileSync(pingExe, join(lateEngine, 'veilfinch-engine.exe'));
+    else writeFileSync(join(lateEngine, 'veilfinch-engine.exe'), 'fake engine');
+    const lateEngineProc = latePing ? spawn(join(lateEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
+    await sleep(700);
+    const rLate = await runLauncher(join(lateApp, 'Veilfinch.exe'), ['--restart-to-update'], { VEILFINCH_NO_RELAUNCH: '1' }, 40000);
+    let lateStillRunning = false;
+    if (lateEngineProc) { try { lateStillRunning = lateEngineProc.exitCode === null; } catch {} try { lateEngineProc.kill(); } catch {} }
+    await sleep(300);
+    const lateLog = readAt(lateApp, 'updates/apply.log');
+    check(
+      'Updater: a restart helper with nothing pending leaves a running browser open and returns at once',
+      rLate.status === 0 && rLate.ms < 4500 && /nothing pending, browser left running/.test(lateLog) && (!lateEngineProc || lateStillRunning),
+      `exit ${rLate.status}, ${rLate.ms} ms, engine still running=${lateStillRunning}, log: ${lateLog.split('\n').slice(-1)[0].slice(0, 120)}`
+    );
+
+    const markerApp = join(updateWork, 'restart-marker');
+    mkdirSync(join(markerApp, 'updates'), { recursive: true });
+    mkdirSync(join(markerApp, 'engine'), { recursive: true });
+    copyFileSync(LAUNCHER, join(markerApp, 'Veilfinch.exe'));
+    writeFileSync(join(markerApp, 'engine', 'veilfinch-engine.exe'), 'fake engine');
+    writeFileSync(join(markerApp, 'marker.txt'), 'old');
+    writeFileSync(join(markerApp, 'updates', 'pending.zip'), fullZip);
+    writeFileSync(join(markerApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(markerApp, 'updates', 'pending.sha256'), sha);
+    const future = new Date(Date.now() + 3600 * 1000);
+    writeFileSync(join(markerApp, 'updates', 'restart.marker'), 'done');
+    utimesSync(join(markerApp, 'updates', 'restart.marker'), future, future);
+    const rMarker = await runLauncher(join(markerApp, 'Veilfinch.exe'), ['--restart-to-update'], { VEILFINCH_NO_RELAUNCH: '1' }, 40000);
+    check(
+      'Updater: a restart helper that started before the last restart marker exits without applying or restarting again',
+      rMarker.status === 0 && rMarker.ms < 4500 && readAt(markerApp, 'marker.txt') === 'old' && existsSync(join(markerApp, 'updates', 'pending.zip')) && !/restart-to-update/.test(readAt(markerApp, 'updates/apply.log')),
+      `exit ${rMarker.status}, ${rMarker.ms} ms, marker "${readAt(markerApp, 'marker.txt')}", pending=${existsSync(join(markerApp, 'updates', 'pending.zip'))}`
     );
 
     // Startup must not apply an update while a browser from this folder is running

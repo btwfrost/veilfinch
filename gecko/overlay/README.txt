@@ -274,7 +274,10 @@ Veilfinch.exe again; choose "Later" and it is installed on the next start. If yo
 close the browser while an update is ready, it is applied at once and nothing is
 reopened. Since 0.3.8 the tray icon never closes the browser when you close it
 yourself, and the tray icon and the browser menu start the same restart helper
-(one restart, one new window). A start waits for an engine that is still opening
+(one restart, one new window). A helper that finds no pending update leaves a
+running browser open and returns at once, and a helper whose start time is older
+than the last restart marker (updates\restart.marker) exits without applying or
+starting anything again. A start waits for an engine that is still opening
 or closing before it forwards to it or starts a new one, and after an update is
 applied on start the new launcher takes over the session. The same fix applies
 to the next update only after 0.3.8 is installed (older builds still have the old
@@ -463,7 +466,8 @@ with FPP on, the standard Firefox user agent (no extra token), DRM forced on, br
 Firefox names in en-US UI text, Veilfinch brand art, About dialog, about page,
 AppConstants, application.ini, taskbar tile manifests), runtime app name and window
 title, password and DRM config defaults, codecs and real MP4/WebM playback, uBlock
-Origin on adblock-tester.com, links kept unchanged (no parameter stripping), saved-login storage and form
+Origin on adblock-tester.com, a link with jbv and keep=1 keeping both (no bundled add-on
+rewrites links; the engine's own list removes utm_* and tctx), saved-login storage and form
 autofill, bookmarks, history kept after a clean shutdown, data persisted across a
 restart (saved login, bookmark, HttpOnly login cookie with expiry, script cookie
 and localStorage), a live Private window opened through the browser that leaves no
@@ -472,8 +476,10 @@ and a real HTTPS request to the live veilfinch.com update feed),
 the automated engine security update check (scripts\check-engine-updates.mjs), the
 update UI in the browser (Help and application-menu item, app-menu "Restart to
 update" banner, update window with a live check, Settings > About Veilfinch version and
-What's new card), startup and locked-file deferral of updates, --restart-to-update,
-and Widevine DRM with a direct launch (no WebDriver): the CDM downloads and the key
+What's new card), startup and locked-file deferral of updates, --restart-to-update
+(including a helper with nothing pending leaving a running browser open, and a helper
+older than the last restart marker doing nothing), and Widevine DRM with a direct
+launch (no WebDriver): the CDM downloads and the key
 system is granted. The updater hardening is tested too (tampered pending zip,
 zip-slip archive, redirects to plain http, manifest URL with a user name). Import
 is tested separately by scripts\verify-import.mjs (real

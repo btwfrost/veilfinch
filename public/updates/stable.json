@@ -1,6 +1,6 @@
 {
   "version": "0.3.8",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "11289f6bb9594967786c25306621502eb99fe9fec04614337ea8cd582f461011",
+  "sha256": "ccae763300ed41a66c75c632b17cd28dc44bbfba360299221e5a312f2670840c",
   "notes": "Veilfinch 0.3.8: ClearURLs is no longer bundled. Its Netflix rule removed the jbv, tctx and trackId parameters from Netflix links and requests, which broke episode and season links on show pages; uBlock Origin and Firefox's own privacy settings do the blocking and no bundled add-on rewrites links. Fixed the first window closing by itself after an update: the tray icon no longer closes or restarts the browser when you close it yourself, the tray icon and the browser menu start the same restart helper so Veilfinch starts only once, a new launch waits for a browser that is still opening or closing, and after an update is applied on start the new launcher takes over. Hardening: update manifest and download size limits, atomic policy and user.js writes. Netflix playback (the play request answered UNAUTHENTICATED) still has no proven browser-side cause; real account playback is unverified. Existing profiles keep their cookies and data. The restart fix applies fully from 0.3.8 onward (the 0.3.7 to 0.3.8 update still runs the 0.3.7 restart code once)."
 }
