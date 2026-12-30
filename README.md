@@ -18,14 +18,59 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.12) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.13) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `6f370b8734cf549bde2b690c2a354e205a11f4115c751f4ff0350f24ca50190d` |
-| `Veilfinch-Portable.zip` | `b915ba954e2292a20f1659dfbc5dbde299df6bb9e133517a5f7c32a484a6879d` |
-| `Veilfinch-Update.zip` | `05098447a694c318355f44dcb51748d865eb444b51ff86d66b5a60c4015d600d` |
+| `Veilfinch-Setup.exe` | `e88488c3e51831bd271b1f1eded030af4eeb741f282a99e2655219e896e5f642` |
+| `Veilfinch-Portable.zip` | `bfe4cc1c3e427f12b81aac139e75e2584c3e2eccda69e94fc22461b4dd05d770` |
+| `Veilfinch-Update.zip` | `29def88ddd57c480ea328b22bf1cb02d425121b1f5ff7d96aa300f312471e2f1` |
+
+## What is new in 0.3.13
+
+- **Private windows send the Global Privacy Control header, as Firefox does.**
+  Firefox 162 sends `Sec-GPC: 1` only in Private windows
+  (`privacy.globalprivacycontrol.pbmode.enabled = true` in its `firefox.js`)
+  and never in normal windows. The LibreWolf base turned it on in both window
+  types; Veilfinch up to 0.3.12 turned it off in both. Now normal windows send
+  no `Sec-GPC` header and Private windows send `Sec-GPC: 1`. verify-gecko
+  measures this on real requests to the local test server from a normal window
+  and from a Private window.
+- **Encrypted DNS uses GET requests, as Firefox does.** `network.trr.useGET` is
+  `true` again (Firefox default; the LibreWolf base sent POST). Quad9 answers
+  GET on `https://dns.quad9.net/dns-query`; checked with DoH only (mode 3)
+  before this build, where a name not in the cache resolved over Quad9.
+- **Checked against stock Firefox 162.0.2 and left as is (same or stricter):**
+  - HTTP/3: on in both (`network.http.http3.enable = true`). 0-RTT early data
+    stays off (`security.tls.enable_0rtt_data=false`,
+    `network.http.http3.enable_0rtt=false`; Firefox `true`). LibreWolf's
+    anti-replay setting: a replayed early-data request could repeat a sign-in
+    or form POST. It does not change the TLS ClientHello or HTTP/2.
+  - OCSP: `security.OCSP.enabled` stays `0` (LibreWolf); Firefox 162 uses `2`
+    (OCSP only for EV certificates). Revocation checking still matches Firefox:
+    CRLite in enforce mode (`security.pki.crlite_mode = 2`, the Firefox
+    default) plus OCSP stapling (`status_request` is in the ClientHello in
+    both). With OCSP off, certificate authorities get no query for each site
+    you visit.
+  - Certificates and HTTPS: HTTPS-Only mode on (Firefox default off), strict
+    certificate pinning (`security.cert_pinning.enforcement_level = 2`;
+    Firefox `1`), no auto-trusted enterprise (MITM) roots, punycode host names
+    always shown, no EU QWAC trust anchors (`security.qwacs.enabled = false`),
+    CSP report sending off (enforcement unchanged), no captive-portal or
+    connectivity checks to Mozilla, no DNS/link prefetch or speculative
+    preconnect.
+  - **Safe Browsing stays off** (LibreWolf; no Google or Mozilla list lookups).
+    This is the one protection stock Firefox has and Veilfinch does not:
+    phishing and malware warnings are off. It is written on the website
+    ("Phishing reputation checks") and in README.txt; turning it on would send
+    list updates to Mozilla/Google.
+- **Full diff against stock Firefox:** the remaining set prefs that differ from
+  Firefox 162.0.2 defaults are the ones above plus the privacy-only ones
+  listed in 0.3.12 (no prefetch, captive-portal/connectivity checks off, region
+  lookup off, tracking-protection lists off at Standard, RFP off, Firefox
+  Standard baseline fingerprinting protection on). None touches cookies, TLS,
+  HTTP, DNS answers for netflix.com beyond DoH itself (Quad9, mode 2, now GET).
 
 ## What is new in 0.3.12
 
@@ -443,7 +488,8 @@ these SHA-256 checksums:
   the engine's own query-stripping list does not touch Netflix parameters (see
   "What is new in 0.3.10"). Referer is sent as in
   Firefox (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the
-  temporary-redirect prompt are off, sendBeacon is enabled and subresource HTTP
+  temporary-redirect prompt are off (Private windows send Sec-GPC since 0.3.13,
+  as Firefox does), sendBeacon is enabled and subresource HTTP
   auth is allowed. Third-party cookies are stored partitioned to the top-level
   site and not rejected (see "What is new in 0.3.11"). Resist Fingerprinting
   stays off; fingerprinting protection is
@@ -671,7 +717,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.12.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.13.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -792,7 +838,8 @@ Ctrl+Shift+Delete.
   no rejected cookie, `_GRECAPTCHA` stored partitioned to netflix.com
   (verify-gecko section 6c). 0.3.12: the TLS ClientHello, IPv6 preference and
   connections per server also match stock Firefox 162.0.2 now (see "What is
-  new in 0.3.12"). DNS-over-HTTPS to
+  new in 0.3.12"). 0.3.13: DoH uses GET and Private windows send Sec-GPC like
+  Firefox (see "What is new in 0.3.13"). DNS-over-HTTPS to
   Quad9 stays on; if a video buffers, try turning Secure DNS off in Settings
   for a test, to compare the Netflix server your provider's DNS picks. On the
   test PC, the 30 December 08:17 UTC session was signed in freshly and
@@ -846,14 +893,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.12",
+  "version": "0.3.13",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.12). The manifest must
+- The launcher compares `version` with its own version (0.3.13). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -985,7 +1032,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.12.exe`) and packs `Veilfinch-Portable-0.3.12.zip` into
+`Veilfinch-Setup-0.3.13.exe`) and packs `Veilfinch-Portable-0.3.13.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

@@ -1,4 +1,4 @@
-VEILFINCH 0.3.12 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.13 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.12.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.13.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -156,7 +156,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.3.12 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.13 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
@@ -243,16 +243,22 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   preferred IPv6, and on a PC where IPv6 does not work netflix.com connections
   start on the dead path first. network.http.max-persistent-connections-per-server
   is 6 again (Firefox default; 8 before). DNS-over-HTTPS to Quad9, no DNS/link
-  prefetch and 0-RTT off stay different on purpose: they do not change cookies,
-  the ClientHello or logins. Custom
+  prefetch, no captive-portal or connectivity checks to Mozilla and 0-RTT off
+  stay different on purpose: they do not change cookies, the ClientHello or
+  logins. Since 0.3.13 DoH uses GET as in Firefox (network.trr.useGET), and
+  Private windows send the Sec-GPC header as in Firefox (normal windows send
+  none). HTTP/3 is on as in Firefox. OCSP stays off (LibreWolf) while
+  revocation checking uses CRLite mode 2 and OCSP stapling as in Firefox, so
+  certificate authorities get no query for each site you visit. HTTPS-Only
+  mode, strict certificate pinning, punycode host names and no auto-trusted
+  MITM roots are as strict as Firefox or stricter. Custom
   query-parameter stripping is not set; uBlock Origin's default filters remove
   tracking parameters such as utm_*, tctx and trackId from many links,
   including netflix.com, and keep Netflix's jbv (checked in 0.3.10 with uBlock
   on and off: with uBlock off the same netflix.com link kept every parameter,
   and the engine's own list does not touch Netflix parameters). Referer is
-  sent as in Firefox (XOriginTrimmingPolicy 0), the Sec-GPC header is not sent,
-  sendBeacon works, temporary redirects open without a prompt and subresource
-  HTTP auth is allowed. uBlock Origin blocks ads and trackers in normal and
+  sent as in Firefox (XOriginTrimmingPolicy 0), sendBeacon works, temporary
+  redirects open without a prompt and subresource HTTP auth is allowed. uBlock Origin blocks ads and trackers in normal and
   Private windows. No bundled add-on rewrites links: ClearURLs (bundled up to
   0.3.7) stripped Netflix's jbv, tctx and trackId and is gone since 0.3.8, so
   episode and season links on streaming sites open as they were written.
@@ -448,7 +454,8 @@ HARDENING (kept on top of LibreWolf's privacy base)
 - HTTPS-Only mode; encrypted DNS (DNS-over-HTTPS) to Quad9 with system fallback
   (network.trr.mode = 2) - changeable in Settings.
 - Protection layers: uBlock Origin (blocking lists in both window types).
-  Firefox's own tracking-protection lists and the Sec-GPC header stay off, no
+  Firefox's own tracking-protection lists stay off, the Sec-GPC header is sent
+  only in Private windows (since 0.3.13, as Firefox does), no
   bundled add-on rewrites links (ClearURLs is gone since 0.3.8); uBlock
   Origin's default filters drop tracking tags such as utm_*, tctx and trackId
   and keep Netflix's jbv, and the engine's own query-parameter stripping list
@@ -591,5 +598,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.12 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.13 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

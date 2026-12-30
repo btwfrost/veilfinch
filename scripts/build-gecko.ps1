@@ -1,4 +1,4 @@
-# Builds the Veilfinch 0.3.12 "Firefox engine" prototype:
+# Builds the Veilfinch 0.3.13 "Firefox engine" prototype:
 #   - downloads the official LibreWolf portable ZIP (verified with the upstream SHA-256),
 #     the signed AMO add-on uBlock Origin, and the test dependencies used
 #     by scripts/verify-gecko.mjs (geckodriver + two CC0 sample videos)
@@ -17,7 +17,7 @@
 
 param(
     [string]$EngineVersion = "162.0.1-1",
-    [string]$AppVersion = "0.3.12",
+    [string]$AppVersion = "0.3.13",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,

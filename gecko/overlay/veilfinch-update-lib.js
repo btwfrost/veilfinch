@@ -11,9 +11,12 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.12";
+  const APP_VERSION = "0.3.13";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "Private windows now send the Global Privacy Control header (Sec-GPC: 1), as Firefox 162 does; normal windows send none. Checked on real requests to the local test server from both window types. Up to 0.3.12 Veilfinch sent it in neither window.",
+    "Encrypted DNS now uses GET requests to Quad9, as Firefox does (network.trr.useGET = true; the LibreWolf base sent POST). Checked: with DoH only (mode 3) a name not in the cache resolved over https://dns.quad9.net/dns-query. HTTP/3 is on in both Veilfinch and Firefox. 0-RTT early data stays off (replay protection) and plain OCSP queries stay off (certificate revocation still uses Firefox's CRLite data and OCSP stapling, and the certificate authority does not learn which sites you visit). HTTPS-Only mode, strict certificate pinning, punycode host names and no auto-trusted MITM roots stay at least as strict as Firefox.",
+    "Safe Browsing stays off (no Google or Mozilla list lookups): phishing and malware warnings are the one protection stock Firefox has and this build does not. That is a privacy choice, written on the website and in README.txt. Check links before you open them.",
     "TLS now matches stock Firefox. Measured on the same PC against Firefox 162.0.2 with tls.peet.ws: LibreWolf's base added an ML-KEM-1024 key share (group 514) and ML-DSA signatures (0x0904-0x0906) to the TLS ClientHello, so JA3, JA4 and peetprint did not match Firefox (JA3 1125367924f16778a24046f3a1723df3, JA4 t13d1517h2_8daaf6152771_3e75d33ae6cf). security.tls.enable_mlkem1024 and security.tls.enable_mldsa are false again: Veilfinch now sends the same ClientHello as Firefox 162.0.2 (JA3 9d42e90b0225e779f03141ddcd699df2, JA4 t13d1517h2_8daaf6152771_3cbfd9057e0d, peetprint a4bbbc7e3adf3db97d276fd0adb1efc4). HTTP/2 fingerprint and request headers already matched.",
     "IPv6 and connections: network.dns.preferIPv6 is false again (Firefox default). LibreWolf sorted IPv6 addresses first; netflix.com publishes IPv6 addresses, and on a PC where IPv6 does not work every connection starts on the dead path first. network.http.max-persistent-connections-per-server is 6 again (Firefox default; it was 8).",
     "Netflix after 0.3.11 and 0.3.12: the cookie rejection on the sign-in page (0.3.11) and the TLS and IPv6 differences (0.3.12) were the last differences found between Veilfinch and stock Firefox for netflix.com. Whether the logout is gone is still not confirmed with a real account (no account here): sign in once more after updating and report if Netflix still logs you out, and when.",

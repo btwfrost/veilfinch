@@ -130,6 +130,12 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(`<!doctype html><html><head><meta charset="utf-8"><title>whoami</title></head><body><pre id="cookie">${String(req.headers.cookie || '')}</pre></body></html>`);
   }
+  if (url.pathname === '/gpc') {
+    // Returns the Sec-GPC header the browser sent, so the checks can prove that
+    // Private windows send it and normal windows do not (Firefox 162 behaviour).
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(String(req.headers['sec-gpc'] || ''));
+  }
   if (url.pathname === '/login') {
     return html(
       '<h1>Sign in</h1><form action="/login" method="post"><label>User <input id="user" name="user" type="text" autocomplete="username"></label>' +
@@ -515,7 +521,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.12/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.13/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -653,7 +659,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.12/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.13/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -690,8 +696,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.12/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.12/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.13/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.13/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -729,6 +735,8 @@ try {
        beacon: g("beacon.enabled"), tempRedirect: g("network.http.prompt-temp-redirect"), subresourceAuth: i("network.auth.subresource-http-auth-allow"),
        optInPartitioning: g("network.cookie.cookieBehavior.optInPartitioning"), optInPartitioningPb: g("network.cookie.cookieBehavior.optInPartitioning.pbmode"),
        preferIPv6: g("network.dns.preferIPv6"), mlkem1024: g("security.tls.enable_mlkem1024"), mldsa: g("security.tls.enable_mldsa"), perServer: i("network.http.max-persistent-connections-per-server"),
+       gpcPb: g("privacy.globalprivacycontrol.pbmode.enabled"), trrUseGet: g("network.trr.useGET"), http3: g("network.http.http3.enable"), http3ZeroRtt: g("network.http.http3.enable_0rtt"), tlsZeroRtt: g("security.tls.enable_0rtt_data"),
+       ocsp: i("security.OCSP.enabled"), ocspRequire: g("security.OCSP.require"), crlite: i("security.pki.crlite_mode"), pinning: i("security.cert_pinning.enforcement_level"), punycode: g("network.IDN_show_punycode"), qwacs: g("security.qwacs.enabled"), mitmRoots: g("security.certerrors.mitm.auto_enable_enterprise_roots"),
        sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"), resumeFromCrash: g("browser.sessionstore.resume_from_crash"), clearFormData: g("privacy.clearOnShutdown_v2.formdata"),
        clearHistory: g("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads"), clearCookies: g("privacy.clearOnShutdown_v2.cookiesAndStorage"),
        clearForm: g("privacy.clearOnShutdown_v2.historyFormDataAndDownloads"), clearCache: g("privacy.clearOnShutdown_v2.cache"), clearSite: g("privacy.clearOnShutdown_v2.siteSettings"),
@@ -760,17 +768,58 @@ try {
     `browser.contentblocking.category=${prefs.cbCategory}, trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, optInPartitioning=${prefs.optInPartitioning}, optInPartitioning.pbmode=${prefs.optInPartitioningPb}, custom=${prefs.historyCustom}`
   );
   check(
-    'Web content prefs follow engine defaults (no custom query stripping, referrer trimming, Sec-GPC header, beacon off or temporary-redirect prompts)',
-    prefs.queryStrip === false && prefs.gpc === false && prefs.xOriginTrim === 0 && prefs.beacon === true && prefs.tempRedirect === false && prefs.btpMode === 3 && prefs.subresourceAuth === 2,
-    `query_stripping=${prefs.queryStrip}, gpc=${prefs.gpc}, xorigin_trim=${prefs.xOriginTrim}, beacon=${prefs.beacon}, prompt_temp_redirect=${prefs.tempRedirect}, btp=${prefs.btpMode}, subresource_auth=${prefs.subresourceAuth}`
+    'Web content prefs follow engine defaults (no custom query stripping, referrer trimming or normal-window Sec-GPC; Sec-GPC in Private windows as Firefox; beacon on; no temporary-redirect prompts)',
+    prefs.queryStrip === false && prefs.gpc === false && prefs.gpcPb === true && prefs.xOriginTrim === 0 && prefs.beacon === true && prefs.tempRedirect === false && prefs.btpMode === 3 && prefs.subresourceAuth === 2,
+    `query_stripping=${prefs.queryStrip}, gpc=${prefs.gpc}, gpc_private=${prefs.gpcPb}, xorigin_trim=${prefs.xOriginTrim}, beacon=${prefs.beacon}, prompt_temp_redirect=${prefs.tempRedirect}, btp=${prefs.btpMode}, subresource_auth=${prefs.subresourceAuth}`
   );
   check(
-    'TLS and network prefs match stock Firefox (no ML-KEM-1024, no ML-DSA, IPv4 preferred, 6 persistent connections per server)',
-    prefs.mlkem1024 === false && prefs.mldsa === false && prefs.preferIPv6 === false && prefs.perServer === 6,
-    `security.tls.enable_mlkem1024=${prefs.mlkem1024}, security.tls.enable_mldsa=${prefs.mldsa}, network.dns.preferIPv6=${prefs.preferIPv6}, network.http.max-persistent-connections-per-server=${prefs.perServer}`
+    'TLS and network prefs match stock Firefox (no ML-KEM-1024, no ML-DSA, IPv4 preferred, 6 persistent connections per server, HTTP/3 on, DoH over GET)',
+    prefs.mlkem1024 === false && prefs.mldsa === false && prefs.preferIPv6 === false && prefs.perServer === 6 && prefs.http3 === true && prefs.trrUseGet === true,
+    `security.tls.enable_mlkem1024=${prefs.mlkem1024}, security.tls.enable_mldsa=${prefs.mldsa}, network.dns.preferIPv6=${prefs.preferIPv6}, network.http.max-persistent-connections-per-server=${prefs.perServer}, network.http.http3.enable=${prefs.http3}, network.trr.useGET=${prefs.trrUseGet}`
   );
   check('WebGL is on with no per-site permission prompt (Firefox behaviour)', prefs.webglPrompt === false, `librewolf.webgl.prompt=${prefs.webglPrompt}`);
   check('HTTPS-Only mode on', prefs.httpsOnly === true, '');
+  check(
+    'HTTP/3 is on like stock Firefox; 0-RTT early data stays off (replay protection; does not change the TLS ClientHello)',
+    prefs.http3 === true && prefs.http3ZeroRtt === false && prefs.tlsZeroRtt === false,
+    `network.http.http3.enable=${prefs.http3}, network.http.http3.enable_0rtt=${prefs.http3ZeroRtt}, security.tls.enable_0rtt_data=${prefs.tlsZeroRtt}`
+  );
+  check(
+    'Revocation checking matches stock Firefox (CRLite mode 2 plus OCSP stapling); plain OCSP queries stay off so CAs do not learn which sites you visit',
+    prefs.crlite === 2 && prefs.ocsp === 0 && prefs.ocspRequire === false,
+    `security.pki.crlite_mode=${prefs.crlite}, security.OCSP.enabled=${prefs.ocsp}, security.OCSP.require=${prefs.ocspRequire}`
+  );
+  check(
+    'Security hardening is at least as strong as stock Firefox (HTTPS-Only on, strict certificate pinning, no auto-trusted MITM roots, punycode host names shown, no EU QWAC trust anchors)',
+    prefs.httpsOnly === true && prefs.pinning === 2 && prefs.mitmRoots === false && prefs.punycode === true && prefs.qwacs === false,
+    `dom.security.https_only_mode=${prefs.httpsOnly}, security.cert_pinning.enforcement_level=${prefs.pinning}, mitm.auto_enable_enterprise_roots=${prefs.mitmRoots}, network.IDN_show_punycode=${prefs.punycode}, security.qwacs.enabled=${prefs.qwacs}`
+  );
+  // DoH over GET to Quad9 (0.3.13): switch to strict DoH only (mode 3, no system
+  // fallback) and load a fresh HTTPS page. If Quad9 rejected the GET query, the
+  // load would fail with a DNS error page. Mode is cleared afterwards (back to the
+  // shipped default 2, DoH with system fallback).
+  try {
+    await chromeEval('Services.prefs.setIntPref("network.trr.mode", 3); return true;');
+    let dohTitle = '';
+    let dohUrl = '';
+    try {
+      await goto(`https://example.net/?vf_doh=${Date.now()}`, 3500);
+      await sleep(900);
+      dohTitle = String(await asyncEval('return document.title || "";'));
+      dohUrl = String(await currentUrl());
+    } catch (error) {
+      dohTitle = String((error && error.message) || error);
+    }
+    check(
+      'DoH over GET to Quad9 works: with strict DoH only (mode 3) a fresh HTTPS page loads',
+      /example\.net/i.test(dohUrl) && /Example Domain/i.test(dohTitle),
+      `url=${dohUrl}, title=${JSON.stringify(dohTitle)}`
+    );
+  } catch (error) {
+    note('DoH over GET to Quad9', String((error && error.message) || error).slice(0, 160));
+  } finally {
+    try { await chromeEval('Services.prefs.clearUserPref("network.trr.mode"); return true;'); } catch {}
+  }
   check(
     'Normal mode keeps history, cookies, site data and cache (no clear-on-shutdown)',
     prefs.sanitizeOnShutdown === false && prefs.clearHistory === false && prefs.clearCookies === false && prefs.clearForm === false && prefs.clearFormData === false && prefs.clearCache === false && prefs.clearSite === false && prefs.privateAutostart === false && prefs.historyEnabled === true,
@@ -846,8 +895,9 @@ try {
     ['librewolf.webgl.prompt', 'false', 'pref'],
     ['browser.contentblocking.category', '"standard"', 'pref'],
     ['privacy.history.custom', 'false', 'pref'],
-    ['privacy.globalprivacycontrol.enabled', 'false', 'pref'],
-    ['privacy.globalprivacycontrol.pbmode.enabled', 'false', 'pref'],
+    ['privacy.globalprivacycontrol.enabled', 'false'],
+    ['privacy.globalprivacycontrol.pbmode.enabled', 'true'],
+    ['network.trr.useGET', 'true'],
     ['network.http.referer.XOriginTrimmingPolicy', '0', 'pref'],
     ['beacon.enabled', 'true', 'pref'],
     ['network.http.prompt-temp-redirect', 'false', 'pref'],
@@ -1285,7 +1335,14 @@ try {
   let privateTested = false;
   let privateIsPrivate = null;
   let privatePlay = null;
+  let normalGpc = null;
+  let privateGpc = null;
   try {
+    // Sec-GPC in a normal window: Firefox 162 sends no Sec-GPC header there.
+    try {
+      await goto(`${BASE}/gpc`, 700);
+      normalGpc = String(await asyncEval('return document.body ? document.body.innerText : "";')).trim();
+    } catch { normalGpc = null; }
     // geckodriver's "new window" command is disabled for non-Mozilla app names, so the
     // Private window is opened through the browser's own OpenBrowserWindow() in chrome
     // context; WebDriver then switches to the new window handle.
@@ -1301,6 +1358,11 @@ try {
     await wd('POST', `/session/${sessionId}/window`, { handle: newHandle });
     await sleep(800);
     privateIsPrivate = await chromeEval('return PrivateBrowsingUtils.isWindowPrivate(window);');
+    // Sec-GPC in a Private window: Firefox 162 sends "Sec-GPC: 1" there.
+    try {
+      await goto(`${BASE}/gpc`, 700);
+      privateGpc = String(await asyncEval('return document.body ? document.body.innerText : "";')).trim();
+    } catch { privateGpc = null; }
     // Video playback inside the real Private window (the media cache lives in
     // memory only there): same local MP4 and WebM files as the normal check.
     try {
@@ -1339,6 +1401,15 @@ try {
   await endSession();
   if (privateTested) {
     check('New private window reports itself as a Private window', privateIsPrivate === true, `isWindowPrivate=${privateIsPrivate}`);
+    if (normalGpc !== null && privateGpc !== null) {
+      check(
+        'Sec-GPC header (live requests to the local test server): none in a normal window, "Sec-GPC: 1" in a Private window (Firefox 162 behaviour)',
+        normalGpc === '' && privateGpc === '1',
+        `normal window sent ${JSON.stringify(normalGpc)}, Private window sent ${JSON.stringify(privateGpc)}`
+      );
+    } else {
+      note('Sec-GPC header', 'skipped: the local test server did not answer /gpc in both window types');
+    }
     if (privatePlay) {
       const p = privatePlay;
       check(
@@ -1397,7 +1468,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.12', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.13', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1438,7 +1509,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.12', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.13', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1607,7 +1678,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.12',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.13',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1733,7 +1804,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.12' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.13' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1753,7 +1824,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.12',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.13',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
