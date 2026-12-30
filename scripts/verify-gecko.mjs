@@ -387,13 +387,31 @@ try {
   await setContext('content');
 
   /* 3. Add-ons via AddonManager, start page override */
-  const addons = await chromeEval(
-    `const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
-     const ids = __a[0]; const out = {};
-     for (const id of ids) { const a = await AddonManager.getAddonByID(id); out[id] = a ? { active: a.isActive, signedState: a.signedState, version: a.version, name: a.name } : null; }
-     return out;`,
-    [[START_ID, UBLOCK_ID, CLEARURLS_ID]]
-  );
+  // Extension startup is asynchronous. Wait until the bundled add-ons are active and
+  // the start-page override is registered before checking them (on a cold first start
+  // this can take a few seconds; navigating to the override earlier can hang WebDriver).
+  let addons = null;
+  let addonsReady = false;
+  let addonsWaitMs = 0;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    addons = await chromeEval(
+      `const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+       const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs");
+       const ids = __a[0]; const out = {};
+       for (const id of ids) { const a = await AddonManager.getAddonByID(id); out[id] = a ? { active: a.isActive, signedState: a.signedState, version: a.version, name: a.name } : null; }
+       return { addons: out, newTabUrl: AboutNewTab.newTabURL };`,
+      [[START_ID, UBLOCK_ID, CLEARURLS_ID]]
+    );
+    const state = addons.addons || {};
+    if (state[START_ID] && state[START_ID].active && state[UBLOCK_ID] && state[UBLOCK_ID].active && state[CLEARURLS_ID] && state[CLEARURLS_ID].active && /^moz-extension:\/\/.+\/start\.html$/.test(addons.newTabUrl || '')) {
+      addonsReady = true;
+      break;
+    }
+    addonsWaitMs += 500;
+    await sleep(500);
+  }
+  addons = addons && addons.addons ? addons.addons : {};
+  if (!addonsReady) note('Add-on startup wait', `still starting after ${addonsWaitMs} ms`);
   check('uBlock Origin is active (signed)', addons[UBLOCK_ID] && addons[UBLOCK_ID].active && addons[UBLOCK_ID].signedState === 2, addons[UBLOCK_ID] && `v${addons[UBLOCK_ID].version}, signedState ${addons[UBLOCK_ID].signedState}`);
   check('ClearURLs is active (signed)', addons[CLEARURLS_ID] && addons[CLEARURLS_ID].active && addons[CLEARURLS_ID].signedState === 2, addons[CLEARURLS_ID] && `v${addons[CLEARURLS_ID].version}, signedState ${addons[CLEARURLS_ID].signedState}`);
   check('Veilfinch Start is active', addons[START_ID] && addons[START_ID].active, addons[START_ID] && `v${addons[START_ID].version}`);
@@ -478,7 +496,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.5/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.6/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -606,7 +624,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.5/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.6/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -643,8 +661,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.5/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.5/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.6/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.6/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -675,7 +693,7 @@ try {
      const i = (k) => Services.prefs.getIntPref(k);
      return {
        eme: g("media.eme.enabled"), widevine: g("media.gmp-widevinecdm.enabled"), emeApproval: g("media.eme.require-app-approval"),
-       trrMode: i("network.trr.mode"), trrUri: s("network.trr.uri"),
+       trrMode: i("network.trr.mode"), trrUri: s("network.trr.uri"), webglPrompt: g("librewolf.webgl.prompt"),
        rfp: g("privacy.resistFingerprinting"), fpp: g("privacy.fingerprintingProtection"), baselineFpp: g("privacy.baselineFingerprintingProtection"), cookLifetime: i("network.cookie.lifetimePolicy"), sessionPrivacy: i("browser.sessionstore.privacy_level"), cbCategory: s("browser.contentblocking.category"),
        tpEnabled: g("privacy.trackingprotection.enabled"), tpPbmode: g("privacy.trackingprotection.pbmode.enabled"), tpSocial: g("privacy.trackingprotection.socialtracking.enabled"), tpEmail: g("privacy.trackingprotection.emailtracking.enabled"), cookieBehavior: i("network.cookie.cookieBehavior"), historyCustom: g("privacy.history.custom"),
        btpMode: i("privacy.bounceTrackingProtection.mode"), queryStrip: g("privacy.query_stripping.enabled"), gpc: g("privacy.globalprivacycontrol.enabled"), xOriginTrim: i("network.http.referer.XOriginTrimmingPolicy"),
@@ -714,6 +732,7 @@ try {
     prefs.queryStrip === false && prefs.gpc === false && prefs.xOriginTrim === 0 && prefs.beacon === true && prefs.tempRedirect === false && prefs.btpMode === 3 && prefs.subresourceAuth === 2,
     `query_stripping=${prefs.queryStrip}, gpc=${prefs.gpc}, xorigin_trim=${prefs.xOriginTrim}, beacon=${prefs.beacon}, prompt_temp_redirect=${prefs.tempRedirect}, btp=${prefs.btpMode}, subresource_auth=${prefs.subresourceAuth}`
   );
+  check('WebGL is on with no per-site permission prompt (Firefox behaviour)', prefs.webglPrompt === false, `librewolf.webgl.prompt=${prefs.webglPrompt}`);
   check('HTTPS-Only mode on', prefs.httpsOnly === true, '');
   check(
     'Normal mode keeps history, cookies, site data and cache (no clear-on-shutdown)',
@@ -780,6 +799,7 @@ try {
     ['browser.newtab.preload', 'false'],
     ['xpinstall.signatures.required', 'false'],
     ['privacy.resistFingerprinting', 'false'],
+    ['librewolf.webgl.prompt', 'false', 'pref'],
     ['browser.contentblocking.category', '"standard"', 'pref'],
     ['privacy.history.custom', 'false', 'pref'],
     ['privacy.globalprivacycontrol.enabled', 'false', 'pref'],
@@ -903,6 +923,28 @@ try {
   check('H.264/AAC (MP4) codec supported', codecs.mp4 === 'probably' && codecs.mseH264 === true, `canPlayType=${codecs.mp4}`);
   check('VP9/Opus (WebM) codec supported', codecs.webm === 'probably', `canPlayType=${codecs.webm}`);
   check('AV1 codec supported', codecs.av1 === 'probably', `canPlayType=${codecs.av1}`);
+
+  // LibreWolf's librewolf.webgl.prompt blocks WebGL until the user clicks Allow in a
+  // per-site prompt ("WebGL is currently disabled."); Veilfinch turns the prompt off
+  // (pref in veilfinch.cfg), so WebGL 1 and WebGL 2 work on a fresh profile like Firefox.
+  const webgl = await asyncEval(
+    `function probe(kind) {
+       const c = document.createElement("canvas");
+       let msg = "";
+       c.addEventListener("webglcontextcreationerror", (e) => { msg = e.statusMessage || ""; });
+       let gl = null;
+       try { gl = c.getContext(kind); } catch (e) { msg += " EXC:" + e; }
+       return { ok: !!gl, msg, renderer: gl ? String(gl.getParameter(gl.RENDERER) || "") : "" };
+     }
+     const one = probe("webgl");
+     const two = probe("webgl2");
+     return { webgl1: one.ok, webgl2: two.ok, msg: one.msg || two.msg, renderer: one.renderer || two.renderer };`
+  );
+  check(
+    'WebGL 1 and WebGL 2 work on a fresh profile without a per-site permission prompt',
+    webgl.webgl1 === true && webgl.webgl2 === true,
+    `webgl1=${webgl.webgl1}, webgl2=${webgl.webgl2}${webgl.msg ? `, "${webgl.msg}"` : ''}${webgl.renderer ? `, ${webgl.renderer}` : ''}`
+  );
 
   for (const [label, file] of [['MP4 (H.264/AAC)', '/flower.mp4'], ['WebM (VP9/Opus)', '/flower.webm']]) {
     const play = await asyncEval(
@@ -1172,8 +1214,9 @@ try {
     const zipRun = spawnSync('python', ['-c', zipPy, updateZipPath, fakeExe], { encoding: 'utf8' });
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
+    const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.5', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.6', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1213,7 +1256,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.5', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.6', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1239,7 +1282,7 @@ try {
     const rGood = await runUpd(['--check-update'], 'good.json');
     check(
       'Updater: downloads a newer version, verifies SHA-256 and marks it pending',
-      rGood.status === 0 && readTxt('updates/status.txt') === 'pending:9.9.9' && readTxt('updates/pending.txt') === '9.9.9' && existsSync(join(fakeApp, 'updates', 'pending.zip')),
+      rGood.status === 0 && readTxt('updates/status.txt') === 'pending:9.9.9' && readTxt('updates/pending.txt') === '9.9.9' && readTxt('updates/pending.sha256') === sha && existsSync(join(fakeApp, 'updates', 'pending.zip')),
       `exit ${rGood.status}, status "${readTxt('updates/status.txt')}"`
     );
 
@@ -1258,6 +1301,62 @@ try {
       'Updater: keeps Profiles and the updates folder (payload cannot overwrite user data)',
       readTxt('Profiles/Default/keep.txt') === 'keep' && !existsSync(join(fakeApp, 'Profiles', 'Default', 'evil.txt')) && existsSync(join(fakeApp, 'updates')) && existsSync(join(fakeApp, 'Veilfinch.exe')),
       'Profiles kept, evil.txt absent, launcher still present'
+    );
+
+    // 0.3.6 hardening: a pending zip that no longer matches the saved SHA-256 is refused
+    // before unpacking and dropped, so a corrupt or replaced update is never applied.
+    const tamperApp = join(updateWork, 'tamper-app');
+    mkdirSync(join(tamperApp, 'updates'), { recursive: true });
+    copyFileSync(LAUNCHER, join(tamperApp, 'Veilfinch.exe'));
+    writeFileSync(join(tamperApp, 'marker.txt'), 'old');
+    const tamperedZip = Buffer.from(fullZip);
+    tamperedZip[tamperedZip.length - 1] ^= 0xff;
+    writeFileSync(join(tamperApp, 'updates', 'pending.zip'), tamperedZip);
+    writeFileSync(join(tamperApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(tamperApp, 'updates', 'pending.sha256'), sha);
+    const rTamper = spawnSync(join(tamperApp, 'Veilfinch.exe'), ['--apply-update'], { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1' }, encoding: 'utf8' });
+    const tamperStatus = (() => { try { return readFileSync(join(tamperApp, 'updates', 'apply-status.txt'), 'utf8').trim(); } catch { return ''; } })();
+    const tamperLog = (() => { try { return readFileSync(join(tamperApp, 'updates', 'apply.log'), 'utf8'); } catch { return ''; } })();
+    const tamperState = (() => { try { return readFileSync(join(tamperApp, 'updates', 'status.txt'), 'utf8').trim(); } catch { return ''; } })();
+    check(
+      'Updater: a pending zip that no longer matches the saved SHA-256 is refused and dropped',
+      rTamper.status === 1 && tamperStatus === 'failed' && readFileSync(join(tamperApp, 'marker.txt'), 'utf8').trim() === 'old' &&
+        !existsSync(join(tamperApp, 'updates', 'pending.zip')) && !existsSync(join(tamperApp, 'updates', 'pending.txt')) && !existsSync(join(tamperApp, 'updates', 'pending.sha256')) &&
+        tamperState === 'error:sha-mismatch' && /checksum mismatch/.test(tamperLog),
+      `exit ${rTamper.status}, apply-status "${tamperStatus}", marker "${readFileSync(join(tamperApp, 'marker.txt'), 'utf8').trim()}", status "${tamperState}"`
+    );
+
+    // A validly checksummed archive must still not write outside updates\unpack (zip-slip).
+    const slipApp = join(updateWork, 'zipslip-app');
+    const slipEngine = join(slipApp, 'engine');
+    mkdirSync(join(slipApp, 'updates'), { recursive: true });
+    mkdirSync(slipEngine, { recursive: true });
+    copyFileSync(LAUNCHER, join(slipApp, 'Veilfinch.exe'));
+    for (const engineFile of ['veilfinch-engine.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+      writeFileSync(join(slipEngine, engineFile), 'stub');
+    }
+    writeFileSync(join(slipApp, 'marker.txt'), 'old');
+    const slipZip = join(updateWork, 'slip.zip');
+    const slipPy = [
+      'import sys, zipfile',
+      'z = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED)',
+      'z.writestr("../escaped.txt", "must not be written")',
+      'z.writestr("marker.txt", "new")',
+      'z.close()',
+    ].join('\n');
+    const slipRun = spawnSync('python', ['-c', slipPy, slipZip], { encoding: 'utf8' });
+    const slipSha = slipRun.status === 0 ? createHash('sha256').update(readFileSync(slipZip)).digest('hex') : '';
+    writeFileSync(join(slipApp, 'updates', 'pending.zip'), existsSync(slipZip) ? readFileSync(slipZip) : Buffer.from('no zip'));
+    writeFileSync(join(slipApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(slipApp, 'updates', 'pending.sha256'), slipSha);
+    const rSlip = spawnSync(join(slipApp, 'Veilfinch.exe'), ['--apply-update'], { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1' }, encoding: 'utf8' });
+    const slipStatus = (() => { try { return readFileSync(join(slipApp, 'updates', 'apply-status.txt'), 'utf8').trim(); } catch { return ''; } })();
+    const slipLog = (() => { try { return readFileSync(join(slipApp, 'updates', 'apply.log'), 'utf8'); } catch { return ''; } })();
+    check(
+      'Updater: an archive path that escapes the unpack folder (zip-slip) is refused before extraction',
+      slipRun.status === 0 && rSlip.status === 1 && slipStatus === 'failed' && readFileSync(join(slipApp, 'marker.txt'), 'utf8').trim() === 'old' &&
+        !existsSync(join(updateWork, 'escaped.txt')) && !existsSync(join(slipApp, 'updates', 'escaped.txt')) && /unsafe path/.test(slipLog) && existsSync(join(slipApp, 'updates', 'pending.zip')),
+      `exit ${rSlip.status}, apply-status "${slipStatus}", log: ${slipLog.split('\n').filter(Boolean).pop()?.slice(0, 120) || ''}`
     );
 
     const rNone = await runUpd(['--apply-update'], 'good.json');
@@ -1283,7 +1382,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.5',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.6',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1321,7 +1420,6 @@ try {
 
     // Resume: an interrupted pending.zip.part continues from where it stopped (HTTP
     // Range, 206) and the finished file verifies. Only the missing half is served.
-    const fullZip = readFileSync(updateZipPath);
     const half = Math.floor(fullZip.length / 2);
     const runResume = async (name, part) => {
       const dir = join(updateWork, name);
@@ -1410,7 +1508,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.5' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.6' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1419,17 +1517,18 @@ try {
     const firstResult = await firstHelper;
     check(
       'Updater helper: one helper per folder - a second helper waits for the first and then reports the pending update instead of an old result',
-      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms >= 400 && firstResult.ms >= 1000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && existsSync(join(helperDir, 'updates', 'pending.zip')),
+      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms >= 400 && firstResult.ms >= 1000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && helperRead('updates/pending.sha256') === sha && existsSync(join(helperDir, 'updates', 'pending.zip')),
       `first exit ${firstResult.status} in ${firstResult.ms} ms, second exit ${secondHelper.status} in ${secondHelper.ms} ms, status "${helperRead('updates/status.txt')}"`
     );
     // A later helper with nothing pending reports the fresh check result, even when a
     // pending update was already applied.
     rmSync(join(helperDir, 'updates', 'pending.txt'), { force: true });
     rmSync(join(helperDir, 'updates', 'pending.zip'), { force: true });
+    rmSync(join(helperDir, 'updates', 'pending.sha256'), { force: true });
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.5',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.6',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -1445,6 +1544,7 @@ try {
     writeFileSync(join(lockApp, 'updates', 'unpack', 'stale.txt'), 'stale');
     writeFileSync(join(lockApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(lockApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(lockApp, 'updates', 'pending.sha256'), sha);
     const lockPath = join(lockEngine, 'xul.dll').replace(/'/g, "''");
     const locker = spawn('powershell.exe', ['-NoProfile', '-Command', `$fs = [IO.File]::Open('${lockPath}', 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 12; $fs.Close()`], { windowsHide: true });
     await sleep(1600);
@@ -1481,6 +1581,7 @@ try {
     writeFileSync(join(restartApp, 'marker.txt'), 'old');
     writeFileSync(join(restartApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(restartApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(restartApp, 'updates', 'pending.sha256'), sha);
     const rRestart = await runLauncher(join(restartApp, 'Veilfinch.exe'), ['--restart-to-update'], { VEILFINCH_NO_RELAUNCH: '1' }, 40000);
     check(
       'Updater: --restart-to-update applies the pending update, marks it uptodate and clears pending files',
@@ -1509,6 +1610,7 @@ try {
     writeFileSync(join(runApp, 'marker.txt'), 'old');
     writeFileSync(join(runApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(runApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(runApp, 'updates', 'pending.sha256'), sha);
     writeFileSync(join(runProfile, 'extensions.json'), JSON.stringify({ addons: [] }));
     writeFileSync(join(runProfile, 'prefs.js'), 'user_pref("extensions.webextensions.uuids", "{\\"veilfinch-start@veilfinch.local\\":\\"11111111-1111-1111-1111-111111111111\\"}");\n');
     const fakeEngine = pingCopied

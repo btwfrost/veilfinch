@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.5.0")]
-[assembly: AssemblyVersion("0.3.5.0")]
-[assembly: AssemblyInformationalVersion("0.3.5 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.6.0")]
+[assembly: AssemblyVersion("0.3.6.0")]
+[assembly: AssemblyInformationalVersion("0.3.6 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.5";
+        internal const string AppVersion = "0.3.6";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -322,6 +322,7 @@ namespace Veilfinch
             string version = ReadPendingVersion(appDir);
             if (string.IsNullOrEmpty(version)) return null;
             if (!File.Exists(Path.Combine(appDir, "updates", "pending.zip"))) return null;
+            if (ReadPendingSha(appDir) == null) return null;
             return CompareVersions(version, AppVersion) > 0 ? version : null;
         }
 
@@ -753,9 +754,12 @@ namespace Veilfinch
                 bool ok = ApplyPendingUpdateIfAny(appDir, out version);
                 bool stillPending = File.Exists(Path.Combine(appDir, "updates", "pending.txt")) &&
                                     File.Exists(Path.Combine(appDir, "updates", "pending.zip"));
+                string newStatus = "";
+                try { newStatus = File.ReadAllText(Path.Combine(appDir, "updates", "status.txt"), Encoding.UTF8).Trim(); } catch { }
                 // No pending files left after a false result means the update was dropped
-                // (not newer than this app) or already applied by another helper.
-                status = ok ? "applied:" + version : (stillPending ? "failed" : "none");
+                // (not newer than this app) or already applied by another helper. A checksum
+                // refusal also drops the files but is reported as failed, not as nothing pending.
+                status = ok ? "applied:" + version : (stillPending || newStatus.StartsWith("error:") ? "failed" : "none");
             }
             try
             {
@@ -807,6 +811,14 @@ namespace Veilfinch
             return s.Replace("\r", " ").Replace("\n", " ").Trim();
         }
 
+        // https only; plain http is allowed just for loopback addresses (local tests).
+        private static bool IsAllowedUpdateUri(Uri uri)
+        {
+            if (uri == null) return false;
+            if (uri.Scheme == Uri.UriSchemeHttps) return true;
+            return uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
+        }
+
         private static string HttpGetString(string url, int timeoutMs)
         {
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
@@ -816,10 +828,14 @@ namespace Veilfinch
             req.AllowAutoRedirect = true;
             req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             using (WebResponse resp = req.GetResponse())
-            using (Stream s = resp.GetResponseStream())
-            using (StreamReader reader = new StreamReader(s, Encoding.UTF8))
             {
-                return reader.ReadToEnd();
+                // Do not follow a redirect from https to plain http or another unsafe target.
+                if (!IsAllowedUpdateUri(resp.ResponseUri)) throw new IOException("Update request was redirected to an insecure address.");
+                using (Stream s = resp.GetResponseStream())
+                using (StreamReader reader = new StreamReader(s, Encoding.UTF8))
+                {
+                    return reader.ReadToEnd();
+                }
             }
         }
 
@@ -842,6 +858,8 @@ namespace Veilfinch
             try
             {
                 using (WebResponse resp = req.GetResponse())
+                {
+                    if (!IsAllowedUpdateUri(resp.ResponseUri)) throw new IOException("Update download was redirected to an insecure address.");
                 using (Stream s = resp.GetResponseStream())
                 {
                     // Only 206 Partial Content continues the part file; any other answer
@@ -857,6 +875,7 @@ namespace Veilfinch
                             fs.Write(buffer, 0, read);
                         }
                     }
+                }
                 }
             }
             catch (WebException ex)
@@ -885,6 +904,50 @@ namespace Veilfinch
             }
         }
 
+        // SHA-256 saved with a downloaded update (64 hex characters), or null when missing/invalid.
+        private static string ReadPendingSha(string appDir)
+        {
+            try
+            {
+                string file = Path.Combine(appDir, "updates", "pending.sha256");
+                if (!File.Exists(file)) return null;
+                string sha = File.ReadAllText(file, Encoding.UTF8).Trim();
+                return Regex.IsMatch(sha, "^[0-9a-fA-F]{64}$") ? sha.ToLowerInvariant() : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Extracts zipPath into destDir, first checking every entry name so a zip-slip
+        // path (..\, a rooted path, a drive letter or an alternate data stream) can never
+        // write outside the unpack folder. ZipFile.ExtractToDirectory alone trusts the
+        // archive layout more than this launcher should.
+        private static void ExtractZipSafe(string zipPath, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            string root = Path.GetFullPath(destDir).TrimEnd('\\') + "\\";
+            using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+            {
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                {
+                    string rel = entry.FullName.Replace('/', '\\');
+                    if (rel.Length == 0) continue;
+                    if (Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0 || rel.StartsWith("\\\\"))
+                    {
+                        throw new InvalidDataException("The update contains an unsafe path: " + entry.FullName);
+                    }
+                    string full = Path.GetFullPath(Path.Combine(root, rel));
+                    if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException("The update contains an unsafe path: " + entry.FullName);
+                    }
+                }
+            }
+            ZipFile.ExtractToDirectory(zipPath, destDir);
+        }
+
         // Returns "uptodate:<version>", "pending:<version>", "error:<reason>" or "disabled".
         private static string CheckForUpdate(string appDir)
         {
@@ -894,6 +957,8 @@ namespace Veilfinch
                 Directory.CreateDirectory(updatesDir);
                 string manifestUrl = Environment.GetEnvironmentVariable("VEILFINCH_UPDATE_URL");
                 if (string.IsNullOrEmpty(manifestUrl)) manifestUrl = DefaultUpdateUrl;
+                Uri manifestUri;
+                if (!Uri.TryCreate(manifestUrl, UriKind.Absolute, out manifestUri) || !IsAllowedUpdateUri(manifestUri) || !string.IsNullOrEmpty(manifestUri.UserInfo)) return "error:bad-manifest";
                 string json = HttpGetString(manifestUrl, 8000);
                 string version = JsonField(json, "version");
                 string url = JsonField(json, "url");
@@ -904,10 +969,9 @@ namespace Veilfinch
                 if (string.IsNullOrEmpty(sha) || !Regex.IsMatch(sha, "^[0-9a-fA-F]{64}$")) return "error:bad-manifest";
                 Uri updateUri;
                 if (!Uri.TryCreate(url, UriKind.Absolute, out updateUri)) return "error:bad-manifest";
-                // https only; plain http is allowed just for loopback addresses (local tests).
-                if (!(updateUri.Scheme == Uri.UriSchemeHttps || (updateUri.Scheme == Uri.UriSchemeHttp && updateUri.IsLoopback))) return "error:bad-manifest";
+                if (!IsAllowedUpdateUri(updateUri) || !string.IsNullOrEmpty(updateUri.UserInfo)) return "error:bad-manifest";
                 if (CompareVersions(version, AppVersion) <= 0) return "uptodate:" + AppVersion;
-                if (ReadPendingVersion(appDir) == version && File.Exists(Path.Combine(updatesDir, "pending.zip")))
+                if (ReadPendingVersion(appDir) == version && File.Exists(Path.Combine(updatesDir, "pending.zip")) && ReadPendingSha(appDir) != null)
                 {
                     return "pending:" + version;
                 }
@@ -930,6 +994,9 @@ namespace Veilfinch
                 }
                 File.Copy(partPath, Path.Combine(updatesDir, "pending.zip"), true);
                 try { File.Delete(partPath); } catch { }
+                // Save the expected checksum next to the zip; ApplyPendingUpdateIfAny checks
+                // it again before unpacking, so a corrupt or replaced zip is never applied.
+                WriteTextAtomic(Path.Combine(updatesDir, "pending.sha256"), sha.ToLowerInvariant());
                 WriteTextAtomic(Path.Combine(updatesDir, "pending.txt"), version);
                 return "pending:" + version;
             }
@@ -1038,26 +1105,42 @@ namespace Veilfinch
                 }
                 catch { }
                 string pendingVersion = File.ReadAllText(pendingTxt, Encoding.UTF8).Trim();
-                if (CompareVersions(pendingVersion, AppVersion) <= 0)
+                if (!Regex.IsMatch(pendingVersion, "^[0-9]+(\\.[0-9]+)*$") || CompareVersions(pendingVersion, AppVersion) <= 0)
                 {
                     // A pending zip that is not newer than this app (for example left over
-                    // from before a manual install of a newer Setup) must never replace
-                    // newer files. Drop it and report the installed version.
+                    // from before a manual install of a newer Setup) or has an invalid version
+                    // must never replace newer files. Drop it and report the installed version.
                     try { File.Delete(pendingZip); } catch { }
                     try { File.Delete(pendingTxt); } catch { }
+                    try { File.Delete(Path.Combine(updatesDir, "pending.sha256")); } catch { }
                     try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply skipped: pending " + OneLine(pendingVersion) + " is not newer than " + AppVersion + Environment.NewLine); } catch { }
                     try { WriteTextAtomic(Path.Combine(updatesDir, "status.txt"), "uptodate:" + AppVersion); } catch { }
+                    return false;
+                }
+                // The zip must still match the SHA-256 from the signed-feed manifest before
+                // anything is unpacked. A missing, altered or corrupt file is dropped.
+                string expectedSha = ReadPendingSha(appDir);
+                string actualSha = null;
+                try { actualSha = Sha256File(pendingZip); } catch { actualSha = null; }
+                if (expectedSha == null || !string.Equals(expectedSha, actualSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(pendingZip); } catch { }
+                    try { File.Delete(pendingTxt); } catch { }
+                    try { File.Delete(Path.Combine(updatesDir, "pending.sha256")); } catch { }
+                    try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " apply refused: pending update checksum mismatch" + Environment.NewLine); } catch { }
+                    try { WriteTextAtomic(Path.Combine(updatesDir, "status.txt"), "error:sha-mismatch"); } catch { }
                     return false;
                 }
                 try
                 {
                     version = pendingVersion;
                     if (Directory.Exists(unpackDir)) Directory.Delete(unpackDir, true);
-                    ZipFile.ExtractToDirectory(pendingZip, unpackDir);
+                    ExtractZipSafe(pendingZip, unpackDir);
                     CopyTree(unpackDir, appDir, 0);
                     try { Directory.Delete(unpackDir, true); } catch { }
                     try { File.Delete(pendingZip); } catch { }
                     try { File.Delete(pendingTxt); } catch { }
+                    try { File.Delete(Path.Combine(updatesDir, "pending.sha256")); } catch { }
                     WriteTextAtomic(Path.Combine(updatesDir, "applied.txt"),
                         version + " " + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"));
                     File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " applied " + version + Environment.NewLine);

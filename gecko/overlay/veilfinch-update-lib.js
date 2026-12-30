@@ -11,13 +11,13 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.5";
+  const APP_VERSION = "0.3.6";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
-    "Check for Updates is reliable right after launch: a check waits for a running update check and shows the real result or the ready update.",
-    "A downloaded update that is not newer than the installed version is dropped instead of being applied over newer files.",
-    "Updates no longer copy over a running browser, and a failed or half-unpacked update is cleaned up and retried.",
-    "Settings > About Veilfinch shows the version, update status and What's new.",
+    "Netflix and other WebGL sites work on a fresh profile: LibreWolf's per-site WebGL permission prompt is off, so WebGL 1 and WebGL 2 work like Firefox without clicking Allow.",
+    "WebGL was blocked until allowed by hand (the cause of the Netflix playback error on a fresh profile), and the 0.3.4 updater bug could replace engine files while the browser was running; both are fixed.",
+    "Updates check the downloaded file's SHA-256 again before unpacking, refuse unsafe archive paths, and reject update requests that redirect away from HTTPS.",
+    "Existing profiles get the WebGL fix on the next start, keep their cookies and sign-ins, and old Strict tracking-protection values are cleaned up automatically.",
     "Web pages use the engine's Standard settings: Firefox defaults for referrers, query parameters, beacons and redirect prompts.",
     "Normal windows keep cookies and site logins after restart or close; Private windows still keep nothing.",
   ];

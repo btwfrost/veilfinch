@@ -1,4 +1,4 @@
-VEILFINCH 0.3.5 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.6 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.5.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.6.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -140,7 +140,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.5 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.6 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -201,14 +201,22 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   cookie and localStorage, closes the browser, and after the restart confirms that
   the HttpOnly cookie is still in cookies.sqlite with its expiry date and is sent to
   the local test server again, and that the script cookie and localStorage are
-  still readable. Netflix was not tested with an account in this build (no test
-  account). On our test PC Netflix's server had already stopped accepting the
-  saved Netflix cookies (it sent the browser back to the sign-in page) even with
-  the Standard settings and the standard Firefox user agent, and we could not
-  find the cause; the sign-in page itself loaded normally. If Netflix signs you
-  out or shows a signed-out error, sign in again and report it. Account playback
-  itself is unverified. Resist Fingerprinting can be turned on in about:config -
-  some sites, including streaming services, may then sign you out again.
+  still readable.
+  Since 0.3.6 WebGL works like Firefox: LibreWolf's per-site WebGL permission
+  prompt (librewolf.webgl.prompt) is off, so pages no longer say "WebGL is
+  currently disabled." until you click Allow. That prompt was why Netflix
+  playback failed with an error code on a fresh profile until WebGL was allowed
+  by hand. The sign-outs seen on the test PC on 30 December happened while the
+  old 0.3.4 updater was trying to replace locked engine files during a running
+  session (updates\apply.log shows the locked xul.dll failures) and while the
+  old 0.3.2 user agent still carried an extra Veilfinch token; both are fixed in
+  0.3.5 and 0.3.6. Netflix was not tested with an account in this build (no test
+  account). On our test PC Netflix's server had already revoked the saved
+  cookies (it sent the browser back to the sign-in page in Veilfinch and in stock
+  Firefox), so sign in again after updating; the sign-in page itself loads
+  normally, DRM/Widevine is on and WebGL 1 and 2 work. Account playback itself
+  is unverified. Resist Fingerprinting can be turned on in about:config - some
+  sites, including streaming services, may then sign you out again.
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
   memory media cache, 8 connections per server and session saving once a minute.
   A small headless benchmark against stock Firefox 162 on one PC
@@ -231,7 +239,10 @@ request contains no browsing data, only an IP address and a Veilfinch-Updater us
 agent. The manifest must name an https:// URL and a 64-character SHA-256
 checksum; anything else is rejected as bad-manifest. The connection uses TLS 1.2
 or 1.3 with normal certificate checks. If a newer version exists the helper
-downloads the update ZIP, checks its SHA-256 and marks it pending. An interrupted
+downloads the update ZIP, checks its SHA-256 and marks it pending. Since 0.3.6 the launcher saves that
+checksum and checks the zip again before unpacking; a missing, altered or corrupt
+zip is refused and dropped, archive paths that try to leave the unpack folder are
+rejected, and update requests that redirect away from HTTPS fail. An interrupted
 download continues from the partial file on the next start (HTTP Range), so a slow
 line does not start again from zero. The helper keeps going if you close the
 browser early and the next start installs the finished update automatically.
@@ -362,10 +373,11 @@ WHAT THIS BUILD DOES NOT DO
 ---------------------------
 - Paid DRM streaming (Netflix, Spotify, Disney+ ...) was not tested with an
   account. Widevine works in our tests, RFP is off, DRM is forced on, Widevine
-  updates are on, web content settings match Firefox defaults and the user agent
-  is the standard Firefox one, but account playback itself is unverified. On our
-  test PC Netflix's server rejected a saved session even with those settings; if
-  Netflix signs you out, sign in again.
+  updates are on, WebGL works like Firefox (no per-site prompt since 0.3.6), web
+  content settings match Firefox defaults and the user agent is the standard
+  Firefox one, but account playback itself is unverified. On our test PC
+  Netflix's server revoked the saved session during the broken 0.3.4 update
+  attempts; sign in again after updating.
 - It does not hide your IP address. No VPN or relay is included.
 - Chrome extensions do not run (Firefox engine).
 - Not a new engine: Firefox 162 via LibreWolf 162.0.1-1, with Veilfinch's launcher,
@@ -450,5 +462,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.5 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.6 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

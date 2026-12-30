@@ -18,14 +18,47 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.5) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.6) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `6e2cc3faa8500c23d3fb44f6b3ebc086e43877c6267de1632178858d93082a43` |
-| `Veilfinch-Portable.zip` | `736e767402a0d02a6d284591c45d4e9f6d19bac1aae7ea31307904251edc857e` |
-| `Veilfinch-Update.zip` | `e1af2af54a8de8ae6729aefa9c14a4640951c6f7e6c5286c5af42664347470d8` |
+| `Veilfinch-Setup.exe` | `31b8b662b4276663ece6b3599f5751874d8e9b42eb2fab7123dcfb4ca56125d2` |
+| `Veilfinch-Portable.zip` | `17dcecf3028a18e19a826abc929b56ff3bed9ac3ab54acedc3a17f9d41def99a` |
+| `Veilfinch-Update.zip` | `5a440025c603407e2cf6eeeee468f0484f856df9b97fd80a97a756a86b44c47f` |
+
+## What is new in 0.3.6
+
+- **Netflix / WebGL fix (the cause).** LibreWolf blocks WebGL until the user
+  answers a per-site "WebGL" permission prompt (`librewolf.webgl.prompt=true`):
+  on a fresh profile pages fail with "WebGL is currently disabled." until Allow
+  is clicked. The user's profile shows the Netflix WebGL permission was only
+  granted on 30 December 03:25 UTC, right after the playback error F7111-1957,
+  and the same test page had WebGL in stock Firefox but not in Veilfinch.
+  Veilfinch now turns that prompt off as a forced user pref, so WebGL 1 and
+  WebGL 2 work like Firefox on every profile (old and new) without a prompt.
+- **Sign-outs explained.** The Netflix sign-outs on 30 December 04:27-04:29 UTC
+  happened while the old 0.3.4 updater tried to copy over locked engine files
+  during a running session (`updates\apply.log`: `apply failed ... xul.dll ...
+  being used by another process`) and while the user was still on 0.3.2, whose
+  user agent carried an extra `Veilfinch` token. Both were already fixed in
+  0.3.3 and 0.3.5 (standard Firefox user agent; no applying while the browser
+  runs, locked-file check, stale-pending guard). Netflix revoked the old cookies
+  server-side (they redirect to `/login` in stock Firefox too), so sign in again.
+  Existing profiles also have their old Strict tracking-protection user prefs
+  cleaned up automatically when the Standard category is applied on first start.
+- **Safer updates.** The launcher saves the feed's SHA-256 next to the downloaded
+  zip (`updates\pending.sha256`) and verifies the zip again before unpacking; a
+  missing, altered or corrupt zip is refused and dropped. Archive entries that
+  would leave the unpack folder (`..\`, rooted paths, drive letters, alternate
+  data streams) are rejected before extraction. Update manifest and download
+  requests that redirect away from HTTPS (or to a non-loopback plain-http
+  address) fail, and URLs with a user name are rejected.
+- **Checked:** fresh-profile WebGL 1/2 and the WebGL pref are part of
+  `scripts/verify-gecko.mjs`, together with updater checks for a tampered pending
+  zip and a zip-slip archive. **Not verified:** real Netflix sign-in and playback
+  (no account); the saved cookies are revoked, so sign in again.
+- Everything from 0.3.5 is included.
 
 ## What is new in 0.3.5
 
@@ -396,12 +429,14 @@ Ctrl+Shift+Delete.
 ### What does not work, or was not verified
 
 - **Paid streaming services were not tested with an account.** Widevine works in
-  our tests (see above), Resist Fingerprinting is off by default and web content
-  settings follow Firefox Standard, but no Netflix, Spotify or Disney+ account was
-  used, so account playback is unverified. On the test PC, Netflix's server no
-  longer accepted the saved Netflix cookies (it redirected `/browse` to `/login`)
-  even with the Standard settings and the standard Firefox user agent, and the
-  cause was not found; sign in to Netflix again. If you turn RFP back on in
+  our tests (see above), WebGL works like Firefox (no per-site prompt since
+  0.3.6), Resist Fingerprinting is off by default and web content settings follow
+  Firefox Standard, but no Netflix, Spotify or Disney+ account was used, so
+  account playback is unverified. On the test PC, Netflix's server revoked the
+  saved Netflix cookies during the broken 0.3.4 update attempts; they redirect
+  `/browse` to `/login` in stock Firefox too, so sign in again after updating.
+  The earlier F7111-1957 playback error was caused by LibreWolf's WebGL prompt
+  (WebGL blocked until allowed by hand), now fixed. If you turn RFP back on in
   about:config, streaming sites may reject the session again.
 - **Not faster than Firefox in our benchmark.** `scripts/benchmark.mjs` ran
   headless against stock Firefox 162.0.2 on one PC: startup (1481 vs 1545 ms),
@@ -448,14 +483,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.5",
+  "version": "0.3.6",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.5). The manifest must
+- The launcher compares `version` with its own version (0.3.6). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -466,7 +501,10 @@ Ctrl+Shift+Delete.
   downloads `url` into `<app>\updates\pending.zip.part`, resumes with an HTTP
   `Range` request if that part exists, checks the SHA-256 (a mismatching part is
   deleted and downloaded again once), renames it to `pending.zip` and writes
-  `pending.txt` + `updates\status.txt`. The launcher stays with the browser for
+  `pending.sha256`, `pending.txt` + `updates\status.txt`. Before unpacking, the
+  launcher checks the zip against `pending.sha256` again, rejects archive entries
+  that would land outside `updates\unpack` (zip-slip), and refuses redirects away
+  from HTTPS. The launcher stays with the browser for
   the whole session (it follows all `veilfinch-engine` processes of its own app
   folder, because in windowed launches the first engine process can hand over to a
   second one and exit), checks again every 6 hours while the browser stays open,
@@ -581,7 +619,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.5.exe`) and packs `Veilfinch-Portable-0.3.5.zip` into
+`Veilfinch-Setup-0.3.6.exe`) and packs `Veilfinch-Portable-0.3.6.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -589,7 +627,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 102 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper + lock/restart + stale-pending guard, update UI, login state, cleanup + pins, Private window)
+node scripts/verify-gecko.mjs            # 106 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper + lock/restart + stale-pending + checksum/zip-slip guards, update UI, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)
