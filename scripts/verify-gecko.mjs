@@ -514,7 +514,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.9/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.10/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -652,7 +652,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.9/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.10/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -689,8 +689,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.9/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.9/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.10/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.10/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -732,6 +732,7 @@ try {
        privateAutostart: g("browser.privatebrowsing.autostart"), historyEnabled: g("places.history.enabled"), formfill: g("browser.formfill.enable"),
        suggest: g("browser.search.suggest.enabled"), urlbarSearches: g("browser.urlbar.suggest.searches"), urlbarSearchesDefault: Services.prefs.getDefaultBranch("").getBoolPref("browser.urlbar.suggest.searches"), urlbarHistory: g("browser.urlbar.suggest.history"), suggestPrivate: g("browser.search.suggest.enabled.private"),
        diskCache: g("browser.cache.disk.enable"), diskCapacity: i("browser.cache.disk.capacity"),
+       hwDecode: g("media.hardware-video-decoding.enabled"), memCache: i("media.memory_cache_max_size"), forceMemCache: g("browser.privatebrowsing.forceMediaMemoryCache"),
        httpsOnly: g("dom.security.https_only_mode"),
        fxAccounts: g("identity.fxaccounts.enabled"), telemetryUpload: g("datareporting.healthreport.uploadEnabled"),
        studies: g("app.shield.optoutstudies.enabled"), signaturesRequired: g("xpinstall.signatures.required"),
@@ -777,6 +778,11 @@ try {
     `suggest=${prefs.suggest}, urlbarHistory=${prefs.urlbarHistory}, suggestPrivate=${prefs.suggestPrivate}, formfill=${prefs.formfill} (address-bar suggest default from config; WebDriver forces ${prefs.urlbarSearches} in automation)`
   );
   check('Disk cache on for faster repeat loads (500 MB cap)', prefs.diskCache === true && prefs.diskCapacity === 512000, `diskCache=${prefs.diskCache}, capacity=${prefs.diskCapacity} KB`);
+  check(
+    'Hardware video decoding is on and the video memory cache is 256 MB (Private windows keep video in memory only)',
+    prefs.hwDecode === true && prefs.memCache === 262144 && prefs.forceMemCache === true,
+    `media.hardware-video-decoding.enabled=${prefs.hwDecode}, media.memory_cache_max_size=${prefs.memCache} KB, media memory cache in Private windows only=${prefs.forceMemCache}`
+  );
   // Import: Firefox's migration wizard is built in and enabled by default; Veilfinch
   // only has to unblock it in policies.json. What each browser migrates depends on
   // the engine's migrator modules (Firefox/Chrome/Edge checked here).
@@ -824,6 +830,8 @@ try {
     ['media.eme.require-app-approval', 'false', 'pref'],
     ['media.gmp-widevinecdm.allow-chromium-update', 'true'],
     ['media.autoplay.default', '0'],
+    ['media.hardware-video-decoding.enabled', 'true', 'pref'],
+    ['media.memory_cache_max_size', '262144'],
     ['browser.newtab.preload', 'false'],
     ['xpinstall.signatures.required', 'false'],
     ['privacy.resistFingerprinting', 'false'],
@@ -982,12 +990,17 @@ try {
        let playError = null;
        try { await v.play(); } catch (e) { playError = String(e); }
        await new Promise((r) => setTimeout(r, 1600));
-       const out = { t: v.currentTime, width: v.videoWidth, height: v.videoHeight, ready: v.readyState, paused: v.paused, playError, err: v.error ? v.error.code : null };
+       const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+       const out = { t: v.currentTime, width: v.videoWidth, height: v.videoHeight, ready: v.readyState, paused: v.paused, playError, err: v.error ? v.error.code : null, total: q ? q.totalVideoFrames : null, dropped: q ? q.droppedVideoFrames : null };
        v.pause(); v.remove();
        return out;`,
       [file]
     );
-    check(`Real playback: ${label}`, play.t > 0.15 && play.width > 0 && play.paused === false, `t=${play.t.toFixed(2)}s, ${play.width}x${play.height}, readyState=${play.ready}`);
+    check(
+      `Real playback: ${label}, no dropped frames`,
+      play.t > 0.15 && play.width > 0 && play.paused === false && play.total > 10 && play.dropped === 0,
+      `t=${play.t.toFixed(2)}s, ${play.width}x${play.height}, readyState=${play.ready}, frames=${play.total}, dropped=${play.dropped}`
+    );
     if (play.playError) note(`${label} play() note`, play.playError);
   }
 
@@ -1017,8 +1030,9 @@ try {
   }
 
   /* 7. uBlock Origin blocks ads/trackers on a live page; no bundled add-on rewrites links
-   * (ClearURLs is gone; the engine's own query-parameter stripping still removes common
-   * tracking tags such as utm_* from top-level navigations).
+   * (ClearURLs is gone; uBlock Origin's own default filters remove tracking tags such as
+   * utm_* and tctx on many links, and the engine's query-stripping list does not touch
+   * Netflix parameters).
    * Scripts injected by WebDriver itself (and pages served from loopback) are not
    * filtered by uBlock Origin or Enhanced Tracking Protection - stock LibreWolf behaves
    * the same way - so the ad-block check uses a normal HTTPS page that loads its own
@@ -1054,11 +1068,11 @@ try {
     note('uBlock Origin live blocking test', 'skipped: adblock-tester.com did not load (no internet connection from the browser?)');
   }
 
-  // The engine itself still strips well-known tracking tags such as utm_* and tctx
-  // on top-level navigations (LibreWolf's built-in query-parameter stripping,
-  // privacy.query_stripping.redirect). That is not ClearURLs and not an add-on.
-  // What must survive is Netflix's episode/season selector jbv (which ClearURLs
-  // removed) together with ordinary parameters.
+  // uBlock Origin's default filters drop tracking tags such as utm_source and tctx
+  // (the engine's query-stripping list does not: with uBlock Origin off, a netflix.com
+  // link kept every parameter in the 0.3.10 check). What must survive is Netflix's
+  // episode/season selector jbv (which ClearURLs removed) together with ordinary
+  // parameters.
   await goto('https://example.com/?utm_source=veilfinch&utm_campaign=test&jbv=80057281&tctx=abc123&keep=1', 2500);
   const keptUrl = await currentUrl();
   check(
@@ -1177,6 +1191,7 @@ try {
    * driver cannot open a private window the remaining checks report an INFO note. */
   let privateTested = false;
   let privateIsPrivate = null;
+  let privatePlay = null;
   try {
     // geckodriver's "new window" command is disabled for non-Mozilla app names, so the
     // Private window is opened through the browser's own OpenBrowserWindow() in chrome
@@ -1193,6 +1208,30 @@ try {
     await wd('POST', `/session/${sessionId}/window`, { handle: newHandle });
     await sleep(800);
     privateIsPrivate = await chromeEval('return PrivateBrowsingUtils.isWindowPrivate(window);');
+    // Video playback inside the real Private window (the media cache lives in
+    // memory only there): same local MP4 and WebM files as the normal check.
+    try {
+      privatePlay = {};
+      for (const [key, file] of [['mp4', '/flower.mp4'], ['webm', '/flower.webm']]) {
+        await goto(`${BASE}/`, 400);
+        privatePlay[key] = await asyncEval(
+          `const v = document.createElement("video");
+           v.muted = true; v.playsInline = true; v.src = __a[0]; v.style.width = "160px";
+           document.body.appendChild(v);
+           let playError = null;
+           try { await v.play(); } catch (e) { playError = String(e); }
+           await new Promise((r) => setTimeout(r, 1600));
+           const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+           const out = { t: v.currentTime, width: v.videoWidth, height: v.videoHeight, ready: v.readyState, paused: v.paused, playError, total: q ? q.totalVideoFrames : null, dropped: q ? q.droppedVideoFrames : null };
+           v.pause(); v.remove();
+           return out;`,
+          [file]
+        );
+      }
+    } catch (error) {
+      privatePlay = null;
+      note('Private window video playback', String((error && error.message) || error).slice(0, 160));
+    }
     await goto(`${BASE}/setcookie`, 1200);
     await goto('https://example.com/?vf_private_visit=1', 1800);
     await wd('DELETE', `/session/${sessionId}/window`);
@@ -1207,6 +1246,16 @@ try {
   await endSession();
   if (privateTested) {
     check('New private window reports itself as a Private window', privateIsPrivate === true, `isWindowPrivate=${privateIsPrivate}`);
+    if (privatePlay) {
+      const p = privatePlay;
+      check(
+        'Real playback in a Private window: MP4 (H.264/AAC) and WebM (VP9/Opus) play with no dropped frames',
+        p.mp4 && p.webm && p.mp4.t > 0.15 && p.mp4.width > 0 && p.mp4.paused === false && p.mp4.total > 10 && p.mp4.dropped === 0 && p.webm.t > 0.15 && p.webm.width > 0 && p.webm.paused === false && p.webm.total > 10 && p.webm.dropped === 0,
+        `MP4 t=${p.mp4.t.toFixed(2)}s ${p.mp4.width}x${p.mp4.height} frames=${p.mp4.total} dropped=${p.mp4.dropped}; WebM t=${p.webm.t.toFixed(2)}s ${p.webm.width}x${p.webm.height} frames=${p.webm.total} dropped=${p.webm.dropped}`
+      );
+    } else {
+      note('Private window video playback', 'not measured');
+    }
     // Count only the page opened in the Private window (example.com/?vf_private_visit=1).
     // Normal-mode pages visited before and after the restart are still in history and
     // do not affect this check.
@@ -1255,7 +1304,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.9', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.10', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1296,7 +1345,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.9', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.10', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1465,7 +1514,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.9',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.10',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1591,7 +1640,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.9' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.10' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1611,7 +1660,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.9',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.10',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -1837,6 +1886,105 @@ try {
     }
   } catch (error) {
     check('Legacy ClearURLs cleanup check ran', false, String((error && error.message) || error).slice(0, 300));
+  }
+
+  /* 12c. "Run in Private Windows" for a user-installed add-on that is not in Veilfinch's
+   * policy, following the same flow a user does: install an add-on from
+   * addons.mozilla.org with the "Allow this extension to run in private windows" box
+   * ticked. The add-on must be active and allowed at once, run in a real Private window
+   * without a restart, the about:addons Allow / Don't Allow action
+   * (ExtensionPermissions.remove/add + addon.reload) must switch it off and on, and it
+   * must stay allowed after a restart. */
+  try {
+    const PB_ADDON = 'idcac-pub@guus.ninja'; // "I still don't care about cookies" on addons.mozilla.org
+    const PB_URL = 'https://addons.mozilla.org/firefox/downloads/latest/istilldontcareaboutcookies/latest.xpi';
+    const pbProfile = mkdtempSync(join(tmpdir(), 'vf-verify-pb-'));
+    const pbRead = (name) => { try { return readFileSync(join(pbProfile, name), 'utf8'); } catch { return ''; } };
+    const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: pbProfile } });
+    const pbStart = async () => {
+      const r = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', pbProfile] } } } });
+      await sleep(3500);
+      return r.sessionId;
+    };
+    const pbEval = async (sessId, body) => {
+      await wd('POST', `/session/${sessId}/moz/context`, { context: 'chrome' });
+      const res = await wd('POST', `/session/${sessId}/execute/async`, {
+        script: 'const cb = arguments[arguments.length - 1]; (async () => { const AddonManager = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager; const { ExtensionPermissions } = ChromeUtils.importESModule("resource://gre/modules/ExtensionPermissions.sys.mjs"); const ID = ' + JSON.stringify(PB_ADDON) + '; ' + body + ' })().then((v) => cb({ ok: true, v: v === undefined ? null : v }), (e) => cb({ ok: false, e: String((e && e.stack) || e) }));',
+        args: [],
+      });
+      if (!res.ok) throw new Error(res.e);
+      return res.v;
+    };
+    let sess = null;
+    try {
+      sess = await pbStart();
+      await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      await wd('POST', `/session/${sess}/timeouts`, { pageLoad: 6000, script: 30000 });
+      try { await wd('POST', `/session/${sess}/url`, { url: PB_URL }); } catch { /* the XPI download aborts the navigation; the install panel opens instead */ }
+      // The install panel lives in the browser window (chrome document). Wait for it,
+      // tick "Allow this extension to run in private windows", then press Add.
+      let prompt = null;
+      for (let i = 0; i < 30 && !prompt; i++) {
+        await sleep(700);
+        prompt = await pbEval(sess, 'const p = document.getElementById("addon-webext-permissions-notification"); const b = p && p.querySelector(".popup-notification-primary-button"); if (!p || !b || p.hidden) return null; const cb = p.querySelector("moz-checkbox"); const label = cb ? (cb.textContent || "").replace(/\\s+/g, " ").trim() : null; const had = cb ? cb.checked === true : null; if (cb) { cb.checked = true; cb.dispatchEvent(new Event("change", { bubbles: true })); } b.click(); return { checkbox: !!cb, before: had, after: cb ? cb.checked === true : null, label: label ? label.slice(0, 90) : null };');
+      }
+      let st = null;
+      for (let i = 0; i < 30 && !st; i++) {
+        await sleep(700);
+        st = await pbEval(sess, 'const a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); if (!a || !a.isActive) return null; const s = Services.policies.getExtensionSettings(ID); return { active: a.isActive, version: a.version, allowed: p ? p.privateBrowsingAllowed : null, changeable: !(s && "private_browsing" in s) };');
+      }
+      check(
+        'User-installed add-on: off in Private windows by default; ticking "Allow ... in private windows" in the addons.mozilla.org install panel makes it active and allowed at once; the setting is not locked by policy',
+        prep.status === 0 && !!prompt && prompt.checkbox === true && prompt.before === false && prompt.after === true && !!st && st.active === true && st.allowed === true && st.changeable === true,
+        prompt ? `install panel checkbox=${prompt.checkbox} default=${prompt.before} ticked=${prompt.after} ("${prompt.label || ''}"), addon=${st ? 'v' + st.version + ' active=' + st.active : 'not installed'}, privateBrowsingAllowed=${st ? st.allowed : null}, changeable=${st ? st.changeable : null}` : 'install panel did not appear (AMO download slow or offline?)'
+      );
+      if (st) {
+        await wd('POST', `/session/${sess}/moz/context`, { context: 'chrome' });
+        await wd('POST', `/session/${sess}/execute/async`, { script: 'const cb = arguments[arguments.length - 1]; OpenBrowserWindow({ private: true }); cb(true);', args: [] });
+        let handles = [];
+        for (let i = 0; i < 25; i++) { await sleep(400); handles = await wd('GET', `/session/${sess}/window/handles`); if (handles.length > 1) break; }
+        let inWin = null;
+        if (handles.length > 1) {
+          await wd('POST', `/session/${sess}/window`, { handle: handles[handles.length - 1] });
+          await sleep(800);
+          inWin = await pbEval(sess, 'const p = WebExtensionPolicy.getByID(ID); return { isPrivate: PrivateBrowsingUtils.isWindowPrivate(window), canAccess: p ? p.canAccessWindow(window) : null, listed: typeof gUnifiedExtensions !== "undefined" && gUnifiedExtensions.getActivePolicies().some((x) => x.id === ID) };');
+          await wd('DELETE', `/session/${sess}/window`);
+          await sleep(600);
+          const rest = await wd('GET', `/session/${sess}/window/handles`);
+          if (rest.length) await wd('POST', `/session/${sess}/window`, { handle: rest[0] });
+        }
+        check(
+          'User-installed add-on: it runs in a real Private window at once (canAccessWindow true and listed as active) without a restart',
+          !!inWin && inWin.isPrivate === true && inWin.canAccess === true && inWin.listed === true,
+          inWin ? `private=${inWin.isPrivate}, canAccessWindow=${inWin.canAccess}, listed in the Private window=${inWin.listed}` : 'private window did not open'
+        );
+        // about:addons "Don't Allow" / "Allow": remove the permission + reload, then add it back + reload.
+        const toggle = await pbEval(sess, 'const p = WebExtensionPolicy.getByID(ID); const a = await AddonManager.getAddonByID(ID); const perms = { permissions: ["internal:privateBrowsingAllowed"], origins: [], data_collection: [] }; await ExtensionPermissions.remove(ID, perms, p.extension); await a.reload(); await new Promise((r) => setTimeout(r, 1500)); const p1 = WebExtensionPolicy.getByID(ID); const off = p1 ? p1.privateBrowsingAllowed : null; await ExtensionPermissions.add(ID, perms, p.extension); await a.reload(); await new Promise((r) => setTimeout(r, 1500)); const p2 = WebExtensionPolicy.getByID(ID); return { off, on: p2 ? p2.privateBrowsingAllowed : null };');
+        check(
+          'User-installed add-on: the Run in Private Windows setting switches it off and on again at once',
+          toggle.off === false && toggle.on === true,
+          `after Don't Allow=${toggle.off}, after Allow=${toggle.on}`
+        );
+      }
+    } finally {
+      if (sess) { try { await wd('DELETE', `/session/${sess}`); } catch {} await sleep(1200); sess = null; }
+    }
+    let after = null;
+    try {
+      sess = await pbStart();
+      after = await pbEval(sess, 'const a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); return { active: a ? a.isActive : false, allowed: p ? p.privateBrowsingAllowed : null };');
+    } finally {
+      if (sess) { try { await wd('DELETE', `/session/${sess}`); } catch {} await sleep(1200); sess = null; }
+    }
+    const stored = /"idcac-pub@guus\.ninja"[^}]*internal:privateBrowsingAllowed/.test(pbRead('extension-preferences.json'));
+    check(
+      'User-installed add-on: Run in Private Windows stays allowed after a restart',
+      stored && !!after && after.active === true && after.allowed === true,
+      `extension-preferences.json=${stored}, active=${after ? after.active : null}, privateBrowsingAllowed=${after ? after.allowed : null}`
+    );
+    try { rmSync(pbProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
+  } catch (error) {
+    check('User add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
   /* 13. Cleanup of old LibreWolf branding on start: engine\librewolf.ico, engine\librewolf.exe,

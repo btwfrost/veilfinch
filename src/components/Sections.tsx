@@ -538,7 +538,7 @@ const PRIVACY_CARDS = [
     number: '03',
     icon: Eraser,
     title: 'Private leaves nothing',
-    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you.',
+    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Add-ons you install yourself (for example a cookie-banner blocker) are off in Private windows until you allow them: tick the box in the install prompt, or open Add-ons and themes > the add-on > Run in Private Windows > Allow.',
   },
 ];
 
@@ -674,7 +674,7 @@ const FAQS = [
   },
   {
     q: 'What is the difference between normal and Private windows?',
-    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows. Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
+    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons run there only after you allow them (Run in Private Windows > Allow in Add-ons and themes, or the box in the install prompt). Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
   },
   {
     q: 'Can I import my bookmarks and history from Chrome or Edge?',

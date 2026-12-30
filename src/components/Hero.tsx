@@ -65,7 +65,7 @@ export function Hero() {
           </div>
 
           <p className="hero-note">
-            Free prototype 0.3.9 · Single .exe installer · Firefox 162 engine · Windows 10 &amp; 11 ·
+            Free prototype 0.3.10 · Single .exe installer · Firefox 162 engine · Windows 10 &amp; 11 ·
             Unsigned early build
           </p>
         </div>

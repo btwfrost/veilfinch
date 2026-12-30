@@ -18,14 +18,76 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.9) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.10) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `718519d871bad6172177c5684a217e5c34d7a2264a6254e44d68c507c17b9daf` |
-| `Veilfinch-Portable.zip` | `c9060e6a42443b39ee5a206b02515bf2d58db6bfeadcd3a481441ee2b810c954` |
-| `Veilfinch-Update.zip` | `d87bad5f1a20ffad246695c2282bde9771dd8e14e2d16ab3349fb8715777a980` |
+| `Veilfinch-Setup.exe` | `cc4e06d405938630dc1860fb5d437bc203f33b236ba0f5e5320c4de1b5733fd0` |
+| `Veilfinch-Portable.zip` | `0145df70f01784d584a77a65518f2173c3ddb99d3d8361c156eb91b24c32c6d5` |
+| `Veilfinch-Update.zip` | `04de795b187ae458dd06323c7c6c821d1478a839fc5f39b6bb9ad7eb29c3c802` |
+
+## What is new in 0.3.10
+
+- **Video quality and smoothness in normal and Private windows.**
+  `veilfinch.cfg`: `media.hardware-video-decoding.enabled` is now a user pref
+  (`pref`, was `defaultPref`), so an old profile cannot leave hardware decoding
+  off; the GPU decodes H.264/VP9/AV1, and Firefox still falls back to software
+  decoding when the GPU or driver cannot decode.
+  `media.memory_cache_max_size` goes from 131072 to 262144 (128 MB to 256 MB);
+  Private windows keep their media cache in memory only
+  (`browser.privatebrowsing.forceMediaMemoryCache` in the base), so the larger
+  buffer is meant to give HD and 4K streams more read-ahead (a design choice, not
+  a measured speed-up). **Checked** on the test PC in a
+  normal window and in a real Private window (`OpenBrowserWindow({private:true})`,
+  headless): a local 960x540 MP4 and 960x540 WebM (1.6 s each) played with **0
+  dropped frames** (`getVideoPlaybackQuality`: 47 frames each, in
+  `verify-gecko.mjs`); a separate probe on the same PC (engine copy of the
+  installed 0.3.8) played the 960x540 MP4 and WebM for 4 s (119 frames each) and
+  a 1920x1080 H.264 MP4 for 9 s (268 frames) with 0 dropped frames in both
+  window types. **Not checked:** playback on screen with GPU compositing, 4K or
+  DRM video, and Netflix with a real account (no account).
+- **Other Netflix risks checked: no new fault found.**
+  - With uBlock Origin on (the default), a live netflix.com URL
+    `?jbv=80057281&tctx=abc123&trackId=99&utm_source=vf&keep=1` ended as
+    `?jbv=80057281&keep=1`: uBlock Origin's default filters drop the tracking
+    tags `tctx`, `trackId` and `utm_*` and keep `jbv`. With uBlock Origin off
+    the same URL kept every parameter, so the stripping comes from uBlock
+    Origin, not from the engine, and `jbv` (episode/season selector) stays.
+  - Widevine CDM 4.10.3112.0 is installed in the engine and current;
+    `media.eme.enabled`, `media.gmp-widevinecdm.enabled` and
+    `media.gmp-manager.updateEnabled` are on, `media.eme.require-app-approval`
+    is off. RFP off, Standard fingerprinting protection, standard Firefox user
+    agent, Total Cookie Protection on, bounce tracking protection dry-run.
+  - DNS-over-HTTPS still goes to Quad9 (mode 2, system fallback); if a stream
+    buffers, try turning Secure DNS off in Settings to compare the Netflix
+    server your provider's DNS picks.
+- **Extensions in Private windows: "Run in Private Windows" works; checked.**
+  A user-installed add-on from addons.mozilla.org is off in Private windows by
+  default (Firefox 138+ behaviour). The install panel has an "Allow this
+  extension to run in private windows" box; when it is ticked, the add-on is
+  active and allowed at once, runs in a real Private window without a restart,
+  and stays allowed after a restart. The about:addons setting (Add-ons and
+  themes > the add-on > Run in Private Windows > Allow / Don't Allow) switches
+  it off and on at once. The setting is not locked because Veilfinch's policy
+  sets `private_browsing` only for uBlock Origin and Veilfinch Start, not for
+  the wildcard. On the test PC profile, "I still don't care about cookies" 1.1.9
+  (installed 30 December 11:11 UTC, 06:11 local time) already has
+  `internal:privateBrowsingAllowed` in `extension-preferences.json`, is active
+  and is listed in Private windows. New add-ons show their icon in the
+  Extensions menu (puzzle-piece icon) until pinned: right-click > Pin to
+  Toolbar. **Not verified:** a click on the toggle in a visible window on the
+  test PC (the same code path was driven in the engine).
+- **Checks:** `scripts/verify-gecko.mjs` grows from 115 to 121 checks (121/121
+  passed): hardware-decoding and 256 MB media-cache prefs in the config layer
+  and at runtime; normal and Private-window playback require 0 dropped frames;
+  a user-installed AMO add-on is off in Private windows by default, the install
+  panel box makes it active and allowed at once, it runs in a real Private
+  window (`canAccessWindow` and the active extension list), the about:addons
+  Allow / Don't Allow action switches it off and on, and it stays allowed after
+  a restart (`extension-preferences.json`). **Not verified:** Netflix sign-in
+  and playback with a real account (no account); the test PC's profile was only
+  inspected through read-only copies.
 
 ## What is new in 0.3.9
 
@@ -98,14 +160,17 @@ these SHA-256 checksums:
   also break other sites that need their query parameters. The build script, the
   policy template, the launcher, the start-page primer, docs, site copy and the
   checks no longer include it. uBlock Origin and Firefox's own privacy settings do
-  the blocking; no bundled add-on rewrites links. The engine's own built-in
-  query-parameter stripping (LibreWolf's default, `privacy.query_stripping.redirect`)
-  still removes common tracking tags such as `utm_*` and `tctx` from top-level
-  navigations; a probe in the built 0.3.8 browser showed
+  the blocking; no bundled add-on rewrites links. A probe in the built 0.3.8
+  browser showed
   `https://www.netflix.com/title/70143836?jbv=80057281&tctx=abc123&trackId=99`
   ending at `https://www.netflix.com/title/70143836?jbv=80057281` with ClearURLs
-  gone (only the engine's own list acted; `jbv` stayed). ClearURLs can still be
-  installed by hand from addons.mozilla.org.
+  gone (`jbv` stayed). The 0.3.8 notes first credited the engine's own
+  query-parameter stripping (`privacy.query_stripping.redirect`, LibreWolf's
+  default) for that; the 0.3.10 check showed it is uBlock Origin's default
+  filters: with uBlock Origin off, the same netflix.com URL kept every parameter
+  (`tctx`, `trackId` and `utm_source` included) and the engine's strip list has
+  none of those tags. ClearURLs can still be installed by hand from
+  addons.mozilla.org.
 - **First window no longer closes by itself after an update (fixes the reported
   "first open closes, open it again" bug).** The update flow for 0.3.6 → 0.3.7 on
   the test PC showed two restart paths at once: the browser's "Restart to update"
@@ -286,9 +351,10 @@ these SHA-256 checksums:
   off at Standard, as the LibreWolf base sets them; Total Cookie Protection and
   bounce tracking protection mode 3 are on. No custom query-parameter stripping is
   set and no bundled add-on strips query parameters since 0.3.8 (ClearURLs did up
-  to 0.3.7); the engine's own built-in query-parameter stripping still removes
-  well-known tracking tags such as `utm_*` and `tctx` from top-level navigations
-  and keeps Netflix's `jbv`. Referer is sent as in
+  to 0.3.7); uBlock Origin's default filters remove well-known tracking tags such
+  as `utm_*`, `tctx` and `trackId` on many links and keep Netflix's `jbv`, and
+  the engine's own query-stripping list does not touch Netflix parameters (see
+  "What is new in 0.3.10"). Referer is sent as in
   Firefox (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the
   temporary-redirect prompt are off, sendBeacon is enabled and subresource HTTP
   auth is allowed. Resist Fingerprinting stays off; fingerprinting protection is
@@ -515,7 +581,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.9.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.10.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -561,6 +627,20 @@ Ctrl+Shift+Delete.
   cookie was not written to `cookies.sqlite`.
 - Real playback of MP4 (H.264/AAC) and WebM (VP9/Opus); AV1 codec reported;
   **YouTube plays** (a live video played on youtube.com in the headless check).
+  Playback with 0 dropped frames (`getVideoPlaybackQuality`) in a normal
+  window and in a real Private window; hardware video decoding and the 256 MB
+  media cache are user/default prefs in the shipped config and at runtime
+  (`media.hardware-video-decoding.enabled=true`,
+  `media.memory_cache_max_size=262144`).
+- Add-ons in Private windows: uBlock Origin and Veilfinch Start always run
+  there; a user-installed add-on from addons.mozilla.org is off by default,
+  the install panel's "Allow this extension to run in private windows" box makes
+  it active and allowed at once, and the about:addons "Run in Private Windows >
+  Allow / Don't Allow" call (`ExtensionPermissions.add/remove` + `addon.reload()`)
+  switches it off and on at once. In the build check it ran in a real Private
+  window without a restart and stayed allowed after a restart. (An ad-hoc probe
+  on the test PC also saw the toggle change an already open Private window at
+  once.)
 - Widevine DRM (direct launch, `verify-gecko.mjs`): the engine downloads the
   Widevine CDM on demand (4.10.3112.0, about 5 s) and `com.widevine.alpha` is
   granted. The playback probe (`scripts/verify-drm-play.mjs`) played an
@@ -577,8 +657,10 @@ Ctrl+Shift+Delete.
   copied bookmarks, history, saved logins, form data and cookies.
 - uBlock Origin scored 100/100 on adblock-tester.com; no bundled add-on rewrites
   links (a link with `jbv=80057281` and `keep=1` keeps both, so Netflix's
-  episode/season parameter survives; the engine's own list removes `utm_*` and
-  `tctx` on top-level navigations, see "What is new in 0.3.8").
+  episode/season parameter survives). On live netflix.com, uBlock Origin's
+  default filters drop the tracking tags `tctx`, `trackId` and `utm_*` and keep
+  `jbv`; with uBlock Origin off the same URL keeps every parameter (checked in
+  0.3.10, see "What is new in 0.3.10").
 - Password manager stores a login and autofills the login form; bookmark saved
   and survives restart; saved login survives restart; history and cookies are
   kept after a clean shutdown; profile keeps `logins.db` and `key4.db`.
@@ -608,12 +690,19 @@ Ctrl+Shift+Delete.
   0.3.7), Resist Fingerprinting is off by default, web content settings follow
   Firefox Standard and ClearURLs (which stripped Netflix's episode parameters) is
   removed since 0.3.8, but no Netflix, Spotify or Disney+ account was used, so
-  account playback is unverified. On the test PC, the 30 December 08:17 UTC
-  session was signed in freshly and Netflix's own server answered the
-  `PlaybackStartData` request with `UNAUTHENTICATED` (then "session expired" and
-  the sign-in page); the earlier saved cookies were revoked during the broken
-  0.3.4 update attempts as well. Sign in again after updating. If you turn RFP
-  back on in about:config, streaming sites may reject the session again.
+  account playback is unverified. In 0.3.10 other Netflix risks were checked:
+  Widevine CDM 4.10.3112.0 is installed and current, EME and CDM updates are
+  on, RFP is off, the user agent is the standard Firefox one, cookies are
+  persistent, bounce tracking protection is dry-run only, and uBlock Origin
+  keeps Netflix's `jbv` parameter and loads netflix.com pages. DNS-over-HTTPS to
+  Quad9 stays on; if a video buffers, try turning Secure DNS off in Settings
+  for a test, to compare the Netflix server your provider's DNS picks. On the
+  test PC, the 30 December 08:17 UTC session was signed in freshly and
+  Netflix's own server answered the `PlaybackStartData` request with
+  `UNAUTHENTICATED` (then "session expired" and the sign-in page); the earlier
+  saved cookies were revoked during the broken 0.3.4 update attempts as well.
+  Sign in again after updating. If you turn RFP back on in about:config,
+  streaming sites may reject the session again.
 - **Not faster than Firefox in our benchmark.** `scripts/benchmark.mjs` ran
   headless against stock Firefox 162.0.2 on one PC: startup (1481 vs 1545 ms),
   JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) were about equal; Firefox
@@ -659,14 +748,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.9",
+  "version": "0.3.10",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.9). The manifest must
+- The launcher compares `version` with its own version (0.3.10). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -798,7 +887,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.9.exe`) and packs `Veilfinch-Portable-0.3.9.zip` into
+`Veilfinch-Setup-0.3.10.exe`) and packs `Veilfinch-Portable-0.3.10.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

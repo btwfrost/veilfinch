@@ -30,10 +30,10 @@ export const PROTOTYPE_FEATURES = [
   'Normal windows keep history, cookies and logins',
   'Private windows keep no history or search history',
   'uBlock Origin in normal and Private windows',
-  'ClearURLs removed: Netflix episode links keep jbv',
+  'ClearURLs removed: Netflix links keep jbv',
   'Firefox add-ons from addons.mozilla.org',
   'Import from Chrome & Edge (bookmarks and history)',
   'Saved passwords, bookmarks and autofill',
   'HTTPS-Only mode and Quad9 encrypted DNS',
-  'MP4 and WebM video — YouTube plays; Widevine DRM works',
+  'MP4 and WebM video — 1080p with 0 dropped frames in normal and Private windows',
 ];
