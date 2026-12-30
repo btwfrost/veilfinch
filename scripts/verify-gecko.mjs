@@ -26,7 +26,8 @@
  *   VEILFINCH_MEDIA_DIR media cache with flower.mp4 + flower.webm (default: %TEMP%\vf-gecko-cache)
  *
  * Needs internet access for: uBlock Origin check, example.com (including a Netflix-style
- * jbv link), YouTube, and the
+ * jbv link), YouTube, netflix.com/login (sign-in page third-party cookie check, best-effort),
+ * and the
  * Widevine CDM download (Widevine is checked by direct launch, without WebDriver).
  * Only Node.js 22+ built-ins are used (node:sqlite, fetch, http).
  */
@@ -514,7 +515,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.10/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.11/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -652,7 +653,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.10/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.11/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -689,8 +690,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.10/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.10/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.11/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.11/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -726,6 +727,7 @@ try {
        tpEnabled: g("privacy.trackingprotection.enabled"), tpPbmode: g("privacy.trackingprotection.pbmode.enabled"), tpSocial: g("privacy.trackingprotection.socialtracking.enabled"), tpEmail: g("privacy.trackingprotection.emailtracking.enabled"), cookieBehavior: i("network.cookie.cookieBehavior"), historyCustom: g("privacy.history.custom"),
        btpMode: i("privacy.bounceTrackingProtection.mode"), queryStrip: g("privacy.query_stripping.enabled"), gpc: g("privacy.globalprivacycontrol.enabled"), xOriginTrim: i("network.http.referer.XOriginTrimmingPolicy"),
        beacon: g("beacon.enabled"), tempRedirect: g("network.http.prompt-temp-redirect"), subresourceAuth: i("network.auth.subresource-http-auth-allow"),
+       optInPartitioning: g("network.cookie.cookieBehavior.optInPartitioning"), optInPartitioningPb: g("network.cookie.cookieBehavior.optInPartitioning.pbmode"),
        sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"), resumeFromCrash: g("browser.sessionstore.resume_from_crash"), clearFormData: g("privacy.clearOnShutdown_v2.formdata"),
        clearHistory: g("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads"), clearCookies: g("privacy.clearOnShutdown_v2.cookiesAndStorage"),
        clearForm: g("privacy.clearOnShutdown_v2.historyFormDataAndDownloads"), clearCache: g("privacy.clearOnShutdown_v2.cache"), clearSite: g("privacy.clearOnShutdown_v2.siteSettings"),
@@ -752,9 +754,9 @@ try {
     `network.cookie.lifetimePolicy=${prefs.cookLifetime}, browser.sessionstore.privacy_level=${prefs.sessionPrivacy}`
   );
   check(
-    'Enhanced Tracking Protection category is Standard (not Strict or Custom); in this engine build the tracking-protection lists are off, Total Cookie Protection is on',
-    prefs.cbCategory === 'standard' && prefs.tpEnabled === false && prefs.tpPbmode === false && prefs.tpSocial === false && prefs.tpEmail === false && prefs.cookieBehavior === 5 && prefs.historyCustom === false,
-    `browser.contentblocking.category=${prefs.cbCategory}, trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, custom=${prefs.historyCustom}`
+    'Enhanced Tracking Protection category is Standard (not Strict or Custom); in this engine build the tracking-protection lists are off, Total Cookie Protection is on and foreign cookies are partitioned, not rejected (Firefox behaviour)',
+    prefs.cbCategory === 'standard' && prefs.tpEnabled === false && prefs.tpPbmode === false && prefs.tpSocial === false && prefs.tpEmail === false && prefs.cookieBehavior === 5 && prefs.historyCustom === false && prefs.optInPartitioning === false && prefs.optInPartitioningPb === false,
+    `browser.contentblocking.category=${prefs.cbCategory}, trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, optInPartitioning=${prefs.optInPartitioning}, optInPartitioning.pbmode=${prefs.optInPartitioningPb}, custom=${prefs.historyCustom}`
   );
   check(
     'Web content prefs follow engine defaults (no custom query stripping, referrer trimming, Sec-GPC header, beacon off or temporary-redirect prompts)',
@@ -844,6 +846,8 @@ try {
     ['beacon.enabled', 'true', 'pref'],
     ['network.http.prompt-temp-redirect', 'false', 'pref'],
     ['network.auth.subresource-http-auth-allow', '2', 'pref'],
+    ['network.cookie.cookieBehavior.optInPartitioning', 'false'],
+    ['network.cookie.cookieBehavior.optInPartitioning.pbmode', 'false'],
     ['privacy.trackingprotection.allow_list.convenience.enabled', 'true'],
     ['privacy.sanitize.sanitizeOnShutdown', 'false', 'pref'],
     ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false', 'pref'],
@@ -1027,6 +1031,49 @@ try {
     }
   } catch (error) {
     note('YouTube playback', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
+  }
+
+  /* 6c. Netflix sign-in page best-effort: third-party cookies are stored partitioned to the
+   * top-level site (Firefox Total Cookie Protection), not rejected. LibreWolf's
+   * network.cookie.cookieBehavior.optInPartitioning=true rejected every foreign cookie without
+   * the "Partitioned" attribute; on netflix.com that killed Google reCAPTCHA's _GRECAPTCHA
+   * cookie inside the sign-in page's third-party reCAPTCHA frame. */
+  try {
+    await chromeEval('Services.console.reset(); return true;');
+    await goto('https://www.netflix.com/login', 5000);
+    let nf = { loaded: false, title: '', cookie: null, rejected: [], warned: [] };
+    for (let poll = 0; poll < 8; poll++) {
+      let page = { url: '', title: '', hasEmail: false };
+      try {
+        page = await asyncEval('return { url: location.href, title: document.title, hasEmail: !!document.querySelector("input[name=\'userLoginId\'], input[type=\'email\'], input[name=\'email\']") };');
+      } catch {
+        page = { url: '', title: '', hasEmail: false };
+      }
+      const jar = await chromeEval(
+        `const msgs = (Services.console.getMessageArray() || []).map((m) => { try { return String(m.message || m.errorMessage || ""); } catch (e) { return ""; } });
+         const cookie = Services.cookies.cookies.find((c) => c.name === "_GRECAPTCHA" && /(^|\\.)google\\.com$/.test(c.host));
+         return {
+           cookie: cookie ? { host: cookie.host, partitionKey: (() => { const oa = cookie.originAttributes; return typeof oa === "string" ? oa : (oa && oa.partitionKey) || ""; })() } : null,
+           rejected: msgs.filter((s) => /Cookie .* has been rejected because it is foreign and does not have the .Partitioned/.test(s)).map((s) => s.slice(0, 200)),
+           warned: msgs.filter((s) => /will soon be rejected because it is foreign and does not have the .Partitioned/.test(s)).length,
+         };`
+      );
+      nf = { loaded: /netflix\.com/.test(page.url) && page.hasEmail, title: page.title, cookie: jar.cookie, rejected: jar.rejected, warned: jar.warned };
+      if (nf.loaded && (nf.cookie || nf.rejected.length)) break;
+      await sleep(1500);
+    }
+    if (!nf.loaded) {
+      note('Netflix sign-in page third-party cookies', `check could not run: netflix.com/login did not load a sign-in form (${String(nf.title || '').slice(0, 60) || 'offline?'})`);
+    } else {
+      const pk = nf.cookie ? nf.cookie.partitionKey : '';
+      check(
+        'Netflix sign-in page: third-party cookies are stored partitioned to netflix.com instead of rejected (Google reCAPTCHA _GRECAPTCHA cookie)',
+        nf.rejected.length === 0 && !!nf.cookie && /netflix\.com/.test(pk),
+        `rejected=${nf.rejected.length}${nf.rejected.length ? ' (' + nf.rejected[0] + ')' : ''}, warned=${nf.warned}, _GRECAPTCHA=${nf.cookie ? nf.cookie.host + ' partitionKey=' + pk : 'missing'}`
+      );
+    }
+  } catch (error) {
+    note('Netflix sign-in page third-party cookies', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
   }
 
   /* 7. uBlock Origin blocks ads/trackers on a live page; no bundled add-on rewrites links
@@ -1304,7 +1351,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.10', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.11', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1345,7 +1392,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.10', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.11', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1514,7 +1561,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.10',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.11',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1640,7 +1687,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.10' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.11' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1660,7 +1707,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.10',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.11',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -1892,9 +1939,9 @@ try {
    * policy, following the same flow a user does: install an add-on from
    * addons.mozilla.org with the "Allow this extension to run in private windows" box
    * ticked. The add-on must be active and allowed at once, run in a real Private window
-   * without a restart, the about:addons Allow / Don't Allow action
-   * (ExtensionPermissions.remove/add + addon.reload) must switch it off and on, and it
-   * must stay allowed after a restart. */
+   * without a restart, the about:addons Run in Private Windows controls (Allow / Don't
+   * Allow clicked on the add-on's detail page, as a user does) must be visible and
+   * switch it off and on, and it must stay allowed after a restart. */
   try {
     const PB_ADDON = 'idcac-pub@guus.ninja'; // "I still don't care about cookies" on addons.mozilla.org
     const PB_URL = 'https://addons.mozilla.org/firefox/downloads/latest/istilldontcareaboutcookies/latest.xpi';
@@ -1958,12 +2005,65 @@ try {
           !!inWin && inWin.isPrivate === true && inWin.canAccess === true && inWin.listed === true,
           inWin ? `private=${inWin.isPrivate}, canAccessWindow=${inWin.canAccess}, listed in the Private window=${inWin.listed}` : 'private window did not open'
         );
-        // about:addons "Don't Allow" / "Allow": remove the permission + reload, then add it back + reload.
-        const toggle = await pbEval(sess, 'const p = WebExtensionPolicy.getByID(ID); const a = await AddonManager.getAddonByID(ID); const perms = { permissions: ["internal:privateBrowsingAllowed"], origins: [], data_collection: [] }; await ExtensionPermissions.remove(ID, perms, p.extension); await a.reload(); await new Promise((r) => setTimeout(r, 1500)); const p1 = WebExtensionPolicy.getByID(ID); const off = p1 ? p1.privateBrowsingAllowed : null; await ExtensionPermissions.add(ID, perms, p.extension); await a.reload(); await new Promise((r) => setTimeout(r, 1500)); const p2 = WebExtensionPolicy.getByID(ID); return { off, on: p2 ? p2.privateBrowsingAllowed : null };');
+        // about:addons "Run in Private Windows": click the real Allow / Don't Allow controls on the
+        // add-on's detail page (the same click a user makes in Settings > Extensions).
+        const ui = await pbEval(sess, `
+          const main = Services.wm.getMostRecentWindow("navigator:browser");
+          const tab = main.gBrowser.addTab("about:addons", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+          main.gBrowser.selectedTab = tab;
+          let doc = null;
+          for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); try { doc = tab.linkedBrowser.contentDocument; } catch (e) {} if (doc && doc.defaultView && doc.defaultView.gViewController && doc.querySelector("#main")) break; }
+          if (!doc) return { error: "about:addons did not load" };
+          doc.defaultView.gViewController.loadView("detail/" + ID);
+          const find = () => { const card = doc.querySelector("#main addon-card"); const d = card && card.querySelector("addon-details"); return { d, r: d && d.querySelector(".addon-detail-row-private-browsing"), a: d && d.querySelector('input[name="private-browsing"][value="1"]'), n: d && d.querySelector('input[name="private-browsing"][value="0"]'), req: d && d.querySelector(".addon-detail-row-private-browsing-required") }; };
+          let f = null;
+          for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); f = find(); if (f.r && f.a && f.n) break; }
+          if (!f || !f.r || !f.a || !f.n) return { error: "Run in Private Windows row not found", card: !!doc.querySelector("#main addon-card") };
+          const visible = !f.r.hidden && f.r.getClientRects().length > 0;
+          const requiredShown = !!f.req && !f.req.hidden;
+          const before = { allow: f.a.checked, deny: f.n.checked };
+          const waitFor = async (want) => { for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 250)); const p = WebExtensionPolicy.getByID(ID); if (p && p.privateBrowsingAllowed === want) return p.privateBrowsingAllowed; } const p = WebExtensionPolicy.getByID(ID); return p ? p.privateBrowsingAllowed : null; };
+          f.n.click();
+          const off = await waitFor(false);
+          await new Promise((r) => setTimeout(r, 800));
+          const f2 = find();
+          if (f2.a) f2.a.click();
+          const on = await waitFor(true);
+          try { main.gBrowser.removeTab(tab); } catch (e) {}
+          return { visible, requiredShown, before, off, on };
+        `);
         check(
-          'User-installed add-on: the Run in Private Windows setting switches it off and on again at once',
-          toggle.off === false && toggle.on === true,
-          `after Don't Allow=${toggle.off}, after Allow=${toggle.on}`
+          'User-installed add-on: the about:addons Run in Private Windows row is visible, shows Allow for the allowed add-on and is not locked by policy',
+          !!ui && ui.visible === true && ui.requiredShown === false && !!ui.before && ui.before.allow === true && ui.before.deny === false,
+          ui ? JSON.stringify(ui).slice(0, 200) : 'no result'
+        );
+        check(
+          'User-installed add-on: clicking Don\'t Allow then Allow on the about:addons page switches the add-on off and on again at once',
+          !!ui && ui.off === false && ui.on === true,
+          ui ? `after Don't Allow=${ui.off}, after Allow=${ui.on}` : 'no result'
+        );
+        // The user's path end to end: after the Allow click above, a Private window opened next
+        // can run the add-on at once, without a restart.
+        let afterAllow = null;
+        {
+          await wd('POST', `/session/${sess}/moz/context`, { context: 'chrome' });
+          await wd('POST', `/session/${sess}/execute/async`, { script: 'const cb = arguments[arguments.length - 1]; OpenBrowserWindow({ private: true }); cb(true);', args: [] });
+          let handles = [];
+          for (let i = 0; i < 25; i++) { await sleep(400); handles = await wd('GET', `/session/${sess}/window/handles`); if (handles.length > 1) break; }
+          if (handles.length > 1) {
+            await wd('POST', `/session/${sess}/window`, { handle: handles[handles.length - 1] });
+            await sleep(800);
+            afterAllow = await pbEval(sess, 'const p = WebExtensionPolicy.getByID(ID); return { isPrivate: PrivateBrowsingUtils.isWindowPrivate(window), canAccess: p ? p.canAccessWindow(window) : null, listed: typeof gUnifiedExtensions !== "undefined" && gUnifiedExtensions.getActivePolicies().some((x) => x.id === ID) };');
+            await wd('DELETE', `/session/${sess}/window`);
+            await sleep(600);
+            const rest = await wd('GET', `/session/${sess}/window/handles`);
+            if (rest.length) await wd('POST', `/session/${sess}/window`, { handle: rest[0] });
+          }
+        }
+        check(
+          'User-installed add-on: after Allow in about:addons a Private window opened next can run the add-on at once, without a restart',
+          !!afterAllow && afterAllow.isPrivate === true && afterAllow.canAccess === true && afterAllow.listed === true,
+          afterAllow ? `private=${afterAllow.isPrivate}, canAccessWindow=${afterAllow.canAccess}, listed=${afterAllow.listed}` : 'private window did not open'
         );
       }
     } finally {

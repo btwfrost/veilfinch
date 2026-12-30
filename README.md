@@ -18,14 +18,52 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.10) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.11) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `cc4e06d405938630dc1860fb5d437bc203f33b236ba0f5e5320c4de1b5733fd0` |
-| `Veilfinch-Portable.zip` | `0145df70f01784d584a77a65518f2173c3ddb99d3d8361c156eb91b24c32c6d5` |
-| `Veilfinch-Update.zip` | `04de795b187ae458dd06323c7c6c821d1478a839fc5f39b6bb9ad7eb29c3c802` |
+| `Veilfinch-Setup.exe` | `ad1562a443ef721035f2666004c4d77dee6de00a43bbd0fab1fbb430b607935b` |
+| `Veilfinch-Portable.zip` | `3b72338e66f9b03b8ffe703c7d4a689eaa6caa687ead0df7eb9fcae733d16c52` |
+| `Veilfinch-Update.zip` | `52e81e9a4a3b6f7dec8a54b6094379874967a566c2e389cc952029c717c25012` |
+
+## What is new in 0.3.11
+
+- **Netflix sign-in: third-party cookies are no longer rejected.**
+  LibreWolf's base sets `network.cookie.cookieBehavior.optInPartitioning` (and
+  `.pbmode`) to `true`. With that value the engine rejects every third-party
+  cookie that does not carry the `Partitioned` attribute. Stock Firefox does
+  not reject it: with Total Cookie Protection (dFPI) the cookie is stored in
+  the top-level site's partition and the console only prints a warning. Seen
+  in the built engine on the live `https://www.netflix.com/login` page: the
+  sign-in page embeds Google reCAPTCHA Enterprise as a third-party frame, and
+  the console showed
+  `Cookie "_GRECAPTCHA" has been rejected because it is foreign and does not have the "Partitioned" attribute.`
+  Other third-party sign-in and captcha cookies get the same rejection.
+  `veilfinch.cfg` now sets both prefs to `false` with `defaultPref()` (not
+  `pref()`: under the Standard category Firefox's `ContentBlockingPrefs`
+  clears a user value of `network.cookie.cookieBehavior.optInPartitioning` on
+  every start, so only a changed default sticks). Total Cookie Protection
+  (`network.cookie.cookieBehavior` = 5) stays on, so third-party cookies are
+  still partitioned to the site you are visiting. **Checked** on the live
+  netflix.com/login page with the built engine: with the old value the console
+  showed the rejection above; with the new value the same page prints only the
+  "will soon be rejected" warning and stores `_GRECAPTCHA` under `google.com`
+  partitioned to netflix.com (verify-gecko section 6c). **Not checked:**
+  sign-in, playback or browsing with a real Netflix account (no account
+  here). Sign in to Netflix once more after updating; whether this stops the
+  logout is not confirmed yet.
+- **"Run in Private Windows" in Settings > Extensions.**
+  Checked in 0.3.11 on the real about:addons page: the add-on's detail page
+  shows the Run in Private Windows row (Allow / Don't Allow; it is not hidden
+  and the setting is not locked by policy), clicking Allow gives the add-on
+  `internal:privateBrowsingAllowed` at once and a Private window can run it
+  without a restart, and Don't Allow removes it again; the choice is written to
+  `extension-preferences.json` and kept after a restart. verify-gecko now
+  clicks the real Allow / Don't Allow controls (section 12c) instead of
+  calling the permission module directly. uBlock Origin and Veilfinch Start
+  always run in Private windows. If an add-on still seems missing in a Private
+  window that was already open, reload the page once.
 
 ## What is new in 0.3.10
 
@@ -357,7 +395,9 @@ these SHA-256 checksums:
   "What is new in 0.3.10"). Referer is sent as in
   Firefox (XOriginTrimmingPolicy 0), the forced Sec-GPC header and the
   temporary-redirect prompt are off, sendBeacon is enabled and subresource HTTP
-  auth is allowed. Resist Fingerprinting stays off; fingerprinting protection is
+  auth is allowed. Third-party cookies are stored partitioned to the top-level
+  site and not rejected (see "What is new in 0.3.11"). Resist Fingerprinting
+  stays off; fingerprinting protection is
   the engine's Standard baseline (full FPP off). uBlock Origin blocks ads and
   trackers in normal and Private windows.
 - **Normal windows keep cookies on restart or close.** Besides clean-on-shutdown
@@ -581,7 +621,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.10.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.11.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -694,7 +734,13 @@ Ctrl+Shift+Delete.
   Widevine CDM 4.10.3112.0 is installed and current, EME and CDM updates are
   on, RFP is off, the user agent is the standard Firefox one, cookies are
   persistent, bounce tracking protection is dry-run only, and uBlock Origin
-  keeps Netflix's `jbv` parameter and loads netflix.com pages. DNS-over-HTTPS to
+  keeps Netflix's `jbv` parameter and loads netflix.com pages. In 0.3.11 one
+  real difference from Firefox was found and fixed: third-party cookies without
+  the `Partitioned` attribute were rejected instead of stored partitioned
+  (Google reCAPTCHA's `_GRECAPTCHA` cookie on the Netflix sign-in page got
+  rejected). Checked on the live netflix.com/login page in the built engine:
+  no rejected cookie, `_GRECAPTCHA` stored partitioned to netflix.com
+  (verify-gecko section 6c). DNS-over-HTTPS to
   Quad9 stays on; if a video buffers, try turning Secure DNS off in Settings
   for a test, to compare the Netflix server your provider's DNS picks. On the
   test PC, the 30 December 08:17 UTC session was signed in freshly and
@@ -748,14 +794,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.10",
+  "version": "0.3.11",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.10). The manifest must
+- The launcher compares `version` with its own version (0.3.11). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -887,7 +933,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.10.exe`) and packs `Veilfinch-Portable-0.3.10.zip` into
+`Veilfinch-Setup-0.3.11.exe`) and packs `Veilfinch-Portable-0.3.11.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

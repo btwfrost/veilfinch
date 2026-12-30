@@ -1,4 +1,4 @@
-VEILFINCH 0.3.10 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.11 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.10.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.11.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -77,8 +77,11 @@ Private windows (Ctrl+Shift+P, or menu > New private window):
     to run in private windows", or open menu > Add-ons and themes > the add-on >
     Run in Private Windows > Allow. The add-on then runs in Private windows at
     once, also in a window that is already open, and stays allowed after a
-    restart. Checked in 0.3.10 with a real addons.mozilla.org add-on: off by
-    default, allowed with one click, active in a real Private window. The icon
+    restart. Checked in 0.3.11 on the real about:addons page (the Allow /
+    Don't Allow controls clicked) with a real addons.mozilla.org add-on: off by
+    default, allowed with one click, active at once in a real Private window,
+    and kept after a restart. If an add-on still seems missing in a Private
+    window that was already open, reload the page once. The icon
     of a new add-on sits in the Extensions menu (puzzle-piece icon on the
     toolbar) until you pin it: right-click the icon > Pin to Toolbar.
 
@@ -144,7 +147,8 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   uBlock Origin and Veilfinch Start come bundled; since 0.3.10 the build check
   also installs "I still don't care about cookies" from addons.mozilla.org with
   the "Allow this extension to run in private windows" box ticked and checks it
-  in a real Private window. Open menu
+  in a real Private window (since 0.3.11 the check also clicks the real Allow /
+  Don't Allow control on the add-on's about:addons page). Open menu
   (three lines) > Add-ons and themes, or Ctrl+Shift+A. Bundled:
     * uBlock Origin 1.78.2 - blocks ads, trackers and malware hosts. Installed
       enabled and pinned on the toolbar by default; scored 100/100 on
@@ -152,7 +156,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.3.10 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.11 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
@@ -219,7 +223,13 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   LibreWolf's extra restrictions: Enhanced Tracking Protection category is
   Standard (not Strict, not Custom). In this engine build the tracking-protection
   lists are off at that category, as the LibreWolf base sets them; Total Cookie
-  Protection and bounce tracking protection mode 3 are on. Custom
+  Protection and bounce tracking protection mode 3 are on. Third-party cookies
+  are stored partitioned to the top-level site, as in Firefox: LibreWolf's
+  network.cookie.cookieBehavior.optInPartitioning=true rejected every foreign
+  cookie without the Partitioned attribute (on netflix.com it rejected Google
+  reCAPTCHA's _GRECAPTCHA cookie on the sign-in page); since 0.3.11 both
+  optInPartitioning prefs are false again (Firefox default), checked on the live
+  netflix.com/login page. Custom
   query-parameter stripping is not set; uBlock Origin's default filters remove
   tracking parameters such as utm_*, tctx and trackId from many links,
   including netflix.com, and keep Netflix's jbv (checked in 0.3.10 with uBlock
@@ -452,7 +462,11 @@ WHAT THIS BUILD DOES NOT DO
   4.10.3112.0 is installed and current, EME and CDM updates are on, RFP is off,
   the user agent is the standard Firefox one, cookies are persistent, bounce
   tracking protection is dry-run only, and uBlock Origin keeps Netflix's jbv
-  parameter and loads netflix.com pages. DNS-over-HTTPS to Quad9 stays on; if a
+  parameter and loads netflix.com pages. In 0.3.11 one real difference from
+  Firefox was found and fixed: third-party cookies without the Partitioned
+  attribute were rejected instead of stored partitioned (Google reCAPTCHA's
+  _GRECAPTCHA cookie on the Netflix sign-in page got rejected; checked on the
+  live login page, now stored partitioned to netflix.com). DNS-over-HTTPS to Quad9 stays on; if a
   video buffers, try changing Secure DNS in Settings > Privacy & Security to
   Off for a test, to see whether your provider's DNS picks a faster Netflix
   server. On our test PC Netflix's play request was answered UNAUTHENTICATED
@@ -557,5 +571,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.10 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.11 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.
