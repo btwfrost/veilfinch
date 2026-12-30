@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.11.0")]
-[assembly: AssemblyVersion("0.3.11.0")]
-[assembly: AssemblyInformationalVersion("0.3.11 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.12.0")]
+[assembly: AssemblyVersion("0.3.12.0")]
+[assembly: AssemblyInformationalVersion("0.3.12 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.11";
+        internal const string AppVersion = "0.3.12";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The

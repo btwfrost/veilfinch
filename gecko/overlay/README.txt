@@ -1,4 +1,4 @@
-VEILFINCH 0.3.11 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.12 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.11.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.12.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -156,7 +156,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.3.11 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.12 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
@@ -229,7 +229,22 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   cookie without the Partitioned attribute (on netflix.com it rejected Google
   reCAPTCHA's _GRECAPTCHA cookie on the sign-in page); since 0.3.11 both
   optInPartitioning prefs are false again (Firefox default), checked on the live
-  netflix.com/login page. Custom
+  netflix.com/login page.
+  Since 0.3.12 the TLS handshake and the network prefs match stock Firefox too:
+  security.tls.enable_mlkem1024 and security.tls.enable_mldsa are false again
+  (LibreWolf's CNSA 2.0 extras added an ML-KEM-1024 key share and ML-DSA
+  signatures to the ClientHello). Measured with tls.peet.ws on the same PC
+  against stock Firefox 162.0.2: JA3 9d42e90b0225e779f03141ddcd699df2, JA4
+  t13d1517h2_8daaf6152771_3cbfd9057e0d, peetprint a4bbbc7e3adf3db97d276fd0adb1efc4
+  = the values of stock Firefox (before: JA3 1125367924f16778a24046f3a1723df3,
+  JA4 t13d1517h2_8daaf6152771_3e75d33ae6cf, peetprint
+  b6894ca054916871f723a16c5b65f62a). HTTP/2 fingerprint and headers already
+  matched. network.dns.preferIPv6 is false again (Firefox default): LibreWolf
+  preferred IPv6, and on a PC where IPv6 does not work netflix.com connections
+  start on the dead path first. network.http.max-persistent-connections-per-server
+  is 6 again (Firefox default; 8 before). DNS-over-HTTPS to Quad9, no DNS/link
+  prefetch and 0-RTT off stay different on purpose: they do not change cookies,
+  the ClientHello or logins. Custom
   query-parameter stripping is not set; uBlock Origin's default filters remove
   tracking parameters such as utm_*, tctx and trackId from many links,
   including netflix.com, and keep Netflix's jbv (checked in 0.3.10 with uBlock
@@ -276,7 +291,8 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   is unverified. Resist Fingerprinting can be turned on in about:config - some
   sites, including streaming services, may then sign you out again.
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
-  memory media cache, 8 connections per server and session saving once a minute.
+  memory media cache, 6 connections per server (Firefox default; 8 up to 0.3.11)
+  and session saving once a minute.
   A small headless benchmark against stock Firefox 162 on one PC
   (scripts\benchmark.mjs, results in docs\benchmark.md) found startup (1481 vs
   1545 ms), JavaScript (50 vs 59 ms) and DOM work (50 vs 45 ms) about equal;
@@ -466,7 +482,11 @@ WHAT THIS BUILD DOES NOT DO
   Firefox was found and fixed: third-party cookies without the Partitioned
   attribute were rejected instead of stored partitioned (Google reCAPTCHA's
   _GRECAPTCHA cookie on the Netflix sign-in page got rejected; checked on the
-  live login page, now stored partitioned to netflix.com). DNS-over-HTTPS to Quad9 stays on; if a
+  live login page, now stored partitioned to netflix.com). In 0.3.12 the TLS
+  ClientHello (ML-KEM-1024 and ML-DSA removed), the IPv6 preference and
+  connections per server were set back to the Firefox defaults as well (see
+  above); sign-in and playback with a real account are still not tested here.
+  DNS-over-HTTPS to Quad9 stays on; if a
   video buffers, try changing Secure DNS in Settings > Privacy & Security to
   Off for a test, to see whether your provider's DNS picks a faster Netflix
   server. On our test PC Netflix's play request was answered UNAUTHENTICATED
@@ -571,5 +591,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.11 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.12 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

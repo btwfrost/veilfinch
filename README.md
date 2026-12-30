@@ -18,14 +18,63 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.11) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.12) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `ad1562a443ef721035f2666004c4d77dee6de00a43bbd0fab1fbb430b607935b` |
-| `Veilfinch-Portable.zip` | `3b72338e66f9b03b8ffe703c7d4a689eaa6caa687ead0df7eb9fcae733d16c52` |
-| `Veilfinch-Update.zip` | `52e81e9a4a3b6f7dec8a54b6094379874967a566c2e389cc952029c717c25012` |
+| `Veilfinch-Setup.exe` | `6f370b8734cf549bde2b690c2a354e205a11f4115c751f4ff0350f24ca50190d` |
+| `Veilfinch-Portable.zip` | `b915ba954e2292a20f1659dfbc5dbde299df6bb9e133517a5f7c32a484a6879d` |
+| `Veilfinch-Update.zip` | `05098447a694c318355f44dcb51748d865eb444b51ff86d66b5a60c4015d600d` |
+
+## What is new in 0.3.12
+
+- **The TLS handshake now matches stock Firefox.** Measured on the same PC
+  against the installed Firefox 162.0.2 with `https://tls.peet.ws/api/all`
+  (fresh profiles, headless, HTTP/2): LibreWolf's hardened base sets
+  `security.tls.enable_mlkem1024 = true` (adds the ML-KEM-1024 key share and
+  group 514 to the ClientHello) and `security.tls.enable_mldsa = true` (adds
+  the ML-DSA signature schemes 0x0904, 0x0905, 0x0906 to `signature_algorithms`
+  and `delegated_credentials`; Firefox 162 release does not send them —
+  `@IS_NIGHTLY_BUILD@` in Firefox's `StaticPrefList.yaml`). Both are set back
+  to `false` with `defaultPref()` in `veilfinch.cfg`. **Measured before (0.3.11
+  engine):** JA3 `1125367924f16778a24046f3a1723df3`, JA4
+  `t13d1517h2_8daaf6152771_3e75d33ae6cf`, peetprint
+  `b6894ca054916871f723a16c5b65f62a`. **Measured after (0.3.12 engine):** JA3
+  `9d42e90b0225e779f03141ddcd699df2`, JA4
+  `t13d1517h2_8daaf6152771_3cbfd9057e0d`, peetprint
+  `a4bbbc7e3adf3db97d276fd0adb1efc4` — the same values as stock Firefox
+  162.0.2 (tested twice); the only remaining difference in the ClientHello is
+  the per-connection random and the encrypted ECH payload. Cipher list,
+  extension order, supported groups, signature algorithms, HTTP/2 fingerprint
+  (`6ea73faa8fc5aac76bded7bd238f6433`), HTTP/2 settings and the user agent
+  string were identical before and after. verify-gecko section 6d repeats the
+  `tls.peet.ws` measurement as a best-effort check.
+- **IPv6 is no longer preferred over IPv4.** `network.dns.preferIPv6` was
+  `true` (LibreWolf; Firefox default is `false`). netflix.com publishes IPv6
+  (AAAA) records; on a PC where IPv6 does not work (this test PC: no global
+  IPv6 address, `curl -6` times out) sorting AAAA first starts every
+  connection on the dead path before falling back. Set to `false` again.
+- **6 persistent connections per server** instead of 8 (Firefox default, was a
+  Veilfinch tuning choice since 0.3.x; measured identical HTTP/2 fingerprint
+  either way).
+- **Still different on purpose (checked, not logout factors):** DNS-over-HTTPS
+  to Quad9 (mode 2 with system fallback; product feature, can be changed in
+  Settings), no DNS prefetch / link prefetch / speculative preconnect
+  (`network.dns.disablePrefetch`, `network.dns.disablePrefetchFromHTTPS`,
+  `network.prefetch-next=false`, `network.http.speculative-parallel-limit=0`,
+  `network.early-hints.preconnect.max_connections=0`; LibreWolf privacy
+  extras), 0-RTT early data off (`security.tls.enable_0rtt_data=false`,
+  `network.http.http3.enable_0rtt=false`; LibreWolf anti-replay setting, and
+  it does not change the ClientHello — measured identical), and
+  `security.OCSP.enabled=0`. Cookie handling has no other difference from
+  Firefox (`network.cookie.cookieBehavior` 5 in both windows, cookie lifetime
+  0, clear-on-shutdown off; third-party cookies partitioned since 0.3.11).
+- **Netflix status:** these were the last differences found on netflix.com
+  between Veilfinch and stock Firefox (cookies in 0.3.11; TLS, IPv6 and
+  connections here). Sign-in and playback with a real account are still not
+  tested here (no account). If Netflix still logs you out, sign in once more
+  and report when it happens.
 
 ## What is new in 0.3.11
 
@@ -582,8 +631,9 @@ these SHA-256 checksums:
   and applies the update on restart or on the next start. Profiles are never
   touched by updates.
 - **Tuning**: disk cache re-enabled (500 MB cap), session state saved once a
-  minute instead of every 15 s, 128 MB media memory cache, 8 persistent
-  connections per server, DRM/GMP update manager enabled.
+  minute instead of every 15 s, 128 MB media memory cache (256 MB since
+  0.3.10), 6 persistent connections per server (Firefox default; 8 up to
+  0.3.11), DRM/GMP update manager enabled.
 - **Legal pages**: `/legal/terms.html` and `/legal/privacy.html` on the site
   (plain-language templates, **not legal advice**), MIT `LICENSE` and `NOTICE.md`.
 
@@ -621,7 +671,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.11.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.12.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -740,7 +790,9 @@ Ctrl+Shift+Delete.
   (Google reCAPTCHA's `_GRECAPTCHA` cookie on the Netflix sign-in page got
   rejected). Checked on the live netflix.com/login page in the built engine:
   no rejected cookie, `_GRECAPTCHA` stored partitioned to netflix.com
-  (verify-gecko section 6c). DNS-over-HTTPS to
+  (verify-gecko section 6c). 0.3.12: the TLS ClientHello, IPv6 preference and
+  connections per server also match stock Firefox 162.0.2 now (see "What is
+  new in 0.3.12"). DNS-over-HTTPS to
   Quad9 stays on; if a video buffers, try turning Secure DNS off in Settings
   for a test, to compare the Netflix server your provider's DNS picks. On the
   test PC, the 30 December 08:17 UTC session was signed in freshly and
@@ -794,14 +846,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.11",
+  "version": "0.3.12",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.11). The manifest must
+- The launcher compares `version` with its own version (0.3.12). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -933,7 +985,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.11.exe`) and packs `Veilfinch-Portable-0.3.11.zip` into
+`Veilfinch-Setup-0.3.12.exe`) and packs `Veilfinch-Portable-0.3.12.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

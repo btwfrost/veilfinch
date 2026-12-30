@@ -515,7 +515,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.11/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.12/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -653,7 +653,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.11/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.3\.12/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -690,8 +690,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.3\.11/.test(text);
-         res.hasWhatsNew = /What's new in 0\.3\.11/.test(text);
+         res.hasVersion = /Veilfinch 0\.3\.12/.test(text);
+         res.hasWhatsNew = /What's new in 0\.3\.12/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -728,6 +728,7 @@ try {
        btpMode: i("privacy.bounceTrackingProtection.mode"), queryStrip: g("privacy.query_stripping.enabled"), gpc: g("privacy.globalprivacycontrol.enabled"), xOriginTrim: i("network.http.referer.XOriginTrimmingPolicy"),
        beacon: g("beacon.enabled"), tempRedirect: g("network.http.prompt-temp-redirect"), subresourceAuth: i("network.auth.subresource-http-auth-allow"),
        optInPartitioning: g("network.cookie.cookieBehavior.optInPartitioning"), optInPartitioningPb: g("network.cookie.cookieBehavior.optInPartitioning.pbmode"),
+       preferIPv6: g("network.dns.preferIPv6"), mlkem1024: g("security.tls.enable_mlkem1024"), mldsa: g("security.tls.enable_mldsa"), perServer: i("network.http.max-persistent-connections-per-server"),
        sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"), resumeFromCrash: g("browser.sessionstore.resume_from_crash"), clearFormData: g("privacy.clearOnShutdown_v2.formdata"),
        clearHistory: g("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads"), clearCookies: g("privacy.clearOnShutdown_v2.cookiesAndStorage"),
        clearForm: g("privacy.clearOnShutdown_v2.historyFormDataAndDownloads"), clearCache: g("privacy.clearOnShutdown_v2.cache"), clearSite: g("privacy.clearOnShutdown_v2.siteSettings"),
@@ -762,6 +763,11 @@ try {
     'Web content prefs follow engine defaults (no custom query stripping, referrer trimming, Sec-GPC header, beacon off or temporary-redirect prompts)',
     prefs.queryStrip === false && prefs.gpc === false && prefs.xOriginTrim === 0 && prefs.beacon === true && prefs.tempRedirect === false && prefs.btpMode === 3 && prefs.subresourceAuth === 2,
     `query_stripping=${prefs.queryStrip}, gpc=${prefs.gpc}, xorigin_trim=${prefs.xOriginTrim}, beacon=${prefs.beacon}, prompt_temp_redirect=${prefs.tempRedirect}, btp=${prefs.btpMode}, subresource_auth=${prefs.subresourceAuth}`
+  );
+  check(
+    'TLS and network prefs match stock Firefox (no ML-KEM-1024, no ML-DSA, IPv4 preferred, 6 persistent connections per server)',
+    prefs.mlkem1024 === false && prefs.mldsa === false && prefs.preferIPv6 === false && prefs.perServer === 6,
+    `security.tls.enable_mlkem1024=${prefs.mlkem1024}, security.tls.enable_mldsa=${prefs.mldsa}, network.dns.preferIPv6=${prefs.preferIPv6}, network.http.max-persistent-connections-per-server=${prefs.perServer}`
   );
   check('WebGL is on with no per-site permission prompt (Firefox behaviour)', prefs.webglPrompt === false, `librewolf.webgl.prompt=${prefs.webglPrompt}`);
   check('HTTPS-Only mode on', prefs.httpsOnly === true, '');
@@ -848,6 +854,10 @@ try {
     ['network.auth.subresource-http-auth-allow', '2', 'pref'],
     ['network.cookie.cookieBehavior.optInPartitioning', 'false'],
     ['network.cookie.cookieBehavior.optInPartitioning.pbmode', 'false'],
+    ['security.tls.enable_mlkem1024', 'false'],
+    ['security.tls.enable_mldsa', 'false'],
+    ['network.dns.preferIPv6', 'false'],
+    ['network.http.max-persistent-connections-per-server', '6'],
     ['privacy.trackingprotection.allow_list.convenience.enabled', 'true'],
     ['privacy.sanitize.sanitizeOnShutdown', 'false', 'pref'],
     ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false', 'pref'],
@@ -1074,6 +1084,42 @@ try {
     }
   } catch (error) {
     note('Netflix sign-in page third-party cookies', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
+  }
+
+  /* 6d. TLS fingerprint best-effort (0.3.12): the TLS ClientHello must match stock Firefox 162,
+   * not LibreWolf's CNSA 2.0 profile (ML-KEM-1024 key share = group 514, ML-DSA signature
+   * schemes 0x0904-0x0906). Measured with tls.peet.ws/api/all; the expected JA3, JA4 and
+   * peetprint are those of stock Firefox 162.0.2 on the same PC. */
+  try {
+    const FF_JA3 = '9d42e90b0225e779f03141ddcd699df2';
+    const FF_JA4 = 't13d1517h2_8daaf6152771_3cbfd9057e0d';
+    const FF_PEET = 'a4bbbc7e3adf3db97d276fd0adb1efc4';
+    await goto('https://tls.peet.ws/api/all', 2500);
+    let fp = null;
+    for (let i = 0; i < 8 && !fp; i++) {
+      await sleep(700);
+      try {
+        const raw = await asyncEval('const tab = document.querySelector(".tabs-menu-item.rawdata a"); if (tab) tab.click(); await new Promise((r) => setTimeout(r, 300)); const el = document.querySelector("#rawdata-panel, .rawdata-panel, [id*=raw]"); const t = document.body.innerText || ""; return { raw: el ? (el.innerText || "") : "", text: t };');
+        const cand = /^\s*\{/.test(raw.raw || '') ? raw.raw : raw.text;
+        const s = cand.indexOf('{');
+        const e = cand.lastIndexOf('}');
+        if (s >= 0 && e > s) fp = JSON.parse(cand.slice(s, e + 1));
+      } catch {}
+    }
+    if (!fp || !fp.tls) {
+      note('TLS fingerprint (tls.peet.ws)', 'check could not run: tls.peet.ws/api/all did not load (offline?)');
+    } else {
+      const t = fp.tls;
+      const groups = (t.extensions || []).filter((x) => /supported_groups/.test(x.name || '')).flatMap((x) => x.supported_groups || []).join(',');
+      const sigalgs = (t.extensions || []).filter((x) => /signature_algorithms/.test(x.name || '')).flatMap((x) => x.signature_algorithms || []).join(',');
+      check(
+        'TLS ClientHello matches stock Firefox 162 (JA3, JA4, peetprint; no ML-KEM-1024 group and no ML-DSA signatures from LibreWolf)',
+        t.ja3_hash === FF_JA3 && t.ja4 === FF_JA4 && t.peetprint_hash === FF_PEET && !/Unknown curve 514|MLKEM1024/.test(groups) && !/0x90[456]/i.test(sigalgs),
+        `JA3=${t.ja3_hash}, JA4=${t.ja4}, peetprint=${t.peetprint_hash}; groups: ${groups}; sigalgs: ${sigalgs}`
+      );
+    }
+  } catch (error) {
+    note('TLS fingerprint (tls.peet.ws)', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
   }
 
   /* 7. uBlock Origin blocks ads/trackers on a live page; no bundled add-on rewrites links
@@ -1351,7 +1397,7 @@ try {
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.11', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.12', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1392,7 +1438,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.11', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.12', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1561,7 +1607,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.11',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.3.12',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -1687,7 +1733,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.11' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.12' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1707,7 +1753,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.11',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.12',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
