@@ -223,40 +223,94 @@ namespace Veilfinch
 
         private static int RunUpdateSession(Process engine, string appDir, string engineExe, string engineDir, string engineArgs, string[] rawArgs)
         {
-            string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
-            DateTime nextCheck = DateTime.UtcNow.AddHours(6);
-            if (checkEnv != "1" && ReadPendingNewerVersion(appDir) == null)
+            // One launcher owns the update session per app folder. A second launch (double
+            // click, or a second shortcut) already opened its window in the same browser; it
+            // must not start a second helper, a second tray icon or a second apply attempt.
+            // The wait lets the launcher started by "Restart to update" take over while the
+            // old launcher is still finishing its last line.
+            Mutex sessionMutex = null;
+            bool sessionOwner = true;
+            try
             {
-                // The download runs in its own process, so it can finish even when the
-                // browser closes before a large update zip is complete. The next start
-                // applies it before the browser opens.
-                StartDownloadHelper(appDir);
+                sessionMutex = new Mutex(false, "Local\\VeilfinchUpdateSession_" + AppPathHash(appDir));
+                try { sessionOwner = sessionMutex.WaitOne(5000); }
+                catch (AbandonedMutexException) { sessionOwner = true; }
             }
-
-            // Follow every engine process of this folder, not only the process StartEngine
-            // returned: in normal windowed launches that first process can hand the window
-            // to another engine process and exit while the browser keeps running.
-            while (IsEngineRunning(engineDir) || (engine != null && !engine.HasExited))
+            catch
             {
-                string pendingVersion = ReadPendingNewerVersion(appDir);
-                if (pendingVersion != null)
+                sessionOwner = true;
+                sessionMutex = null;
+            }
+            if (!sessionOwner)
+            {
+                if (sessionMutex != null) { try { sessionMutex.Dispose(); } catch { } }
+                return 0;
+            }
+            try
+            {
+                string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
+                DateTime nextCheck = DateTime.UtcNow.AddHours(6);
+                if (checkEnv != "1" && ReadPendingNewerVersion(appDir) == null)
                 {
-                    return RunTray(appDir, engineExe, engineDir, engineArgs, rawArgs, pendingVersion);
-                }
-                if (checkEnv != "1" && DateTime.UtcNow >= nextCheck)
-                {
-                    // Check again while the browser stays open, as Firefox does.
-                    nextCheck = DateTime.UtcNow.AddHours(6);
+                    // The download runs in its own process, so it can finish even when the
+                    // browser closes before a large update zip is complete. The next start
+                    // applies it before the browser opens.
                     StartDownloadHelper(appDir);
                 }
-                try { if (engine != null && !engine.HasExited) engine.WaitForExit(400); else Thread.Sleep(400); } catch { Thread.Sleep(400); }
-            }
 
-            // Browser already closed: apply an update that finished in time. If the helper
-            // is still downloading, it keeps going and the next start applies the update.
-            string appliedVersion;
-            ApplyPendingUpdateIfAny(appDir, out appliedVersion);
-            return 0;
+                // Follow every engine process of this folder, not only the process StartEngine
+                // returned: in normal windowed launches that first process can hand the window
+                // to another engine process and exit while the browser keeps running.
+                while (IsEngineRunning(engineDir) || (engine != null && !engine.HasExited))
+                {
+                    string pendingVersion = ReadPendingNewerVersion(appDir);
+                    if (pendingVersion != null)
+                    {
+                        return RunTray(appDir, engineExe, engineDir, engineArgs, rawArgs, pendingVersion);
+                    }
+                    if (checkEnv != "1" && DateTime.UtcNow >= nextCheck)
+                    {
+                        // Check again while the browser stays open, as Firefox does.
+                        nextCheck = DateTime.UtcNow.AddHours(6);
+                        StartDownloadHelper(appDir);
+                    }
+                    Thread.Sleep(1000);
+                }
+
+                // Browser already closed: apply an update that finished in time. If the helper
+                // is still downloading, it keeps going and the next start applies the update.
+                string appliedVersion;
+                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                return 0;
+            }
+            finally
+            {
+                if (sessionMutex != null)
+                {
+                    try { sessionMutex.ReleaseMutex(); } catch { }
+                    try { sessionMutex.Dispose(); } catch { }
+                }
+            }
+        }
+
+        // Short stable name for this app folder, used in the update-session mutex name.
+        private static string AppPathHash(string appDir)
+        {
+            try
+            {
+                string norm = Path.GetFullPath(appDir).TrimEnd('\\').ToLowerInvariant();
+                using (SHA256 sha = SHA256.Create())
+                {
+                    byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(norm));
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < 8; i++) sb.Append(hash[i].ToString("x2"));
+                    return sb.ToString();
+                }
+            }
+            catch
+            {
+                return "default";
+            }
         }
 
         /** Version of an update that is fully downloaded (pending.txt + pending.zip) and newer. */

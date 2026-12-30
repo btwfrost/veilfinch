@@ -176,8 +176,9 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   Protection (FPP), forces DRM on every start (media.eme.enabled,
   media.gmp-widevinecdm.enabled, media.gmp-manager.updateEnabled and
   media.eme.require-app-approval=false; Widevine and its updates come from Mozilla
-  as in Firefox), sends the standard Firefox user agent and allows autoplay
-  (change it in Settings > Privacy). Normal windows keep cookies with their expiry
+  as in Firefox), sends the standard Firefox user agent and allows autoplay so
+  players can start the next episode (Firefox blocks audio by default; change it
+  in Settings > Privacy). Normal windows keep cookies with their expiry
   date (also HttpOnly cookies) and local storage across restarts, and they do not
   clear anything on close. The check saves a login-style HttpOnly cookie, a script
   cookie and localStorage, closes the browser, and after the restart confirms that
@@ -215,8 +216,10 @@ downloads the update ZIP, checks its SHA-256 and marks it pending. An interrupte
 download continues from the partial file on the next start (HTTP Range), so a slow
 line does not start again from zero. The helper keeps going if you close the
 browser early and the next start installs the finished update automatically.
-The launcher stays with the browser for the whole session and checks again every
-6 hours while the browser stays open, as Firefox does. While the browser runs and
+The launcher stays with the browser for the whole session (only one launcher per
+app folder owns the update session, so a second launch opens another window in
+the same browser without a second tray icon or apply attempt) and checks again
+every 6 hours while the browser stays open, as Firefox does. While the browser runs and
 the update is ready, a notification-area icon says "Restart to update to X". Click
 it (or the tray menu) to close Veilfinch, install the update and start
 Veilfinch.exe again; choose "Later" and it is installed on the next start. If you
@@ -322,8 +325,13 @@ WHAT THIS BUILD DOES NOT DO
   the automated checks. The launcher converts old LibreWolf pin shortcuts to
   Veilfinch pins on start and keeps or repairs Veilfinch pins; the shortcut files
   are checked, but how Windows redraws a pin after the conversion was not seen.
-  If a taskbar button still shows the old name/icon, unpin it, sign out and in
-  again, and pin the Veilfinch shortcut.
+  The tray icon and its balloon were not seen, and a click on "Restart to update"
+  (close, apply, relaunch) was not clicked in a real desktop session; the session
+  code was exercised in windowed launches, including a staged pending update that
+  was detected while running and applied when the window closed. If a taskbar
+  button still shows the old name/icon, unpin it, sign out and in again, and pin
+  the Veilfinch shortcut. If a pin is missing, pin Veilfinch once from the Start
+  menu.
 - Legal documents (veilfinch.com/legal/terms.html, privacy.html) are plain-language
   templates for an early prototype and are not legal advice.
 

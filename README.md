@@ -23,9 +23,9 @@ these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `08c2fe728de5628ccb050840f31107974ac70e488b1403d59553e325218b79cd` |
-| `Veilfinch-Portable.zip` | `290f0d742e10b35034b48e42457bbb56758d27536324c54bc262dd59c9002e87` |
-| `Veilfinch-Update.zip` | `42b62114feb66c7c626ada54031b1563a409fd0709d67d23349c6cf031e8108f` |
+| `Veilfinch-Setup.exe` | `90fd0d0ab1f1cee1688ff36db1e07ea4857fbc25470d531dd2fe3db44fe85577` |
+| `Veilfinch-Portable.zip` | `91494c11f95104006ac91578d650f15430cc163cd24286c76263a1b828146058` |
+| `Veilfinch-Update.zip` | `7f0546a159fc025be48d0c69d918a6f71232d764e6e1c8d6693d83fe13f2947c` |
 
 ## What is new in 0.3.3
 
@@ -38,7 +38,10 @@ these SHA-256 checksums:
   downloads in the background helper, shows "Restart to update" / "Later" in the
   notification area, restarts through `Veilfinch.exe` (the new launcher after an
   update), and applies a finished update on the next start when the browser was
-  closed. Closing the browser while an update is ready applies it at once.
+  closed. Closing the browser while an update is ready applies it at once. Only
+  one launcher owns the update session per app folder, so a second launch opens
+  another window in the same browser without a second tray icon or a second
+  apply attempt.
 - **Your taskbar pin stays across updates.** Updates replace files in place, so
   `Veilfinch.exe` never moves and a `Veilfinch.lnk` pin keeps working. On start an
   old `LibreWolf.lnk` taskbar or Start pin that starts this app is now replaced by
@@ -52,8 +55,9 @@ these SHA-256 checksums:
   `media.gmp-manager.updateEnabled`, `media.eme.require-app-approval=false`) are
   forced on every start, so an old profile or an old LibreWolf DRM answer cannot
   leave DRM off ("title not available"); the Widevine CDM and its updates come
-  from Mozilla as in Firefox. Autoplay is left at Allow (0, the Firefox setting)
-  so players can start the next episode; change it in Settings > Privacy. Resist
+  from Mozilla as in Firefox. Autoplay is set to Allow (0) so players can start
+  the next episode (Firefox blocks audio by default); change it in Settings >
+  Privacy. Resist
   Fingerprinting stays off and cookies/logins are kept as in 0.3.2.
   **Not verified:** Netflix playback with a real account (no account available).
   On the test PC, Netflix's own server no longer accepted the saved Netflix
@@ -344,7 +348,11 @@ Ctrl+Shift+Delete.
   launching `private_browsing.exe` directly. The launcher converts old LibreWolf
   pin shortcut files on start and keeps or repairs Veilfinch pins; the shortcut
   files are checked, but how Windows redraws a pin after the conversion was not
-  seen.
+  seen. The tray icon and its balloon were not seen, and a click on "Restart to
+  update" (close, apply, relaunch) was not clicked in a real desktop session: the
+  session code was exercised in windowed launches, including a staged pending
+  update that was detected while running and applied when the window closed. If
+  a taskbar pin is missing, pin Veilfinch once from the Start menu.
 - The legal pages are templates, not legal advice; they do not guarantee legal
   protection.
 
