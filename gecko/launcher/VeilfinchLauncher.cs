@@ -102,7 +102,7 @@ namespace Veilfinch
 
             // A downloaded update is applied here, before the browser starts.
             string appliedVersion;
-            bool applied = ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+            ApplyPendingUpdateIfAny(appDir, out appliedVersion);
 
             string profileDir = ResolveProfileDir(appDir);
             Directory.CreateDirectory(profileDir);

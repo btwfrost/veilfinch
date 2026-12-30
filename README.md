@@ -23,9 +23,9 @@ these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `c5a6800784c38c4c6125624b1c2530bba8a187ca51ba3e48d7879e2ac6d61b09` |
-| `Veilfinch-Portable.zip` | `0346cf277a9c2b1bce7fe646cebbf1e9342aa8d3fdfb2fc510ab35e10ee868ec` |
-| `Veilfinch-Update.zip` | `66fc7af4bfc3706391a4dad22f3cecf2a63016b773d791ffcecec2c9374bb3ae` |
+| `Veilfinch-Setup.exe` | `20e1151c3b0193a7d11e9af1c25120ad4b4255affe36f28a80500ad3b5085bec` |
+| `Veilfinch-Portable.zip` | `c2ae40bc2c34ef6f043c628440c8f454ca27c314fb14484837ab8fb13bef671c` |
+| `Veilfinch-Update.zip` | `45763b271fe8e953d6eadac959989902b0253bc3704e06e0390782f715f17d4b` |
 
 ## What is new in 0.3.2
 
@@ -50,11 +50,17 @@ these SHA-256 checksums:
   (`plugin-container.exe`, `nmhproxy.exe`, `notification-helper.exe`,
   `desktop-launcher.exe`, `uninstall\helper.exe`) now carry Veilfinch version info.
 - **Normal sites stay signed in.** Clear-on-shutdown stays off and cookies keep
-  their expiry date; `privacy.clearOnShutdown_v2.formdata=false` is forced too, and
-  `browser.sessionstore.resume_from_crash=true` restores tabs and session logins
-  after a crash or forced close (LibreWolf forced this off). The check now saves a
+  their expiry date; `privacy.clearOnShutdown_v2.formdata=false` is forced too.
+  `browser.sessionstore.resume_from_crash=true` (LibreWolf forced it off) and
+  `browser.sessionstore.privacy_level=0` (the Firefox default; LibreWolf used 2,
+  0.3.1 used 1, which skips session cookies of HTTPS sites) restore tabs and
+  session-cookie logins after a crash or forced close. The check saves a
   login-style HttpOnly cookie with expiry, a script cookie and localStorage, closes
-  the browser and confirms all three are still there after a restart.
+  the browser, and after the restart confirms the HttpOnly cookie keeps its expiry
+  date in `cookies.sqlite` and is sent to the local test server again, while the
+  script cookie and localStorage are still readable. A site that keeps the login
+  only in a session cookie still signs you out when you close the browser normally,
+  as in Firefox.
 - **Not verified:** Netflix playback with a real account (no account available).
   The Resist Fingerprinting cause of "session expired" stays off and normal-site
   login state now survives restarts; account playback itself is untested.
@@ -99,8 +105,9 @@ these SHA-256 checksums:
 - **Normal windows stay normal**: "clear history/data on close" and LibreWolf's
   clear-on-shutdown defaults are now set as user prefs on every start (also for
   profiles made by older builds), cookies keep their own expiry date
-  (`network.cookie.lifetimePolicy=0`), session store saves per site
-  (`browser.sessionstore.privacy_level=1`). Private windows keep nothing.
+  (`network.cookie.lifetimePolicy=0`); since 0.3.2 the session store keeps all
+  session data including HTTPS session cookies (`browser.sessionstore.privacy_level=0`,
+  the Firefox default). Private windows keep nothing.
 - **Automated engine security update check**: `scripts/check-engine-updates.mjs`
   (`npm run engine:check`) compares the pinned engine with the latest LibreWolf
   release (tag + SHA-256), the latest Firefox release and the newest Mozilla
@@ -210,11 +217,12 @@ Ctrl+Shift+Delete.
 - Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`,
   `privacy.clearOnShutdown_v2.*=false` (cookies/storage, cache, site settings,
   form data, history), `network.cookie.lifetimePolicy=0`,
-  `browser.sessionstore.privacy_level=1`, `browser.sessionstore.resume_from_crash=true`,
-  session data saved per site; the clear-on-shutdown prefs are forced as user prefs
-  in the config layer. Verified across a restart: the HttpOnly login cookie keeps
-  its expiry date in `cookies.sqlite`, and a script cookie plus localStorage are
-  still readable after the browser closed and reopened.
+  `browser.sessionstore.privacy_level=0` (Firefox default: session cookies are
+  stored, HTTPS included), `browser.sessionstore.resume_from_crash=true`; the
+  clear-on-shutdown prefs are forced as user prefs in the config layer. Verified
+  across a restart: the HttpOnly login cookie keeps its expiry date in
+  `cookies.sqlite` and is sent to the local test server again, and a script cookie
+  plus localStorage are still readable after the browser closed and reopened.
 - Identity: user agent contains `Firefox/162.0 Veilfinch/0.3.2`;
   `Services.appinfo.name` is `Veilfinch` (window title starts with Veilfinch);
   `application.ini` has Name/RemotingName/Profile = Veilfinch/veilfinch.
@@ -345,8 +353,10 @@ Ctrl+Shift+Delete.
   overrides: `VEILFINCH_UPDATE_URL`, `VEILFINCH_PROFILE_DIR`,
   `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`. The check in
   `verify-gecko.mjs` covers uptodate, bad manifest, wrong SHA-256, download,
-  apply, Range resume from a half-finished part file, a corrupt part file, and a
-  real HTTPS request to the live `stable.json` (the TLS regression test).
+  apply, Range resume from a half-finished part file, a corrupt part file,
+  `--download-update` (uptodate; single instance through the mutex while a slow
+  download finishes), and a real HTTPS request to the live `stable.json` (the TLS
+  regression test).
 - **Engine security updates** are detected automatically and applied manually:
   `scripts/check-engine-updates.mjs` (`npm run engine:check`) runs daily in
   `.github/workflows/engine-update-check.yml`, compares the pinned engine with the
@@ -416,7 +426,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 83 checks (branding, themes, engine check, DRM, updater + TLS/resume, login state, Private window)
+node scripts/verify-gecko.mjs            # 86 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper, login state, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

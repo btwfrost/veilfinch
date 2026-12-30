@@ -73,6 +73,7 @@ function note(name, detail = '') {
 /* Local test server: videos, login form, cookies, update manifests    */
 /* ------------------------------------------------------------------ */
 const updateManifests = {};
+const updateDelay = {};
 let updateZipPath = null;
 let wvResultResolve = null;
 const wvResultPromise = new Promise((resolve) => {
@@ -81,8 +82,12 @@ const wvResultPromise = new Promise((resolve) => {
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/updates/') && updateManifests[url.pathname]) {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    return res.end(updateManifests[url.pathname]);
+    const send = () => {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(updateManifests[url.pathname]);
+    };
+    if (updateDelay[url.pathname]) return setTimeout(send, updateDelay[url.pathname]);
+    return send();
   }
   if (url.pathname === '/update.zip' && updateZipPath) {
     const zipBytes = readFileSync(updateZipPath);
@@ -106,6 +111,12 @@ const server = createServer((req, res) => {
     res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Veilfinch test</title></head><body>${body}</body></html>`);
   };
   if (url.pathname === '/') return html('<h1>Veilfinch local test page</h1><p id="hello">ready</p>');
+  if (url.pathname === '/whoami') {
+    // Shows the Cookie header the browser sent, so the check can prove that the
+    // HttpOnly login cookie is still stored and sent to the site after a restart.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(`<!doctype html><html><head><meta charset="utf-8"><title>whoami</title></head><body><pre id="cookie">${String(req.headers.cookie || '')}</pre></body></html>`);
+  }
   if (url.pathname === '/login') {
     return html(
       '<h1>Sign in</h1><form action="/login" method="post"><label>User <input id="user" name="user" type="text" autocomplete="username"></label>' +
@@ -529,8 +540,8 @@ try {
     `privacy.resistFingerprinting=${prefs.rfp}, privacy.fingerprintingProtection=${prefs.fpp}`
   );
   check(
-    'Cookies keep their own expiry date and sessions are saved per site (normal browser behaviour)',
-    prefs.cookLifetime === 0 && prefs.sessionPrivacy === 1,
+    'Cookies keep their own expiry date and session restore keeps all session data, HTTPS included (Firefox default)',
+    prefs.cookLifetime === 0 && prefs.sessionPrivacy === 0,
     `network.cookie.lifetimePolicy=${prefs.cookLifetime}, browser.sessionstore.privacy_level=${prefs.sessionPrivacy}`
   );
   check('Enhanced Tracking Protection is Strict', prefs.cbCategory === 'strict', `browser.contentblocking.category=${prefs.cbCategory}`);
@@ -608,7 +619,7 @@ try {
     ['network.cookie.lifetimePolicy', '0', 'pref'],
     ['browser.sessionstore.resume_from_crash', 'true', 'pref'],
     ['browser.privatebrowsing.autostart', 'false'],
-    ['browser.sessionstore.privacy_level', '1'],
+    ['browser.sessionstore.privacy_level', '0'],
     ['browser.privacySegmentation.createdShortcut', 'true'],
     ['librewolf.browser.createdShortcut', 'true'],
     ['places.history.enabled', 'true'],
@@ -887,9 +898,16 @@ try {
   await goto(`${BASE}/`, 1200);
   const webState = await asyncEval('return { cookie: document.cookie, ls: localStorage.getItem("vf_login") };');
   check(
-    'Website stays signed in after a restart (persistent cookie and localStorage kept)',
+    'Website stays signed in after a restart (script cookie and localStorage kept)',
     webState.cookie.includes('vf_js_cookie=persistjs') && webState.ls === 'keep',
     `cookie="${String(webState.cookie).slice(0, 80)}", localStorage=${webState.ls}`
+  );
+  await goto(`${BASE}/whoami`, 1200);
+  const sentCookie = await asyncEval('const el = document.getElementById("cookie"); return el ? el.textContent : "";');
+  check(
+    'HttpOnly login cookie is still stored and sent to the site after a restart',
+    String(sentCookie).includes('vf_cookie=persist1'),
+    `server received: ${String(sentCookie).slice(0, 120)}`
   );
 
   /* 11b. Real Private window: private to cookies, history, search/form history.
@@ -978,6 +996,8 @@ try {
     updateManifests['/updates/uptodate.json'] = mk('0.3.2', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
+    updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
+    updateDelay['/updates/slow-good.json'] = 1500;
     updateManifests['/updates/nosha.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/update.zip`, notes: 'test update without checksum' });
     updateManifests['/updates/badurl.json'] = JSON.stringify({ version: '9.9.9', url: 'http://example.com/update.zip', sha256: sha, notes: 'test update with plain http url' });
     // Must be async: the update manifest is served by this same Node process, so the
@@ -1153,6 +1173,54 @@ try {
       'Updater: a corrupt partial file is thrown away and the download starts again',
       rebuilt.exit === 0 && rebuilt.status === 'pending:9.9.9' && rebuilt.pending && rebuilt.partGone,
       `exit ${rebuilt.exit}, status "${rebuilt.status}"`
+    );
+
+    // Background helper mode (--download-update) and its single-instance mutex.
+    const runLauncher = (exe, args, env, timeoutMs) =>
+      new Promise((resolve) => {
+        const started = Date.now();
+        const child = spawn(exe, args, { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1', ...env } });
+        const timer = setTimeout(() => {
+          try {
+            child.kill();
+          } catch {
+            // ignore
+          }
+        }, timeoutMs);
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          resolve({ status: code, ms: Date.now() - started });
+        });
+        child.on('error', () => {
+          clearTimeout(timer);
+          resolve({ status: -1, ms: Date.now() - started });
+        });
+      });
+    const helperDir = join(updateWork, 'helper');
+    mkdirSync(helperDir, { recursive: true });
+    const helperExe = join(helperDir, 'Veilfinch.exe');
+    copyFileSync(LAUNCHER, helperExe);
+    const helperRead = (rel) => {
+      try {
+        return readFileSync(join(helperDir, rel), 'utf8').trim();
+      } catch {
+        return '';
+      }
+    };
+    const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
+    check(
+      'Updater helper: --download-update reports uptodate and leaves nothing pending',
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.2' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
+    );
+    const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
+    await sleep(300);
+    const secondHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
+    const firstResult = await firstHelper;
+    check(
+      'Updater helper: a second helper exits at once (single instance) while the first finishes the download',
+      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms < 1200 && firstResult.ms >= 1000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && existsSync(join(helperDir, 'updates', 'pending.zip')),
+      `first exit ${firstResult.status} in ${firstResult.ms} ms, second exit ${secondHelper.status} in ${secondHelper.ms} ms, status "${helperRead('updates/status.txt')}"`
     );
   }
   /* 12b. Automated engine security update check (scripts/check-engine-updates.mjs). */

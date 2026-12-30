@@ -73,10 +73,13 @@ so normal windows always keep cookies and history. Only Private windows keep
 nothing.
 
 Tabs and session logins come back after a crash or forced close
-(browser.sessionstore.resume_from_crash = true; LibreWolf had this off). A
-website login stored in a cookie with its own expiry date (Netflix, banks, shops,
-mail) stays until that date; a site that keeps the login only in the session
-still signs you out when you close the browser normally, as in Firefox.
+(browser.sessionstore.resume_from_crash = true; LibreWolf had this off), also for
+HTTPS sites, because the session store keeps all session data again
+(browser.sessionstore.privacy_level = 0, the Firefox default; LibreWolf used 2 and
+0.3.1 used 1, which skipped HTTPS session cookies). A website login stored in a
+cookie with its own expiry date (Netflix, banks, shops, mail) stays until that
+date; a site that keeps the login only in the session still signs you out when
+you close the browser normally, as in Firefox.
 
 Encrypted DNS, strict tracking protection, HTTPS-Only mode, targeted Fingerprinting
 Protection and the rest of the hardening still apply in both kinds of window.
@@ -171,7 +174,9 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   Normal windows keep cookies with their expiry date (also HttpOnly cookies) and
   local storage across restarts, and they no longer clear anything on close. The
   check saves a login-style HttpOnly cookie, a script cookie and localStorage,
-  closes the browser and confirms all three are still there after a restart.
+  closes the browser, and after the restart confirms that the HttpOnly cookie is
+  still in cookies.sqlite with its expiry date and is sent to the local test server
+  again, and that the script cookie and localStorage are still readable.
   Netflix was not tested with an account in this build (no test account); the
   Resist Fingerprinting cause of the sign-out is removed and normal-site logins
   are kept, but account playback itself is unverified. If you prefer the stronger
@@ -259,8 +264,9 @@ Environment variables: VEILFINCH_PROFILE_DIR (profile folder), VEILFINCH_UPDATE_
 HARDENING (kept on top of LibreWolf's privacy base)
 ---------------------------------------------------
 - Enhanced Tracking Protection: Strict; total cookie protection; query-parameter
-  stripping; trimmed Referer; WebRTC local-IP protection; session store saves
-  session data for the same site (browser.sessionstore.privacy_level = 1).
+  stripping; trimmed Referer; WebRTC local-IP protection; session store keeps all
+  session data, HTTPS included (browser.sessionstore.privacy_level = 0, the
+  Firefox default).
 - Targeted Fingerprinting Protection (FPP) on in normal and Private windows; Resist
   Fingerprinting off by default (see "Streaming sites such as Netflix" above).
   Telemetry, studies, Firefox Home / sponsored content, Pocket, Mozilla
