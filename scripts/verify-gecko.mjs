@@ -1779,7 +1779,7 @@ try {
       xpiOk = false;
     }
     if (!xpiOk) {
-      note('Legacy ClearURLs cleanup check', 'skipped: could not download ClearURLs from addons.mozilla.org');
+      check('Legacy ClearURLs cleanup: the ClearURLs test XPI downloads from addons.mozilla.org', false, 'download failed (no internet?)');
     } else {
       const legacyProfile = mkdtempSync(join(tmpdir(), 'vf-verify-legacy-'));
       const legacyRead = (name) => { try { return readFileSync(join(legacyProfile, name), 'utf8'); } catch { return ''; } };
@@ -1814,13 +1814,24 @@ try {
       const removed =
         !existsSync(join(legacyProfile, 'extensions', CLEARURLS_ID + '.xpi')) &&
         !legacyRead('extensions.json').includes('74145f27') &&
-        /veilfinch\.prime\.legacy", "removed 1\./.test(legacyPrefs) &&
+        /veilfinch\.prime\.legacy", "removed [^"]+"/.test(legacyPrefs) &&
         existsSync(join(legacyProfile, '.veilfinch-legacy-cleanup'));
+      const prefsBefore = statSync(join(legacyProfile, 'prefs.js')).mtimeMs;
       const again = legacyPrepare();
+      const prefsSame = statSync(join(legacyProfile, 'prefs.js')).mtimeMs === prefsBefore;
       check(
-        'Legacy profile: the bundled ClearURLs add-on is uninstalled on start (hidden primer), and later starts skip the primer again',
-        first.status === 0 && second.status === 0 && hadAddon && cleanup.status === 0 && removed && again.status === 0 && again.ms < 5000,
-        `addon before=${JSON.stringify(oldAddon)}, cleanup exit ${cleanup.status} (${cleanup.ms} ms), removed=${removed}, next start ${again.ms} ms`
+        'Legacy profile: the bundled ClearURLs add-on is uninstalled on start (hidden primer), and later starts skip the primer',
+        first.status === 0 && second.status === 0 && hadAddon && cleanup.status === 0 && removed && again.status === 0 && again.ms < 1000 && prefsSame,
+        `addon before=${JSON.stringify(oldAddon)}, cleanup exit ${cleanup.status} (${cleanup.ms} ms), removed=${removed}, next start ${again.ms} ms, prefs unchanged=${prefsSame}`
+      );
+      // Cleanup runs once (marker): a ClearURLs that the user installs later must stay.
+      copyFileSync(amoXpi, join(legacyProfile, 'extensions', CLEARURLS_ID + '.xpi'));
+      const later = legacyPrepare();
+      const userXpiStays = existsSync(join(legacyProfile, 'extensions', CLEARURLS_ID + '.xpi'));
+      check(
+        'Legacy profile: a ClearURLs that the user installs after the one-time cleanup stays installed',
+        later.status === 0 && later.ms < 1000 && userXpiStays,
+        `exit ${later.status} (${later.ms} ms), xpi exists=${userXpiStays}`
       );
       try { rmSync(legacyProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
     }

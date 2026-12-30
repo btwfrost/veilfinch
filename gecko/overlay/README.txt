@@ -147,8 +147,9 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   also removes the old bundled ClearURLs add-on from existing profiles: on the
   first start the hidden primer uninstalls it (the 0.3.8 update no longer
   installed it, but Firefox keeps an add-on that is already installed) and the
-  leftover clearurls.xpi is deleted from the engine folder. You can still
-  install it yourself from addons.mozilla.org like any other Firefox add-on.
+  leftover clearurls.xpi is deleted from the engine folder. The cleanup runs once
+  only: a ClearURLs you install yourself later from addons.mozilla.org stays
+  installed like any other Firefox add-on.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
   Ctrl+B for the toolbar. Your latest bookmarks appear on the start page.
@@ -217,9 +218,9 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   prompt (librewolf.webgl.prompt) is off, so pages no longer say "WebGL is
   currently disabled." until you click Allow.
   Since 0.3.8 the ClearURLs extension is no longer bundled (see the add-on list
-  above), and since 0.3.9 it is also uninstalled from existing profiles on start:
-  0.3.8 updates left ClearURLs active, which kept breaking Netflix links. Netflix
-  links keep their jbv, tctx and trackId parameters again.
+  above), and since 0.3.9 it is also uninstalled once from existing profiles on
+  start: 0.3.8 updates left ClearURLs active, which kept breaking Netflix links.
+  Netflix links keep their jbv, tctx and trackId parameters again.
   The Netflix playback error (the play request answered UNAUTHENTICATED, then
   "session expired" and the sign-in page) still has no proven browser-side
   cause. Veilfinch sends the same cookies and headers as Firefox in our checks,
@@ -289,6 +290,11 @@ applied on start the new launcher takes over the session. The same fix applies
 to the next update only after 0.3.8 is installed (older builds still have the old
 tray and helper code; the 0.3.7 -> 0.3.8 update on 30 December at 10:49 UTC
 showed both restart paths in updates\apply.log, which started Veilfinch twice).
+The 0.3.8 build installed on the test PC is the first 0.3.8 build, without the
+late-helper guards: for the one update from it to 0.3.9, close the Veilfinch
+window yourself when the update is ready instead of clicking Restart to
+update, then open Veilfinch again. From 0.3.9 on, Restart to update uses the
+fixed helper.
 Updates in the browser window (since 0.3.4):
   - Menu > Help > Check for Updates... (also in the application menu > Help)
     checks at once. A small window shows whether Veilfinch is up to date, the
@@ -481,8 +487,8 @@ and localStorage), a live Private window opened through the browser that leaves 
 history or cookies, the updater (check -> download -> apply, HTTPS Range resume,
 and a real HTTPS request to the live veilfinch.com update feed),
 a profile with ClearURLs installed losing that add-on on the next launcher start
-(hidden primer, then later starts skip it), the stale clearurls.xpi being deleted
-from the engine folder, the automated engine security update check
+(hidden primer, then later starts skip it; a ClearURLs the user installs later
+stays installed), the stale clearurls.xpi being deleted from the engine folder, the automated engine security update check
 (scripts\check-engine-updates.mjs), the
 update UI in the browser (Help and application-menu item, app-menu "Restart to
 update" banner, update window with a live check, Settings > About Veilfinch version and

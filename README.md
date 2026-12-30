@@ -23,13 +23,13 @@ these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `99dfc6ae18fce6ddd681f2c557fa05c935220518830bac1bf883b82ec8341fb0` |
-| `Veilfinch-Portable.zip` | `2e82aaaf7e301e41a26c6056019f0d7cd210980499d440bda5332807238b3b35` |
-| `Veilfinch-Update.zip` | `5babc307a562dcc4846cb0de25bbe6e21145a9016de58269df1a2fe1ea9a0dcf` |
+| `Veilfinch-Setup.exe` | `718519d871bad6172177c5684a217e5c34d7a2264a6254e44d68c507c17b9daf` |
+| `Veilfinch-Portable.zip` | `c9060e6a42443b39ee5a206b02515bf2d58db6bfeadcd3a481441ee2b810c954` |
+| `Veilfinch-Update.zip` | `d87bad5f1a20ffad246695c2282bde9771dd8e14e2d16ab3349fb8715777a980` |
 
 ## What is new in 0.3.9
 
-- **ClearURLs is now removed from existing profiles too (the Netflix fix).**
+- **ClearURLs is now removed from existing profiles too (Netflix).**
   The 0.3.8 update stopped installing ClearURLs, but Firefox keeps an add-on that
   is already installed. On the test PC the profile made by 0.3.7 still had
   ClearURLs 1.28.0 installed, enabled and active after the 0.3.8 update
@@ -38,9 +38,10 @@ these SHA-256 checksums:
   still there), and `engine\distribution\veilfinch\extensions\clearurls.xpi` was
   still in the install folder because an in-place update adds and replaces files
   but never deletes files the new build dropped. So ClearURLs kept stripping
-  `jbv`, `tctx` and `trackId` from Netflix links and requests, and Netflix still
-  lost episode/season links and signed the test PC out after "updating to
-  0.3.8". Changes in `VeilfinchLauncher.cs` and `veilfinch-prime.js`:
+  `jbv`, `tctx` and `trackId` from Netflix links and requests. With Netflix
+  playback untested here (no account), ClearURLs staying active is the most
+  likely remaining cause of the sign-out after 0.3.8; cookie clearing is ruled
+  out (next bullet). Changes in `VeilfinchLauncher.cs` and `veilfinch-prime.js`:
   - on start the launcher deletes the old `clearurls.xpi` from the engine
     folder;
   - when a profile still has the bundled ClearURLs add-on (the XPI file is in the
@@ -48,11 +49,12 @@ these SHA-256 checksums:
     runs the hidden primer once, also when the profile is otherwise prepared;
     the primer uninstalls the add-on with Firefox's `AddonManager` (the XPI file
     and the `extensions.json` entry are removed) and sets `veilfinch.prime.legacy`;
-    a `.veilfinch-legacy-cleanup` marker in the profile keeps the primer from
-    running on later starts, and a fallback deletes a leftover XPI file if the
-    primer was killed;
-  - the primer does not run while a browser from the same folder is running; the
-    cleanup then happens on the next start.
+  - a `.veilfinch-legacy-cleanup` marker in the profile is checked first, so the
+    cleanup runs once: a ClearURLs that you install yourself later from
+    addons.mozilla.org stays installed;
+  - a fallback deletes a leftover XPI file if the primer was killed, and the
+    primer does not run while a browser from the same folder is running (the
+    cleanup then happens on the next start).
 - **Cookie state on the test PC: nothing clears cookies.** Normal windows have
   `network.cookie.lifetimePolicy=0`, `privacy.clearOnShutdown_v2.cookiesAndStorage=false`
   and `privacy.sanitize.sanitizeOnShutdown=false` in `user.js` and `prefs.js`.
@@ -61,19 +63,28 @@ these SHA-256 checksums:
   Bounce tracking protection is at mode 3 = `MODE_ENABLED_DRY_RUN` in the
   Standard category, so Firefox only records, it does not purge cookies (the
   netflix.com rows in `bounce-tracking-protection.sqlite` are dry-run records).
-  ClearURLs staying active was the cause of the sign-out, not cookie clearing.
 - **"Restart to update" window closing again.** `updates\apply.log` on the test
   PC shows both restart paths at 10:49:38 (`applied 0.3.8` and
   `restart-to-update: no update applied (see earlier lines)`): that is the 0.3.7
-  tray timer plus helper code, which the 0.3.7 → 0.3.8 update still ran. The
-  fixed helper (one restart; a late helper leaves a running browser open) runs
-  from 0.3.8 onward, so the 0.3.8 → 0.3.9 update uses it.
-- **Checked:** `scripts/verify-gecko.mjs` has 114 checks, including 2 new ones:
+  tray plus helper code, which the 0.3.7 → 0.3.8 update still ran, so Veilfinch
+  was started twice and the new window closed. The installed 0.3.8 on the test
+  PC is the first 0.3.8 build (`Veilfinch.exe` built 05:38 local, 408,064 bytes):
+  it has the helper mutex but not the late-helper guards added in the final
+  0.3.8 rebuild (`f23887d`) and included in 0.3.9 (a helper that finds nothing
+  pending leaves a running browser open; a helper older than `restart.marker`
+  exits at once). **For this one update**, do not click the tray or menu
+  "Restart to update" of the installed 0.3.8: close the Veilfinch window
+  yourself when the update is ready (it installs on close and stays closed),
+  then open Veilfinch again once. From 0.3.9 on, "Restart to update" uses the
+  fixed helper.
+- **Checked:** `scripts/verify-gecko.mjs` has 115 checks, including 3 new ones:
   a profile with ClearURLs installed loses the add-on, its XPI file and its
-  `extensions.json` entry on the next start (and later starts skip the primer),
-  and the launcher deletes the old `clearurls.xpi` from the engine folder.
-  **Not verified:** Netflix sign-in and playback with a real account (no
-  account); the test PC's profile was only inspected through read-only copies.
+  `extensions.json` entry on the next start (and later starts skip the primer
+  without touching `prefs.js`); a ClearURLs installed later by the user stays
+  installed; and the launcher deletes the old `clearurls.xpi` from the engine
+  folder. **Not verified:** Netflix sign-in and playback with a real account
+  (no account); the test PC's profile was only inspected through read-only
+  copies.
 
 ## What is new in 0.3.8
 
@@ -168,7 +179,7 @@ these SHA-256 checksums:
   was the browser-side cause found (not a proven account-test result), and the
   sign-outs are described as matching the failed 0.3.4 apply attempts and the old
   0.3.2 user-agent token, without claiming proof.
-- **Checked:** `scripts/verify-gecko.mjs` has 114 checks, including 4 new checks
+- **Checked:** `scripts/verify-gecko.mjs` has 115 checks, including 4 new checks
   (a manifest redirect and a zip redirect to a plain-http host are refused, a
   manifest URL with a user name is rejected as `bad-manifest`, and the browser UI
   does not offer "Restart to Update" without `pending.sha256`), the `uptodate`
@@ -506,8 +517,9 @@ Ctrl+Shift+Delete.
 
 - Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.3.9.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
-  a profile that still has it (made by 0.3.7 or earlier) loses the add-on on the
-  next start, and the leftover `clearurls.xpi` is deleted from the engine folder.
+  a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
+  the next start (a ClearURLs you install later stays), and the leftover
+  `clearurls.xpi` is deleted from the engine folder.
   Both bundled add-ons are allowed in Private windows (`privateBrowsingAllowed ===
   true`); the browser starts in normal mode.
 - uBlock Origin is on and pinned by default: policy `normal_installed` +
@@ -794,7 +806,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 114 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper + lock/restart + late-helper/marker guard + legacy ClearURLs profile cleanup + stale XPI cleanup + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window)
+node scripts/verify-gecko.mjs            # 115 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper + lock/restart + late-helper/marker guard + legacy ClearURLs profile cleanup (once, user-installed copy stays) + stale XPI cleanup + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

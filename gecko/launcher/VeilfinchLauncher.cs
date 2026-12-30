@@ -1539,14 +1539,14 @@ namespace Veilfinch
         // True when a profile made by 0.3.7 or earlier still has the bundled ClearURLs
         // add-on. The 0.3.8 policy no longer installs it, but Firefox keeps an add-on that
         // is already installed, so the hidden primer uninstalls it with AddonManager.
-        // The marker file stops the primer from running forever if the entry stays in
-        // extensions.json without the add-on file.
+        // The marker file is checked first: the cleanup runs once, so a ClearURLs that the
+        // user installs later (from addons.mozilla.org) stays installed.
         private static bool ProfileHasLegacyClearUrls(string profileDir)
         {
             try
             {
-                if (File.Exists(Path.Combine(profileDir, "extensions", LegacyClearUrlsId + ".xpi"))) return true;
                 if (File.Exists(Path.Combine(profileDir, ".veilfinch-legacy-cleanup"))) return false;
+                if (File.Exists(Path.Combine(profileDir, "extensions", LegacyClearUrlsId + ".xpi"))) return true;
                 string extJson = Path.Combine(profileDir, "extensions.json");
                 if (File.Exists(extJson))
                 {
