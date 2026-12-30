@@ -13,19 +13,53 @@ Veilfinch runs on a real Firefox engine (Gecko 162, through the open-source
 LibreWolf 162.0.1-1 hardened build). Veilfinch adds a branded launcher with an
 updater ("Restart to update"), a single-file installer, preferences for normal
 and Private browsing, complete Veilfinch branding (window, taskbar/Start pin,
-Private windows, About window, user agent), Light and Dark themes, a clean local
+Private windows, About window, app name), Light and Dark themes, a clean local
 start page, an automated engine security update check and a static website. It is
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.3.2) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.3.3) were published on 30 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `26c987dd8d5a8cde330dbe01851eca6975bd692006e711aecef2376d7dd06902` |
-| `Veilfinch-Portable.zip` | `76253933ef7f2dba590fff4b6de64ee5395ccac4ef95034285a71393cce44f1a` |
-| `Veilfinch-Update.zip` | `7b63a5673b31c8e4127656ed339aca535410f014982364fb75a119bcf9e21315` |
+| `Veilfinch-Setup.exe` | `08c2fe728de5628ccb050840f31107974ac70e488b1403d59553e325218b79cd` |
+| `Veilfinch-Portable.zip` | `290f0d742e10b35034b48e42457bbb56758d27536324c54bc262dd59c9002e87` |
+| `Veilfinch-Update.zip` | `42b62114feb66c7c626ada54031b1563a409fd0709d67d23349c6cf031e8108f` |
+
+## What is new in 0.3.3
+
+- **Updates work like Firefox.** Before, the launcher ended right after starting
+  the browser in normal windowed launches: the first engine process handed the
+  window to a second engine process and exited, and the launcher watched only that
+  first process. So no tray icon or "Restart to update" appeared. The launcher now
+  follows every `veilfinch-engine.exe` process of its own app folder for the whole
+  session, checks at start and again every 6 hours while the browser stays open,
+  downloads in the background helper, shows "Restart to update" / "Later" in the
+  notification area, restarts through `Veilfinch.exe` (the new launcher after an
+  update), and applies a finished update on the next start when the browser was
+  closed. Closing the browser while an update is ready applies it at once.
+- **Your taskbar pin stays across updates.** Updates replace files in place, so
+  `Veilfinch.exe` never moves and a `Veilfinch.lnk` pin keeps working. On start an
+  old `LibreWolf.lnk` taskbar or Start pin that starts this app is now replaced by
+  a `Veilfinch.lnk` pin in the same folder (0.3.2 deleted it and left no pin).
+  Existing Veilfinch pins are kept; only pins that point at the old engine name or
+  a temporary build folder are repaired. Pins of Firefox or a separate LibreWolf
+  install are left alone.
+- **Netflix / streaming sites behave like Firefox.** The user agent is now the
+  standard Firefox 162 one with no extra product token. The DRM switches
+  (`media.eme.enabled`, `media.gmp-widevinecdm.enabled`,
+  `media.gmp-manager.updateEnabled`, `media.eme.require-app-approval=false`) are
+  forced on every start, so an old profile or an old LibreWolf DRM answer cannot
+  leave DRM off ("title not available"); the Widevine CDM and its updates come
+  from Mozilla as in Firefox. Autoplay is left at Allow (0, the Firefox setting)
+  so players can start the next episode; change it in Settings > Privacy. Resist
+  Fingerprinting stays off and cookies/logins are kept as in 0.3.2.
+  **Not verified:** Netflix playback with a real account (no account available).
+  On the test PC, Netflix's own server no longer accepted the saved Netflix
+  cookies (it redirected to the sign-in page) and Widevine/EME works on
+  netflix.com in the engine's profile, so a fresh sign-in after updating is
+  needed; account playback itself is untested.
 
 ## What is new in 0.3.2
 
@@ -196,7 +230,7 @@ Ctrl+Shift+Delete.
 ## What works (checked by the scripts in `scripts/`)
 
 - Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
-  0.3.2. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
+  0.3.3. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
   windows (`privateBrowsingAllowed === true`); the browser starts in normal mode.
 - uBlock Origin is on and pinned by default: policy `normal_installed` +
   `private_browsing`, AddonManager `userDisabled=false`, `appDisabled=false`,
@@ -223,7 +257,7 @@ Ctrl+Shift+Delete.
   across a restart: the HttpOnly login cookie keeps its expiry date in
   `cookies.sqlite` and is sent to the local test server again, and a script cookie
   plus localStorage are still readable after the browser closed and reopened.
-- Identity: user agent contains `Firefox/162.0 Veilfinch/0.3.2`;
+- Identity: user agent is the standard Firefox 162 one (no Veilfinch token);
   `Services.appinfo.name` is `Veilfinch` (window title starts with Veilfinch);
   `application.ini` has Name/RemotingName/Profile = Veilfinch/veilfinch.
 - Normal mode: no clear-on-shutdown; history, form history, search suggestions
@@ -298,17 +332,19 @@ Ctrl+Shift+Delete.
 - Internal engine names stay upstream on purpose: `librewolf.cfg`, `librewolf.*`
   preferences, the `about:librewolf` protocol name and LibreWolf/Firefox credits
   (LICENSE-NOTICES, about:buildconfig, DevTools credits, `Services.appinfo.vendor`
-  = Mozilla). An old LibreWolf pin shortcut that starts this app is removed on
-  start; if a taskbar button still shows an old name/icon from the Windows cache,
-  unpin it and pin the Veilfinch shortcut.
+  = Mozilla). An old LibreWolf taskbar/Start pin that starts this app is replaced
+  on start by a `Veilfinch.lnk` pin in the same folder; updates never move
+  `Veilfinch.exe`, so the pin stays across updates. A pin of Firefox or a separate
+  LibreWolf install is left alone.
 - The website's demo is a static simulation, not the browser.
 - Windows 10, ARM64, touch, screen readers, multi-monitor and code-signing were
   not tested. The build is unsigned.
 - Windows shell surfaces were not opened in a real desktop session by the
   automated checks: the pinned taskbar/Start tile art, toast notifications and
-  launching `private_browsing.exe` directly. The launcher removes old LibreWolf
-  pin shortcut files on start; if a taskbar button still shows the old icon,
-  unpin it and pin the new Veilfinch shortcut.
+  launching `private_browsing.exe` directly. The launcher converts old LibreWolf
+  pin shortcut files on start and keeps or repairs Veilfinch pins; the shortcut
+  files are checked, but how Windows redraws a pin after the conversion was not
+  seen.
 - The legal pages are templates, not legal advice; they do not guarantee legal
   protection.
 
@@ -318,14 +354,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.2",
+  "version": "0.3.3",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.2). The manifest must
+- The launcher compares `version` with its own version (0.3.3). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -336,11 +372,15 @@ Ctrl+Shift+Delete.
   downloads `url` into `<app>\updates\pending.zip.part`, resumes with an HTTP
   `Range` request if that part exists, checks the SHA-256 (a mismatching part is
   deleted and downloaded again once), renames it to `pending.zip` and writes
-  `pending.txt` + `updates\status.txt`. The launcher polls for `pending.zip` while
-  the browser runs and shows the tray icon; the helper keeps running after the
-  browser closes and the next start applies the finished update. "Restart to
-  update" closes the browser, extracts the zip over the app folder (skipping root
-  `Profiles` and `updates`), and reopens.
+  `pending.txt` + `updates\status.txt`. The launcher stays with the browser for
+  the whole session (it follows all `veilfinch-engine` processes of its own app
+  folder, because in windowed launches the first engine process can hand over to a
+  second one and exit), checks again every 6 hours while the browser stays open,
+  and shows the tray icon when `pending.zip` is ready. The helper keeps running
+  after the browser closes and the next start applies the finished update.
+  "Restart to update" closes the browser, extracts the zip over the app folder
+  (skipping root `Profiles` and `updates`) and starts `Veilfinch.exe` again (the
+  new launcher after an update); "Later" applies it on the next start.
 - The running `Veilfinch.exe` cannot be overwritten on Windows. When the update zip
   contains a new `Veilfinch.exe`, the launcher renames the running one to
   `Veilfinch.exe.old`, copies the new launcher into place, and deletes the `.old`
@@ -420,7 +460,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.2.exe`) and packs `Veilfinch-Portable-0.3.2.zip` into
+`Veilfinch-Setup-0.3.3.exe`) and packs `Veilfinch-Portable-0.3.3.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -428,7 +468,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 88 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper, login state, cleanup, Private window)
+node scripts/verify-gecko.mjs            # 89 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

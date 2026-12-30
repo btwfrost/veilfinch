@@ -1,4 +1,4 @@
-VEILFINCH 0.3.2 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.3 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.2.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.3.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, and starts Veilfinch. Your profile stays in that folder and is kept when
 you run the installer again. No administrator rights are needed.
@@ -31,12 +31,12 @@ Desktop, not Program Files) and run Veilfinch.exe. The profile is in
 Profiles\Default inside that folder.
 
 Already pinned LibreWolf or an older Veilfinch to the taskbar? On start Veilfinch
-removes old "LibreWolf.lnk" / "LibreWolf Private Browsing.lnk" pin shortcuts that
-start this app (a pin of a separate LibreWolf install is left alone). If the
-taskbar still shows the old icon, unpin it and pin the new Veilfinch shortcut from
-the Start menu or the installer. Program files are renamed (librewolf.exe is now
-veilfinch-engine.exe), so an old pin can still point at the old name until it is
-removed.
+keeps your pin working: an old "LibreWolf.lnk" taskbar or Start pin that starts
+this app is replaced by a "Veilfinch.lnk" pin for Veilfinch.exe in the same folder
+(a pin of a separate LibreWolf install, or of Firefox, is left alone). A
+"Veilfinch.lnk" pin is kept as it is; it is repaired only if it points at an old
+name or a temporary folder. Updates replace files in place, so Veilfinch.exe never
+moves and your pin stays across updates - you do not have to pin it again.
 
 On the very first start the launcher prepares the profile hidden for a few seconds
 (installs the bundled add-ons, sets the start page as homepage), then the browser
@@ -117,12 +117,12 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   nmhproxy.exe, notification-helper.exe, desktop-launcher.exe, uninstall\helper.exe)
   also carry Veilfinch version info, so Task Manager's Details list does not say
   LibreWolf. The engine makes no Start menu shortcuts on first start; the
-  installer creates the Veilfinch shortcuts. The user agent is the Firefox 162
-  one plus a Veilfinch token:
-    Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.2
-  The Firefox token stays first so sites keep working; pages that read only the
-  product token (for example a sign-in page showing "Device: PC Firefox - Web
-  Browser") may still say Firefox - that wording was not tested on a real site.
+  installer creates the Veilfinch shortcuts. The user agent is the standard
+  Firefox 162 one, with no extra token, so services treat Veilfinch exactly like
+  Firefox:
+    Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0
+  Pages that show the browser name from the user agent therefore say Firefox; the
+  window title, taskbar/Start pin and About window say Veilfinch.
   Internal engine names (librewolf.cfg, librewolf.* prefs) and the
   LibreWolf/Firefox credits (LICENSE-NOTICES.txt, about:buildconfig, DevTools
   credits) stay, because this is LibreWolf and Firefox (MPL-2.0) underneath.
@@ -136,7 +136,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.2 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.3 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -172,19 +172,23 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
 - Streaming sites such as Netflix: LibreWolf turns Resist Fingerprinting (RFP) on.
   RFP makes the browser report rounded screen sizes, a fake timezone and blocked
   APIs, and streaming sites then reject the session ("session expired", automatic
-  sign-out). Veilfinch leaves RFP OFF by default and keeps Firefox's targeted
-  Fingerprinting Protection (FPP), so sign-in sessions are not broken this way.
-  Normal windows keep cookies with their expiry date (also HttpOnly cookies) and
-  local storage across restarts, and they no longer clear anything on close. The
-  check saves a login-style HttpOnly cookie, a script cookie and localStorage,
-  closes the browser, and after the restart confirms that the HttpOnly cookie is
-  still in cookies.sqlite with its expiry date and is sent to the local test server
-  again, and that the script cookie and localStorage are still readable.
-  Netflix was not tested with an account in this build (no test account); the
-  Resist Fingerprinting cause of the sign-out is removed and normal-site logins
-  are kept, but account playback itself is unverified. If you prefer the stronger
-  RFP protection, set privacy.resistFingerprinting to true in about:config - some
-  sites, including streaming services, may then sign you out again.
+  sign-out). Veilfinch leaves RFP OFF, keeps Firefox's targeted Fingerprinting
+  Protection (FPP), forces DRM on every start (media.eme.enabled,
+  media.gmp-widevinecdm.enabled, media.gmp-manager.updateEnabled and
+  media.eme.require-app-approval=false; Widevine and its updates come from Mozilla
+  as in Firefox), sends the standard Firefox user agent and allows autoplay
+  (change it in Settings > Privacy). Normal windows keep cookies with their expiry
+  date (also HttpOnly cookies) and local storage across restarts, and they do not
+  clear anything on close. The check saves a login-style HttpOnly cookie, a script
+  cookie and localStorage, closes the browser, and after the restart confirms that
+  the HttpOnly cookie is still in cookies.sqlite with its expiry date and is sent to
+  the local test server again, and that the script cookie and localStorage are
+  still readable. Netflix was not tested with an account in this build (no test
+  account); on our test PC Netflix's server had already stopped accepting the
+  saved Netflix cookies (it sent the browser back to the sign-in page), so sign in
+  again after updating. Account playback itself is unverified. Resist
+  Fingerprinting can be turned on in about:config - some sites, including
+  streaming services, may then sign you out again.
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
   memory media cache, 8 connections per server and session saving once a minute.
   A small headless benchmark against stock Firefox 162 on one PC
@@ -211,9 +215,13 @@ downloads the update ZIP, checks its SHA-256 and marks it pending. An interrupte
 download continues from the partial file on the next start (HTTP Range), so a slow
 line does not start again from zero. The helper keeps going if you close the
 browser early and the next start installs the finished update automatically.
-While the browser runs and the update is ready, a notification-area icon says
-"Restart to update to X". Click it (or the tray menu) to close Veilfinch, install
-the update and reopen it; choose "Later" and it is installed on the next start.
+The launcher stays with the browser for the whole session and checks again every
+6 hours while the browser stays open, as Firefox does. While the browser runs and
+the update is ready, a notification-area icon says "Restart to update to X". Click
+it (or the tray menu) to close Veilfinch, install the update and start
+Veilfinch.exe again; choose "Later" and it is installed on the next start. If you
+close the browser while an update is ready, it is applied at once and nothing is
+reopened.
 The running Veilfinch.exe cannot be overwritten on Windows, so the launcher
 renames itself to Veilfinch.exe.old, puts the new launcher in place, and deletes
 the .old file on the next start. Profiles (your data) are never touched by
@@ -256,7 +264,7 @@ On every start Veilfinch.exe:
   - rewrites the profile's user.js (browser.newtab.preload=false,
     browser.startup.page=1, browser.startup.homepage = Veilfinch start page,
     clear-on-shutdown off, cookies kept until their own expiry date, and the user
-    agent with the Veilfinch/0.3.2 token).
+    agent: the standard Firefox 162 one, without an extra token).
 Other settings you change in Settings or about:config are not touched. Editing
 user.js or the theme by hand lasts until the next start.
 Command-line helpers (for testers): --prepare-only, --check-update, --apply-update,
@@ -295,8 +303,9 @@ same. Use a normal website (adblock-tester.com) to see uBlock at work.
 WHAT THIS BUILD DOES NOT DO
 ---------------------------
 - Paid DRM streaming (Netflix, Spotify, Disney+ ...) was not tested with an
-  account. Widevine works in our tests and the Resist Fingerprinting cause of
-  Netflix "session expired" is removed, but account playback itself is unverified.
+  account. Widevine works in our tests, RFP is off, DRM is forced on, Widevine
+  updates are on and the user agent is the standard Firefox one, but account
+  playback itself is unverified (after updating, sign in to Netflix again).
 - It does not hide your IP address. No VPN or relay is included.
 - Chrome extensions do not run (Firefox engine).
 - Not a new engine: Firefox 162 via LibreWolf 162.0.1-1, with Veilfinch's launcher,
@@ -310,9 +319,11 @@ WHAT THIS BUILD DOES NOT DO
   strings). Credits: LICENSE-NOTICES.txt.
 - Windows shell surfaces (pinned taskbar tile, Start tile, toasts, and launching
   private_browsing.exe on its own) were not opened in a real desktop session by
-  the automated checks. The launcher removes old LibreWolf pin shortcuts on start;
-  if a taskbar button still shows the old name/icon, unpin it, sign out and in
-  again, and pin the new Veilfinch shortcut.
+  the automated checks. The launcher converts old LibreWolf pin shortcuts to
+  Veilfinch pins on start and keeps or repairs Veilfinch pins; the shortcut files
+  are checked, but how Windows redraws a pin after the conversion was not seen.
+  If a taskbar button still shows the old name/icon, unpin it, sign out and in
+  again, and pin the Veilfinch shortcut.
 - Legal documents (veilfinch.com/legal/terms.html, privacy.html) are plain-language
   templates for an early prototype and are not legal advice.
 
@@ -341,7 +352,7 @@ enabled and pinned on the toolbar, browser theme switch with the Light and Dark
 built-in themes (light + dark toolbar colours from userChrome.css), hardening prefs,
 normal-mode settings (history kept, cookies kept, cookie lifetime, disk cache on,
 search suggestions on, private search suggestions off), Resist Fingerprinting off
-with FPP on, user agent with the Veilfinch token, branding scan (no LibreWolf or
+with FPP on, the standard Firefox user agent (no extra token), DRM forced on, branding scan (no LibreWolf or
 Firefox names in en-US UI text, Veilfinch brand art, About dialog, about page,
 AppConstants, application.ini, taskbar tile manifests), runtime app name and window
 title, password and DRM config defaults, codecs and real MP4/WebM playback, uBlock
@@ -371,5 +382,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.2 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.3 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

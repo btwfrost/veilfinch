@@ -22,7 +22,7 @@
  * Usage: node scripts/verify-drm-play.mjs
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -136,7 +136,6 @@ try {
   profile = mkdtempSync(join(tmpdir(), 'vf-drmplay-'));
   const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: profile } });
   if (prep.status !== 0) throw new Error(`launcher --prepare-only failed: ${prep.status}`);
-  appendFileSync(join(profile, 'user.js'), ['', 'user_pref("media.autoplay.default", 0);', 'user_pref("media.autoplay.blocking_policy", 0);', ''].join('\n'));
   const started = Date.now();
   child = spawn(ENGINE, ['-headless', '-no-remote', '-profile', profile, `${base}/drm`], {
     stdio: 'ignore',

@@ -683,11 +683,11 @@ const FAQS = [
   },
   {
     q: 'How do updates work?',
-    a: 'While Veilfinch runs it checks veilfinch.com/updates/stable.json. If a newer version exists it downloads the update, checks its SHA-256, and shows a notification-area icon: Restart to update. Choose Restart and Veilfinch closes, installs the update and reopens; choose Later and it installs on the next start. Updates never touch your profile. There is no silent update while the browser stays open, and the build is not code-signed, so the HTTPS manifest and SHA-256 are the integrity check.',
+    a: 'Veilfinch checks veilfinch.com/updates/stable.json at start and again every 6 hours while it stays open. If a newer version exists it downloads the update in the background, checks its SHA-256, and shows a notification-area icon: Restart to update. Choose Restart and Veilfinch closes, installs the update and starts again; choose Later and it installs on the next start. If you close the browser while an update is ready, it is installed at once. Updates replace files in place, so your taskbar pin keeps working and your profile is never touched. There is no silent update while the browser stays open, and the build is not code-signed, so the HTTPS manifest and SHA-256 are the integrity check.',
   },
   {
     q: 'Can I pick a light or dark theme?',
-    a: 'Yes. Menu > Add-ons and themes (Ctrl+Shift+A) > Themes offers Default (follows Windows), Light and Dark; Settings > Appearance links to the same page. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The user agent is Firefox 162 with an added Veilfinch/0.3.2 token (sites that read only the Firefox token may still say Firefox), and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
+    a: 'Yes. Menu > Add-ons and themes (Ctrl+Shift+A) > Themes offers Default (follows Windows), Light and Dark; Settings > Appearance links to the same page. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The user agent is the standard Firefox 162 one (sites treat Veilfinch like Firefox; the window title, taskbar pin and About window say Veilfinch), and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
   },
   {
     q: 'Does private browsing hide my IP address?',
@@ -699,7 +699,7 @@ const FAQS = [
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Resist Fingerprinting, which made streaming sites report session expired, is off by default in 0.3.2, normal windows keep cookies and logins when the browser closes, and the built-in update check now works over HTTPS (older builds could not reach veilfinch.com). We did not test Netflix, Spotify or Disney+ with an account, so try your service before you rely on it. Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.'
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Resist Fingerprinting is off, DRM is forced on with Widevine updates enabled, the user agent is the standard Firefox one, normal windows keep cookies and logins when the browser closes, and the built-in update check works over HTTPS. We did not test Netflix, Spotify or Disney+ with an account, so try your service before you rely on it (if a streaming site still says session expired, sign out and in again once). Standard websites and sign-in, including banks, should work; test your must-use sites first. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin and ClearURLs are bundled). Chrome extensions do not run.'
   },
   {
     q: 'When will version 1.0 launch?',

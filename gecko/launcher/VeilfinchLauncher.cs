@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.2.0")]
-[assembly: AssemblyVersion("0.3.2.0")]
-[assembly: AssemblyInformationalVersion("0.3.2 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.3.0")]
+[assembly: AssemblyVersion("0.3.3.0")]
+[assembly: AssemblyInformationalVersion("0.3.3 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.2";
+        internal const string AppVersion = "0.3.3";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
@@ -135,7 +135,7 @@ namespace Veilfinch
             // Keep the launcher alive while the browser runs so it can check for an update
             // and offer "Restart to update" in the notification area (like Firefox).
             if (Environment.GetEnvironmentVariable("VEILFINCH_NO_TRAY") == "1") return 0;
-            return RunUpdateSession(engine, appDir, engineExe, engineDir, argLine.ToString());
+            return RunUpdateSession(engine, appDir, engineExe, engineDir, argLine.ToString(), args);
         }
 
         private static Process StartEngine(string engineExe, string engineDir, string engineArgs)
@@ -148,15 +148,29 @@ namespace Veilfinch
             return Process.Start(start);
         }
 
-        private static void CloseEngine(Process engine)
+        // Closes the browser that runs from engineDir: asks its visible process to close,
+        // waits for every engine process to end, and ends the rest if it does not.
+        private static void CloseEngine(string engineDir)
         {
             try
             {
-                if (engine == null || engine.HasExited) return;
-                engine.CloseMainWindow();
-                if (!engine.WaitForExit(20000))
+                foreach (Process p in GetEngineProcesses(engineDir))
                 {
-                    try { engine.Kill(); } catch { }
+                    try { if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow(); } catch { }
+                    try { p.Dispose(); } catch { }
+                }
+                DateTime deadline = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < deadline && IsEngineRunning(engineDir)) Thread.Sleep(300);
+                if (IsEngineRunning(engineDir))
+                {
+                    // Graceful close failed (for example a "Save changes?" prompt): end the
+                    // engine so the pending update can be copied in.
+                    foreach (Process p in GetEngineProcesses(engineDir))
+                    {
+                        try { p.Kill(); } catch { }
+                        try { p.Dispose(); } catch { }
+                    }
+                    for (int i = 0; i < 24 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
                 }
             }
             catch
@@ -165,13 +179,52 @@ namespace Veilfinch
             }
         }
 
+        // Engine processes that run from this app's engine folder. The engine's first
+        // process can hand the window to a second engine process and exit, which is why
+        // the launcher watches this list instead of only the process it started.
+        private static List<Process> GetEngineProcesses(string engineDir)
+        {
+            List<Process> result = new List<Process>();
+            string dirLower;
+            try { dirLower = Path.GetFullPath(engineDir).TrimEnd('\\').ToLowerInvariant() + "\\"; }
+            catch { return result; }
+            Process[] all;
+            try { all = Process.GetProcessesByName("veilfinch-engine"); }
+            catch { return result; }
+            foreach (Process p in all)
+            {
+                bool mine = false;
+                try
+                {
+                    string path = p.MainModule.FileName;
+                    mine = !string.IsNullOrEmpty(path) && path.ToLowerInvariant().StartsWith(dirLower, StringComparison.Ordinal);
+                }
+                catch
+                {
+                    // Access denied or the process just ended: not one we can manage.
+                }
+                if (mine) result.Add(p);
+                else { try { p.Dispose(); } catch { } }
+            }
+            return result;
+        }
+
+        private static bool IsEngineRunning(string engineDir)
+        {
+            List<Process> procs = GetEngineProcesses(engineDir);
+            bool any = procs.Count > 0;
+            foreach (Process p in procs) { try { p.Dispose(); } catch { } }
+            return any;
+        }
+
         /* ------------------------------------------------------------------ */
         /* Restart-to-update session                                           */
         /* ------------------------------------------------------------------ */
 
-        private static int RunUpdateSession(Process engine, string appDir, string engineExe, string engineDir, string engineArgs)
+        private static int RunUpdateSession(Process engine, string appDir, string engineExe, string engineDir, string engineArgs, string[] rawArgs)
         {
             string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
+            DateTime nextCheck = DateTime.UtcNow.AddHours(6);
             if (checkEnv != "1" && ReadPendingNewerVersion(appDir) == null)
             {
                 // The download runs in its own process, so it can finish even when the
@@ -180,14 +233,23 @@ namespace Veilfinch
                 StartDownloadHelper(appDir);
             }
 
-            while (!engine.HasExited)
+            // Follow every engine process of this folder, not only the process StartEngine
+            // returned: in normal windowed launches that first process can hand the window
+            // to another engine process and exit while the browser keeps running.
+            while (IsEngineRunning(engineDir) || (engine != null && !engine.HasExited))
             {
                 string pendingVersion = ReadPendingNewerVersion(appDir);
                 if (pendingVersion != null)
                 {
-                    return RunTray(engine, appDir, engineExe, engineDir, engineArgs, pendingVersion);
+                    return RunTray(appDir, engineExe, engineDir, engineArgs, rawArgs, pendingVersion);
                 }
-                try { engine.WaitForExit(400); } catch { Thread.Sleep(400); }
+                if (checkEnv != "1" && DateTime.UtcNow >= nextCheck)
+                {
+                    // Check again while the browser stays open, as Firefox does.
+                    nextCheck = DateTime.UtcNow.AddHours(6);
+                    StartDownloadHelper(appDir);
+                }
+                try { if (engine != null && !engine.HasExited) engine.WaitForExit(400); else Thread.Sleep(400); } catch { Thread.Sleep(400); }
             }
 
             // Browser already closed: apply an update that finished in time. If the helper
@@ -304,75 +366,128 @@ namespace Veilfinch
             }
         }
 
-        // Removes "LibreWolf.lnk" / "LibreWolf Private Browsing.lnk" shortcuts that start this
-        // app (old installed copy or an old build folder in %TEMP%), plus a test leftover
-        // "Veilfinch Private Browsing.lnk" that points into %TEMP%. Candidates are the
-        // Desktop, the Start menu, and the taskbar / Start pins ("User Pinned"). Shortcuts
-        // of a separate LibreWolf or Firefox install are never touched.
-        // VEILFINCH_SHORTCUT_ROOT points the scan at a test folder (with Desktop, Programs
-        // and TaskBar subfolders) so verify-gecko.mjs can test it without touching real pins.
+        // Keeps the user's pins working across updates and rebrands old shortcuts:
+        //  - "LibreWolf.lnk" / "LibreWolf Private Browsing.lnk" shortcuts that start this
+        //    app (old installed copy or an old build folder in %TEMP%) are removed. A
+        //    "LibreWolf.lnk" that sits in a pin folder (taskbar / Start pins) is replaced
+        //    in place by a "Veilfinch.lnk" pin for Veilfinch.exe, so the taskbar keeps its
+        //    pinned slot and the user does not have to pin it again.
+        //  - An existing "Veilfinch.lnk" pin is kept; it is rewritten only when it points
+        //    at the old engine name or a temporary build folder. Updates replace files in
+        //    place and never move Veilfinch.exe, so a normal pin keeps working forever.
+        //  - A test leftover "Veilfinch Private Browsing.lnk" that points into %TEMP% is
+        //    deleted.
+        // Candidates are the Desktop, the Start menu and the taskbar / Start pins
+        // ("User Pinned", including "ImplicitAppShortcuts"). Shortcuts of a separate
+        // LibreWolf or Firefox install are never touched.
+        // VEILFINCH_SHORTCUT_ROOT points the scan at a test folder (with Desktop, Programs,
+        // TaskBar and ImplicitAppShortcuts subfolders) so verify-gecko.mjs can test it
+        // without touching real pins.
         private static void CleanupOldShortcuts(string appDir)
         {
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType == null) return;
             object shell = Activator.CreateInstance(shellType);
-            List<string> candidates = new List<string>();
+            List<KeyValuePair<string, bool>> candidates = new List<KeyValuePair<string, bool>>();
             string testRoot = Environment.GetEnvironmentVariable("VEILFINCH_SHORTCUT_ROOT");
             if (!string.IsNullOrEmpty(testRoot))
             {
                 foreach (string sub in new string[] { "Desktop", "Programs", "TaskBar" })
                 {
-                    string dir = Path.Combine(testRoot, sub);
-                    if (Directory.Exists(dir)) candidates.AddRange(Directory.GetFiles(dir, "*.lnk"));
+                    AddLnkFolder(candidates, Path.Combine(testRoot, sub), sub == "TaskBar");
                 }
+                AddPinFolder(candidates, Path.Combine(testRoot, "ImplicitAppShortcuts"));
             }
             else
             {
                 string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string[] dirs = new string[] {
-                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                    Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"),
-                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu")
-                };
-                foreach (string dir in dirs)
-                {
-                    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-                    try { candidates.AddRange(Directory.GetFiles(dir, "*.lnk")); } catch { }
-                }
+                string pinned = Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned");
+                AddLnkFolder(candidates, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), false);
+                AddLnkFolder(candidates, Environment.GetFolderPath(Environment.SpecialFolder.Programs), false);
+                AddLnkFolder(candidates, Path.Combine(pinned, "TaskBar"), true);
+                AddLnkFolder(candidates, Path.Combine(pinned, "StartMenu"), true);
                 // Pins made by an installer ("ImplicitAppShortcuts") sit in hashed subfolders.
-                string implicitDir = Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\ImplicitAppShortcuts");
-                if (Directory.Exists(implicitDir))
-                {
-                    try { candidates.AddRange(Directory.GetFiles(implicitDir, "*.lnk", SearchOption.AllDirectories)); } catch { }
-                }
+                AddPinFolder(candidates, Path.Combine(pinned, "ImplicitAppShortcuts"));
             }
-            string appLower = Path.GetFullPath(appDir).TrimEnd('\\').ToLowerInvariant() + "\\";
+            string appFull = Path.GetFullPath(appDir).TrimEnd('\\');
+            string appLower = appFull.ToLowerInvariant() + "\\";
+            string exePath = Path.Combine(appFull, "Veilfinch.exe");
+            string iconPath = Path.Combine(appFull, "engine", "veilfinch.ico");
             string tempLower = Path.GetTempPath().TrimEnd('\\').ToLowerInvariant() + "\\vf-";
-            string[] oldNames = new string[] { "LibreWolf.lnk", "LibreWolf Private Browsing.lnk" };
-            foreach (string lnk in candidates)
+            foreach (KeyValuePair<string, bool> candidate in candidates)
             {
+                string lnk = candidate.Key;
+                bool isPin = candidate.Value;
                 string name = Path.GetFileName(lnk);
-                bool isOldName = false;
-                foreach (string oldName in oldNames)
+                if (string.Equals(name, "Veilfinch.lnk", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(name, oldName, StringComparison.OrdinalIgnoreCase)) { isOldName = true; break; }
+                    // Keep the user's own pin. Repair it only if it no longer starts Veilfinch.exe.
+                    if (!isPin) continue;
+                    string current = ReadShortcutTarget(shell, lnk);
+                    if (string.IsNullOrEmpty(current) || IsSamePath(current, exePath)) continue;
+                    string cl = current.ToLowerInvariant();
+                    bool ourOldTarget = cl.StartsWith(tempLower) || cl.IndexOf("\\veilfinch\\engine\\", StringComparison.Ordinal) >= 0 || cl.StartsWith(appLower);
+                    if (ourOldTarget) WriteVeilfinchPin(shell, lnk, exePath, appFull, iconPath);
+                    continue;
                 }
+                bool isOldLauncher = string.Equals(name, "LibreWolf.lnk", StringComparison.OrdinalIgnoreCase);
+                bool isOldPrivate = string.Equals(name, "LibreWolf Private Browsing.lnk", StringComparison.OrdinalIgnoreCase);
                 bool isStalePrivate = string.Equals(name, "Veilfinch Private Browsing.lnk", StringComparison.OrdinalIgnoreCase);
-                if (!isOldName && !isStalePrivate) continue;
+                if (!isOldLauncher && !isOldPrivate && !isStalePrivate) continue;
                 string target = ReadShortcutTarget(shell, lnk);
                 if (string.IsNullOrEmpty(target)) continue;
                 string t = target.ToLowerInvariant();
                 bool ours = t.StartsWith(appLower) || t.IndexOf("\\veilfinch\\engine\\", StringComparison.Ordinal) >= 0 || t.StartsWith(tempLower);
-                if (isOldName ? ours : t.StartsWith(tempLower))
+                bool remove = isStalePrivate ? t.StartsWith(tempLower) : ours;
+                if (!remove) continue;
+                try { File.Delete(lnk); } catch { continue; }
+                // The old taskbar / Start pin becomes a Veilfinch pin in the same folder.
+                // Updates never change the Veilfinch.exe path, so this pin survives them.
+                if (isPin && isOldLauncher)
                 {
-                    try { File.Delete(lnk); } catch { }
+                    WriteVeilfinchPin(shell, Path.Combine(Path.GetDirectoryName(lnk), "Veilfinch.lnk"), exePath, appFull, iconPath);
                 }
             }
         }
 
+        private static void AddLnkFolder(List<KeyValuePair<string, bool>> candidates, string dir, bool isPin)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            try
+            {
+                foreach (string f in Directory.GetFiles(dir, "*.lnk")) candidates.Add(new KeyValuePair<string, bool>(f, isPin));
+            }
+            catch { }
+        }
+
+        private static void AddPinFolder(List<KeyValuePair<string, bool>> candidates, string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            try
+            {
+                foreach (string f in Directory.GetFiles(dir, "*.lnk", SearchOption.AllDirectories)) candidates.Add(new KeyValuePair<string, bool>(f, true));
+            }
+            catch { }
+        }
+
+        // Writes a taskbar / Start pin shortcut for Veilfinch.exe (icon from the engine folder).
+        private static void WriteVeilfinchPin(object shell, string lnkPath, string exePath, string workDir, string iconPath)
+        {
+            try
+            {
+                object lnk = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                Type lt = lnk.GetType();
+                lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { exePath });
+                lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { workDir });
+                lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Veilfinch - fast private browser" });
+                if (File.Exists(iconPath)) lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { iconPath + ",0" });
+                lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
+            }
+            catch { }
+        }
+
         // Shows the "Restart to update" notification-area icon while the browser runs.
-        private static int RunTray(Process engine, string appDir, string engineExe, string engineDir, string engineArgs, string version)
+        private static int RunTray(string appDir, string engineExe, string engineDir, string engineArgs, string[] rawArgs, string version)
         {
             bool restart = false;
             NotifyIcon tray = new NotifyIcon();
@@ -409,7 +524,7 @@ namespace Veilfinch
             timer.Interval = 1500;
             timer.Tick += delegate
             {
-                if (!engine.HasExited) return;
+                if (IsEngineRunning(engineDir)) return;
                 if (!decided)
                 {
                     // The user closed the browser while the update was ready: apply it now
@@ -437,17 +552,31 @@ namespace Veilfinch
             tray.Dispose();
             menu.Dispose();
 
-            bool engineWasRunning = !engine.HasExited;
+            bool engineWasRunning = IsEngineRunning(engineDir);
             if (restart)
             {
-                if (engineWasRunning) CloseEngine(engine);
+                if (engineWasRunning) CloseEngine(engineDir);
                 string appliedVersion;
                 ApplyPendingUpdateIfAny(appDir, out appliedVersion);
                 if (engineWasRunning)
                 {
-                    // Reopen with the new version when the update was applied, or with the
-                    // existing one if nothing could be applied (failure is in updates\apply.log).
-                    StartEngine(engineExe, engineDir, engineArgs);
+                    // Start again through the launcher (the new one after an update) so prefs,
+                    // user.js and the update session are set up again, as Firefox does on
+                    // restart. If applying failed this starts the existing version
+                    // (failure details are in updates\apply.log).
+                    try
+                    {
+                        ProcessStartInfo relaunch = new ProcessStartInfo();
+                        relaunch.FileName = Path.Combine(appDir, "Veilfinch.exe");
+                        relaunch.Arguments = JoinArgs(rawArgs);
+                        relaunch.WorkingDirectory = appDir;
+                        relaunch.UseShellExecute = false;
+                        Process.Start(relaunch);
+                    }
+                    catch
+                    {
+                        StartEngine(engineExe, engineDir, engineArgs);
+                    }
                 }
                 // If the browser was already closed by the user, nothing to reopen: the next
                 // start uses the updated files (or the old ones if applying failed).
@@ -916,10 +1045,12 @@ namespace Veilfinch
             }
         }
 
-        // Browser name shown by websites ("Device: PC Firefox - Web Browser" on sign-in
-        // pages) comes from the user agent. Keep the Firefox token for compatibility and
-        // add the Veilfinch name and version, for example:
-        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.2
+        // Browser name shown by websites comes from the user agent. Veilfinch sends the
+        // standard Firefox user agent (no extra product token), so streaming services and
+        // sign-in pages treat it exactly like Firefox 162:
+        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0
+        // The Veilfinch name is still used in the window title, taskbar/Start pin, About
+        // window and the application name.
         private static string BuildUserAgent(string engineDir)
         {
             string engineVersion = ReadEngineVersion(engineDir);
@@ -929,7 +1060,7 @@ namespace Veilfinch
                 string[] parts = engineVersion.Split('.');
                 if (parts.Length >= 2) rv = parts[0] + "." + parts[1];
             }
-            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:" + rv + ") Gecko/20100101 Firefox/" + rv + " Veilfinch/" + AppVersion;
+            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:" + rv + ") Gecko/20100101 Firefox/" + rv;
         }
 
         private static void WriteUserJs(string profileDir, string engineDir)
@@ -965,6 +1096,20 @@ namespace Veilfinch
             {
                 return null;
             }
+        }
+
+        private static string JoinArgs(string[] args)
+        {
+            if (args == null) return "";
+            StringBuilder joined = new StringBuilder();
+            foreach (string arg in args)
+            {
+                if (string.Equals(arg, "--prepare-only", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(arg, "--apply-update", StringComparison.OrdinalIgnoreCase)) continue;
+                if (joined.Length > 0) joined.Append(' ');
+                joined.Append(Quote(arg));
+            }
+            return joined.ToString();
         }
 
         // Standard Windows command-line quoting: backslashes are doubled only when they

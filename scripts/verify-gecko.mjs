@@ -369,7 +369,7 @@ try {
   check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondMs < 5000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}`);
   const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
   check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
-  check('user.js keeps normal-window data and adds the Veilfinch user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0 Veilfinch\/0\.3\.2"\);/.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
+  check('user.js keeps normal-window data and sets the standard Firefox user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0"\);/.test(userJs) && !/Veilfinch\//.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
   let addonsOnDisk = [];
   try {
     addonsOnDisk = JSON.parse(readFileSync(join(profileDir, 'extensions.json'), 'utf8')).addons || [];
@@ -473,7 +473,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.2/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.3/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -589,7 +589,7 @@ try {
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
   const ua = await asyncEval('return navigator.userAgent;');
-  check('Browser reports Firefox 162 engine plus the Veilfinch token in the user agent', /Firefox\/162\.0/.test(ua) && /Veilfinch\/0\.3\.2/.test(ua), ua);
+  check('Browser reports the standard Firefox 162 user agent (no extra token)', /Firefox\/162\.0/.test(ua) && !/Veilfinch|LibreWolf/i.test(ua), ua);
 
   /* 5. Password manager, autofill and DRM defaults in the shipped config layer.
    * (WebDriver forces the same prefs to false on its default branch while a test
@@ -602,9 +602,12 @@ try {
     ['signon.autofillForms', 'true'],
     ['extensions.formautofill.addresses.enabled', 'true'],
     ['extensions.formautofill.creditCards.enabled', 'true'],
-    ['media.eme.enabled', 'true'],
-    ['media.gmp-widevinecdm.enabled', 'true'],
-    ['media.gmp-manager.updateEnabled', 'true'],
+    ['media.eme.enabled', 'true', 'pref'],
+    ['media.gmp-widevinecdm.enabled', 'true', 'pref'],
+    ['media.gmp-manager.updateEnabled', 'true', 'pref'],
+    ['media.eme.require-app-approval', 'false', 'pref'],
+    ['media.gmp-widevinecdm.allow-chromium-update', 'true'],
+    ['media.autoplay.default', '0'],
     ['browser.newtab.preload', 'false'],
     ['xpinstall.signatures.required', 'false'],
     ['privacy.resistFingerprinting', 'false'],
@@ -993,7 +996,7 @@ try {
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.2', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.3', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1033,7 +1036,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.2', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.3', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1210,7 +1213,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.2' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.3.3' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -1233,10 +1236,11 @@ try {
     mkdirSync(cleanEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(cleanApp, 'Veilfinch.exe'));
     writeFileSync(join(cleanEngine, 'veilfinch-engine.exe'), 'fake engine');
+    writeFileSync(join(cleanEngine, 'veilfinch.ico'), 'icon');
     writeFileSync(join(cleanEngine, 'librewolf.ico'), 'old icon');
     writeFileSync(join(cleanEngine, 'librewolf.exe'), 'old exe');
     const lnkRoot = join(updateWork, 'lnk-root');
-    for (const sub of ['Desktop', 'Programs', 'TaskBar']) mkdirSync(join(lnkRoot, sub), { recursive: true });
+    for (const sub of ['Desktop', 'Programs', 'TaskBar', join('ImplicitAppShortcuts', 'hash01'), join('ImplicitAppShortcuts', 'hash02'), join('ImplicitAppShortcuts', 'hash03'), join('ImplicitAppShortcuts', 'hash04')]) mkdirSync(join(lnkRoot, sub), { recursive: true });
     const mkLnk = (lnkPath, target) => {
       const ps =
         "$ws = New-Object -ComObject WScript.Shell; " +
@@ -1245,15 +1249,31 @@ try {
       const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', timeout: 20000 });
       return r.status === 0 && existsSync(lnkPath);
     };
+    const readLnk = (lnkPath) => {
+      const ps =
+        "$ws = New-Object -ComObject WScript.Shell; " +
+        "$s = $ws.CreateShortcut('" + lnkPath.replace(/'/g, "''") + "'); " +
+        "[Console]::Out.Write($s.TargetPath); [Console]::Out.Write([char]10); [Console]::Out.Write($s.IconLocation)";
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', timeout: 20000 });
+      const lines = r.status === 0 ? String(r.stdout || '').replace(/\r/g, '').split('\n') : [];
+      return { ok: r.status === 0, target: (lines[0] || '').trim(), icon: (lines[1] || '').trim() };
+    };
     const tempOld = join(tmpdir(), 'vf-old-build-test', 'Veilfinch', 'engine', 'private_browsing.exe');
+    const tempOldExe = join(tmpdir(), 'vf-old-build-test', 'Veilfinch', 'Veilfinch.exe');
+    const cleanExe = join(cleanApp, 'Veilfinch.exe');
+    const implicit = join(lnkRoot, 'ImplicitAppShortcuts');
     const lnkSpecs = [
       [join(lnkRoot, 'Desktop', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
       [join(lnkRoot, 'Programs', 'LibreWolf Private Browsing.lnk'), join(cleanEngine, 'private_browsing.exe'), false],
       [join(lnkRoot, 'TaskBar', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
+      [join(implicit, 'hash01', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
       [join(lnkRoot, 'TaskBar', 'Veilfinch Private Browsing.lnk'), tempOld, false],
+      [join(implicit, 'hash02', 'Veilfinch.lnk'), tempOldExe, true],
+      [join(implicit, 'hash03', 'Veilfinch.lnk'), cleanExe, true],
+      [join(implicit, 'hash04', 'Veilfinch.lnk'), 'C:\\Program Files\\Veilfinch\\Veilfinch.exe', true],
       [join(lnkRoot, 'Programs', 'LibreWolf.lnk'), 'C:\\Program Files\\LibreWolf\\librewolf.exe', true],
       [join(lnkRoot, 'TaskBar', 'Firefox.lnk'), 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', true],
-      [join(lnkRoot, 'Desktop', 'Veilfinch.lnk'), join(cleanApp, 'Veilfinch.exe'), true],
+      [join(lnkRoot, 'Desktop', 'Veilfinch.lnk'), cleanExe, true],
     ];
     const lnkMade = lnkSpecs.map(([p, t]) => mkLnk(p, t));
     const cleanRun = await new Promise((resolve) => {
@@ -1288,6 +1308,23 @@ try {
       'Cleanup: LibreWolf shortcuts on Desktop, Start menu and taskbar that start this app are removed; other shortcuts stay',
       lnkMade.every(Boolean) && cleanRun.status === 0 && lnkSpecs.every(([p, , keep]) => existsSync(p) === keep),
       `exit ${cleanRun.status}, ${lnkState.join('; ')}`
+    );
+    const pinTask = readLnk(join(lnkRoot, 'TaskBar', 'Veilfinch.lnk'));
+    const pinImplicit = readLnk(join(implicit, 'hash01', 'Veilfinch.lnk'));
+    const pinRepair = readLnk(join(implicit, 'hash02', 'Veilfinch.lnk'));
+    const pinKept = readLnk(join(implicit, 'hash03', 'Veilfinch.lnk'));
+    const pinOther = readLnk(join(implicit, 'hash04', 'Veilfinch.lnk'));
+    const samePath = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    check(
+      'Cleanup: old LibreWolf taskbar/Start pins become Veilfinch pins; existing Veilfinch pins stay and broken ones are repaired',
+      cleanRun.status === 0 &&
+        pinTask.ok && samePath(pinTask.target, cleanExe) && /veilfinch\.ico,0$/i.test(pinTask.icon) &&
+        pinImplicit.ok && samePath(pinImplicit.target, cleanExe) && /veilfinch\.ico,0$/i.test(pinImplicit.icon) &&
+        pinRepair.ok && samePath(pinRepair.target, cleanExe) &&
+        pinKept.ok && samePath(pinKept.target, cleanExe) &&
+        pinOther.ok && samePath(pinOther.target, 'C:\\Program Files\\Veilfinch\\Veilfinch.exe') &&
+        !existsSync(join(lnkRoot, 'Programs', 'Veilfinch.lnk')),
+      `taskbar=${pinTask.target || 'missing'} icon=${pinTask.icon || '-'}; implicit=${pinImplicit.target || 'missing'}; repaired=${pinRepair.target || 'missing'}; other=${pinOther.target || 'missing'}`
     );
     check(
       'Cleanup: old branding files engine\\librewolf.ico and engine\\librewolf.exe are removed',

@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch installer")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.2.0")]
-[assembly: AssemblyVersion("0.3.2.0")]
+[assembly: AssemblyFileVersion("0.3.3.0")]
+[assembly: AssemblyVersion("0.3.3.0")]
 
 namespace VeilfinchSetup
 {
@@ -20,7 +20,7 @@ namespace VeilfinchSetup
     // shortcuts, and starts Veilfinch. Existing Profiles and updates folders are kept.
     //
     // Silent use (tests, scripted installs):
-    //   Veilfinch-Setup-0.3.2.exe --silent --dir <folder> --no-launch
+    //   Veilfinch-Setup-0.3.3.exe --silent --dir <folder> --no-launch
     internal static class Program
     {
         [STAThread]
@@ -47,7 +47,7 @@ namespace VeilfinchSetup
             if (!silent)
             {
                 DialogResult answer = MessageBox.Show(
-                    "Install Veilfinch 0.3.2 to:\n\n" + dir +
+                    "Install Veilfinch 0.3.3 to:\n\n" + dir +
                     "\n\nBookmarks, saved passwords and settings already in that folder are kept. " +
                     "The installer is unsigned, so Windows may ask you to confirm.",
                     "Veilfinch Setup",
@@ -86,7 +86,7 @@ namespace VeilfinchSetup
                     CreateShortcuts(dir, exe);
                     if (!noLaunch) Launch(exe, dir);
                     MessageBox.Show(
-                        "Veilfinch 0.3.2 is installed.\n\nOpen it from the Desktop shortcut or the Start menu. " +
+                        "Veilfinch 0.3.3 is installed.\n\nOpen it from the Desktop shortcut or the Start menu. " +
                         "Bookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.",
                         "Veilfinch Setup",
                         MessageBoxButtons.OK,
