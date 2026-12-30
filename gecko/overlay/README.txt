@@ -30,10 +30,13 @@ Portable ZIP: extract the whole folder to a place you can write to (Documents or
 Desktop, not Program Files) and run Veilfinch.exe. The profile is in
 Profiles\Default inside that folder.
 
-Already pinned LibreWolf or an older Veilfinch to the taskbar? Unpin the old
-shortcut and pin the new Veilfinch shortcut from the Start menu or the installer.
-Program files are renamed (librewolf.exe is now veilfinch-engine.exe), so an old
-pin can still point at the old name.
+Already pinned LibreWolf or an older Veilfinch to the taskbar? On start Veilfinch
+removes old "LibreWolf.lnk" / "LibreWolf Private Browsing.lnk" pin shortcuts that
+start this app (a pin of a separate LibreWolf install is left alone). If the
+taskbar still shows the old icon, unpin it and pin the new Veilfinch shortcut from
+the Start menu or the installer. Program files are renamed (librewolf.exe is now
+veilfinch-engine.exe), so an old pin can still point at the old name until it is
+removed.
 
 On the very first start the launcher prepares the profile hidden for a few seconds
 (installs the bundled add-ons, sets the start page as homepage), then the browser
@@ -242,9 +245,10 @@ WHAT THE LAUNCHER MANAGES
 On every start Veilfinch.exe:
   - applies a pending update (if one was downloaded);
   - removes leftovers of LibreWolf-branded builds: engine\librewolf.ico, an old
-    engine\librewolf.exe, and Start menu/Desktop shortcuts named "LibreWolf.lnk" or
-    "LibreWolf Private Browsing.lnk" that point at this app or an old build folder
-    in %TEMP% (shortcuts of a separate LibreWolf or Firefox install are left alone);
+    engine\librewolf.exe, and shortcuts named "LibreWolf.lnk" or "LibreWolf Private
+    Browsing.lnk" on the Desktop, in the Start menu and in the taskbar / Start pins
+    ("User Pinned") that point at this app or an old build folder in %TEMP%
+    (shortcuts of a separate LibreWolf or Firefox install are left alone);
   - writes engine\distribution\policies.json so the bundled add-ons load from this
     folder (move or rename the folder freely);
   - copies the theme (distribution\veilfinch\chrome\userChrome.css) into the
@@ -306,8 +310,9 @@ WHAT THIS BUILD DOES NOT DO
   strings). Credits: LICENSE-NOTICES.txt.
 - Windows shell surfaces (pinned taskbar tile, Start tile, toasts, and launching
   private_browsing.exe on its own) were not opened in a real desktop session by
-  the automated checks. If a pin still shows the old name/icon, unpin it, sign
-  out and in again, and pin the new Veilfinch shortcut.
+  the automated checks. The launcher removes old LibreWolf pin shortcuts on start;
+  if a taskbar button still shows the old name/icon, unpin it, sign out and in
+  again, and pin the new Veilfinch shortcut.
 - Legal documents (veilfinch.com/legal/terms.html, privacy.html) are plain-language
   templates for an early prototype and are not legal advice.
 

@@ -1223,6 +1223,78 @@ try {
       `first exit ${firstResult.status} in ${firstResult.ms} ms, second exit ${secondHelper.status} in ${secondHelper.ms} ms, status "${helperRead('updates/status.txt')}"`
     );
   }
+
+  /* 13. Cleanup of old LibreWolf branding on start: engine\librewolf.ico, engine\librewolf.exe,
+   * and LibreWolf shortcuts on the Desktop, in the Start menu and on the taskbar (User Pinned).
+   * VEILFINCH_SHORTCUT_ROOT makes the launcher scan a test folder instead of real pins. */
+  {
+    const cleanApp = join(updateWork, 'clean-app');
+    const cleanEngine = join(cleanApp, 'engine');
+    mkdirSync(cleanEngine, { recursive: true });
+    copyFileSync(LAUNCHER, join(cleanApp, 'Veilfinch.exe'));
+    writeFileSync(join(cleanEngine, 'veilfinch-engine.exe'), 'fake engine');
+    writeFileSync(join(cleanEngine, 'librewolf.ico'), 'old icon');
+    writeFileSync(join(cleanEngine, 'librewolf.exe'), 'old exe');
+    const lnkRoot = join(updateWork, 'lnk-root');
+    for (const sub of ['Desktop', 'Programs', 'TaskBar']) mkdirSync(join(lnkRoot, sub), { recursive: true });
+    const mkLnk = (lnkPath, target) => {
+      const ps =
+        "$ws = New-Object -ComObject WScript.Shell; " +
+        "$s = $ws.CreateShortcut('" + lnkPath.replace(/'/g, "''") + "'); " +
+        "$s.TargetPath = '" + target.replace(/'/g, "''") + "'; $s.Save()";
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', timeout: 20000 });
+      return r.status === 0 && existsSync(lnkPath);
+    };
+    const tempOld = join(tmpdir(), 'vf-old-build-test', 'Veilfinch', 'engine', 'private_browsing.exe');
+    const lnkSpecs = [
+      [join(lnkRoot, 'Desktop', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
+      [join(lnkRoot, 'Programs', 'LibreWolf Private Browsing.lnk'), join(cleanEngine, 'private_browsing.exe'), false],
+      [join(lnkRoot, 'TaskBar', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
+      [join(lnkRoot, 'TaskBar', 'Veilfinch Private Browsing.lnk'), tempOld, false],
+      [join(lnkRoot, 'Programs', 'LibreWolf.lnk'), 'C:\\Program Files\\LibreWolf\\librewolf.exe', true],
+      [join(lnkRoot, 'TaskBar', 'Firefox.lnk'), 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', true],
+      [join(lnkRoot, 'Desktop', 'Veilfinch.lnk'), join(cleanApp, 'Veilfinch.exe'), true],
+    ];
+    const lnkMade = lnkSpecs.map(([p, t]) => mkLnk(p, t));
+    const cleanRun = await new Promise((resolve) => {
+      const child = spawn(join(cleanApp, 'Veilfinch.exe'), ['--prepare-only'], {
+        windowsHide: true,
+        env: {
+          ...process.env,
+          VEILFINCH_NO_TRAY: '1',
+          VEILFINCH_NO_UPDATE_CHECK: '1',
+          VEILFINCH_SHORTCUT_ROOT: lnkRoot,
+          VEILFINCH_PROFILE_DIR: join(updateWork, 'clean-profile'),
+        },
+      });
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+      }, 30000);
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ status: code });
+      });
+      child.on('error', () => {
+        clearTimeout(timer);
+        resolve({ status: -1 });
+      });
+    });
+    const lnkState = lnkSpecs.map(([p, , keep]) => `${keep ? 'keep' : 'remove'} ${existsSync(p) === keep ? 'ok' : 'WRONG'} ${p.replace(lnkRoot, '')}`);
+    check(
+      'Cleanup: LibreWolf shortcuts on Desktop, Start menu and taskbar that start this app are removed; other shortcuts stay',
+      lnkMade.every(Boolean) && cleanRun.status === 0 && lnkSpecs.every(([p, , keep]) => existsSync(p) === keep),
+      `exit ${cleanRun.status}, ${lnkState.join('; ')}`
+    );
+    check(
+      'Cleanup: old branding files engine\\librewolf.ico and engine\\librewolf.exe are removed',
+      cleanRun.status === 0 && !existsSync(join(cleanEngine, 'librewolf.ico')) && !existsSync(join(cleanEngine, 'librewolf.exe')),
+      `ico ${existsSync(join(cleanEngine, 'librewolf.ico')) ? 'still there' : 'gone'}, exe ${existsSync(join(cleanEngine, 'librewolf.exe')) ? 'still there' : 'gone'}`
+    );
+  }
   /* 12b. Automated engine security update check (scripts/check-engine-updates.mjs). */
   {
     const upd = spawnSync(process.execPath, [join(HERE, 'check-engine-updates.mjs')], { encoding: 'utf8', timeout: 90000 });

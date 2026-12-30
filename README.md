@@ -23,9 +23,9 @@ these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `20e1151c3b0193a7d11e9af1c25120ad4b4255affe36f28a80500ad3b5085bec` |
-| `Veilfinch-Portable.zip` | `c2ae40bc2c34ef6f043c628440c8f454ca27c314fb14484837ab8fb13bef671c` |
-| `Veilfinch-Update.zip` | `45763b271fe8e953d6eadac959989902b0253bc3704e06e0390782f715f17d4b` |
+| `Veilfinch-Setup.exe` | `26c987dd8d5a8cde330dbe01851eca6975bd692006e711aecef2376d7dd06902` |
+| `Veilfinch-Portable.zip` | `76253933ef7f2dba590fff4b6de64ee5395ccac4ef95034285a71393cce44f1a` |
+| `Veilfinch-Update.zip` | `7b63a5673b31c8e4127656ed339aca535410f014982364fb75a119bcf9e21315` |
 
 ## What is new in 0.3.2
 
@@ -45,10 +45,10 @@ these SHA-256 checksums:
   `browser.privacySegmentation.createdShortcut` are pre-set); the installer makes
   the Veilfinch shortcuts. On start the launcher removes old `engine\librewolf.ico`,
   an old `engine\librewolf.exe`, and `LibreWolf.lnk` / `LibreWolf Private Browsing.lnk`
-  shortcuts that point at this app or an old build folder in `%TEMP%` (shortcuts of
-  a separate LibreWolf or Firefox install are left alone). Helper programs
-  (`plugin-container.exe`, `nmhproxy.exe`, `notification-helper.exe`,
-  `desktop-launcher.exe`, `uninstall\helper.exe`) now carry Veilfinch version info.
+  shortcuts that point at this app or an old build folder in `%TEMP%`, on the
+  Desktop, in the Start menu and in the taskbar / Start pins ("User Pinned");
+  shortcuts of a separate LibreWolf or Firefox install are left alone. Helper
+  programs and `private_browsing.exe` now carry Veilfinch version info.
 - **Normal sites stay signed in.** Clear-on-shutdown stays off and cookies keep
   their expiry date; `privacy.clearOnShutdown_v2.formdata=false` is forced too.
   `browser.sessionstore.resume_from_crash=true` (LibreWolf forced it off) and
@@ -298,15 +298,17 @@ Ctrl+Shift+Delete.
 - Internal engine names stay upstream on purpose: `librewolf.cfg`, `librewolf.*`
   preferences, the `about:librewolf` protocol name and LibreWolf/Firefox credits
   (LICENSE-NOTICES, about:buildconfig, DevTools credits, `Services.appinfo.vendor`
-  = Mozilla). An old taskbar pin to `librewolf.exe` or an older Veilfinch keeps
-  its old name/icon until you unpin it and pin the new shortcut.
+  = Mozilla). An old LibreWolf pin shortcut that starts this app is removed on
+  start; if a taskbar button still shows an old name/icon from the Windows cache,
+  unpin it and pin the Veilfinch shortcut.
 - The website's demo is a static simulation, not the browser.
 - Windows 10, ARM64, touch, screen readers, multi-monitor and code-signing were
   not tested. The build is unsigned.
 - Windows shell surfaces were not opened in a real desktop session by the
   automated checks: the pinned taskbar/Start tile art, toast notifications and
-  launching `private_browsing.exe` directly. If an old pin still shows
-  LibreWolf, unpin it, sign out and in, and pin the new Veilfinch shortcut.
+  launching `private_browsing.exe` directly. The launcher removes old LibreWolf
+  pin shortcut files on start; if a taskbar button still shows the old icon,
+  unpin it and pin the new Veilfinch shortcut.
 - The legal pages are templates, not legal advice; they do not guarantee legal
   protection.
 
@@ -426,7 +428,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 86 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper, login state, Private window)
+node scripts/verify-gecko.mjs            # 88 checks (branding, themes, engine check, DRM, updater + TLS/resume/helper, login state, cleanup, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)
@@ -470,7 +472,8 @@ docs/                 brand kit notes, benchmark.md (benchmark method + results)
   plain text but are readable by anyone who can use your Windows account.
 - Updates live in `<app folder>\updates`.
 - Uninstall: close Veilfinch, delete the app folder. That removes the profile too.
-  Shortcuts on the Desktop and in the Start menu can be deleted separately.
+  Shortcuts on the Desktop, in the Start menu and on the taskbar can be deleted
+  separately.
 
 ## Legal and license
 

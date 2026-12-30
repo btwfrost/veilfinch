@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -305,43 +306,67 @@ namespace Veilfinch
 
         // Removes "LibreWolf.lnk" / "LibreWolf Private Browsing.lnk" shortcuts that start this
         // app (old installed copy or an old build folder in %TEMP%), plus a test leftover
-        // "Veilfinch Private Browsing.lnk" that points into %TEMP%. Shortcuts of a separate
-        // LibreWolf or Firefox install are never touched.
+        // "Veilfinch Private Browsing.lnk" that points into %TEMP%. Candidates are the
+        // Desktop, the Start menu, and the taskbar / Start pins ("User Pinned"). Shortcuts
+        // of a separate LibreWolf or Firefox install are never touched.
+        // VEILFINCH_SHORTCUT_ROOT points the scan at a test folder (with Desktop, Programs
+        // and TaskBar subfolders) so verify-gecko.mjs can test it without touching real pins.
         private static void CleanupOldShortcuts(string appDir)
         {
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType == null) return;
             object shell = Activator.CreateInstance(shellType);
-            string[] dirs = new string[] {
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                Environment.GetFolderPath(Environment.SpecialFolder.Programs)
-            };
+            List<string> candidates = new List<string>();
+            string testRoot = Environment.GetEnvironmentVariable("VEILFINCH_SHORTCUT_ROOT");
+            if (!string.IsNullOrEmpty(testRoot))
+            {
+                foreach (string sub in new string[] { "Desktop", "Programs", "TaskBar" })
+                {
+                    string dir = Path.Combine(testRoot, sub);
+                    if (Directory.Exists(dir)) candidates.AddRange(Directory.GetFiles(dir, "*.lnk"));
+                }
+            }
+            else
+            {
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                string[] dirs = new string[] {
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"),
+                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu")
+                };
+                foreach (string dir in dirs)
+                {
+                    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                    try { candidates.AddRange(Directory.GetFiles(dir, "*.lnk")); } catch { }
+                }
+                // Pins made by an installer ("ImplicitAppShortcuts") sit in hashed subfolders.
+                string implicitDir = Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\ImplicitAppShortcuts");
+                if (Directory.Exists(implicitDir))
+                {
+                    try { candidates.AddRange(Directory.GetFiles(implicitDir, "*.lnk", SearchOption.AllDirectories)); } catch { }
+                }
+            }
             string appLower = Path.GetFullPath(appDir).TrimEnd('\\').ToLowerInvariant() + "\\";
             string tempLower = Path.GetTempPath().TrimEnd('\\').ToLowerInvariant() + "\\vf-";
             string[] oldNames = new string[] { "LibreWolf.lnk", "LibreWolf Private Browsing.lnk" };
-            foreach (string dir in dirs)
+            foreach (string lnk in candidates)
             {
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                string name = Path.GetFileName(lnk);
+                bool isOldName = false;
                 foreach (string oldName in oldNames)
                 {
-                    string lnk = Path.Combine(dir, oldName);
-                    if (!File.Exists(lnk)) continue;
-                    string target = ReadShortcutTarget(shell, lnk);
-                    if (string.IsNullOrEmpty(target)) continue;
-                    string t = target.ToLowerInvariant();
-                    if (t.StartsWith(appLower) || t.IndexOf("\\veilfinch\\engine\\", StringComparison.Ordinal) >= 0 || t.StartsWith(tempLower))
-                    {
-                        try { File.Delete(lnk); } catch { }
-                    }
+                    if (string.Equals(name, oldName, StringComparison.OrdinalIgnoreCase)) { isOldName = true; break; }
                 }
-                string stalePrivate = Path.Combine(dir, "Veilfinch Private Browsing.lnk");
-                if (File.Exists(stalePrivate))
+                bool isStalePrivate = string.Equals(name, "Veilfinch Private Browsing.lnk", StringComparison.OrdinalIgnoreCase);
+                if (!isOldName && !isStalePrivate) continue;
+                string target = ReadShortcutTarget(shell, lnk);
+                if (string.IsNullOrEmpty(target)) continue;
+                string t = target.ToLowerInvariant();
+                bool ours = t.StartsWith(appLower) || t.IndexOf("\\veilfinch\\engine\\", StringComparison.Ordinal) >= 0 || t.StartsWith(tempLower);
+                if (isOldName ? ours : t.StartsWith(tempLower))
                 {
-                    string target = ReadShortcutTarget(shell, stalePrivate);
-                    if (!string.IsNullOrEmpty(target) && target.ToLowerInvariant().StartsWith(tempLower))
-                    {
-                        try { File.Delete(stalePrivate); } catch { }
-                    }
+                    try { File.Delete(lnk); } catch { }
                 }
             }
         }
