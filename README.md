@@ -18,14 +18,46 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets were published on 29 December 2026 with these SHA-256
-checksums:
+The latest release assets (Veilfinch 0.3.2) were published on 30 December 2026 with
+these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `50ec1cbfd4b1bc8efcb627a7fccbf6daa2bdfc273ffe4745e8506a869199a191` |
-| `Veilfinch-Portable.zip` | `f60a1b3e404be95bf3256d173ecd4b08a0d7c3244b6215be87a5cf887f6c2248` |
-| `Veilfinch-Update.zip` | `ece7eed4d3fb71327e8f431335b07dbac958f4fd30d8f561e19aa06e7d6f60f8` |
+| `Veilfinch-Setup.exe` | `c5a6800784c38c4c6125624b1c2530bba8a187ca51ba3e48d7879e2ac6d61b09` |
+| `Veilfinch-Portable.zip` | `0346cf277a9c2b1bce7fe646cebbf1e9342aa8d3fdfb2fc510ab35e10ee868ec` |
+| `Veilfinch-Update.zip` | `66fc7af4bfc3706391a4dad22f3cecf2a63016b773d791ffcecec2c9374bb3ae` |
+
+## What is new in 0.3.2
+
+- **The updater works over HTTPS now (this is why 0.3.0 users saw LibreWolf).**
+  Builds 0.3.0 and 0.3.1 created `HttpWebRequest` without enabling modern TLS;
+  .NET Framework then used old TLS, Cloudflare refused the handshake
+  (`error:The request was aborted: Could not create SSL/TLS secure channel`) and
+  every update check failed silently. 0.3.2 enables TLS 1.2/1.3 before any HTTPS
+  request, so it can reach `https://veilfinch.com/updates/stable.json` and GitHub.
+  The check now runs in its own helper process (`Veilfinch.exe --download-update`,
+  one at a time), so a large update keeps downloading after the browser closes and
+  is installed on the next start; an interrupted download resumes from
+  `pending.zip.part` with HTTP Range. **0.3.0 and 0.3.1 cannot update themselves** -
+  install 0.3.2 once by hand (Setup or Portable); later updates are automatic.
+- **First start is clean, with no LibreWolf shortcuts.** The engine no longer
+  creates Start menu shortcuts (`librewolf.browser.createdShortcut` and
+  `browser.privacySegmentation.createdShortcut` are pre-set); the installer makes
+  the Veilfinch shortcuts. On start the launcher removes old `engine\librewolf.ico`,
+  an old `engine\librewolf.exe`, and `LibreWolf.lnk` / `LibreWolf Private Browsing.lnk`
+  shortcuts that point at this app or an old build folder in `%TEMP%` (shortcuts of
+  a separate LibreWolf or Firefox install are left alone). Helper programs
+  (`plugin-container.exe`, `nmhproxy.exe`, `notification-helper.exe`,
+  `desktop-launcher.exe`, `uninstall\helper.exe`) now carry Veilfinch version info.
+- **Normal sites stay signed in.** Clear-on-shutdown stays off and cookies keep
+  their expiry date; `privacy.clearOnShutdown_v2.formdata=false` is forced too, and
+  `browser.sessionstore.resume_from_crash=true` restores tabs and session logins
+  after a crash or forced close (LibreWolf forced this off). The check now saves a
+  login-style HttpOnly cookie with expiry, a script cookie and localStorage, closes
+  the browser and confirms all three are still there after a restart.
+- **Not verified:** Netflix playback with a real account (no account available).
+  The Resist Fingerprinting cause of "session expired" stays off and normal-site
+  login state now survives restarts; account playback itself is untested.
 
 ## What is new in 0.3.1
 
@@ -157,7 +189,7 @@ Ctrl+Shift+Delete.
 ## What works (checked by the scripts in `scripts/`)
 
 - Bundled add-ons active: uBlock Origin 1.78.2, ClearURLs 1.28.0, Veilfinch Start
-  0.3.1. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
+  0.3.2. uBlock Origin, ClearURLs and Veilfinch Start are all allowed in Private
   windows (`privateBrowsingAllowed === true`); the browser starts in normal mode.
 - uBlock Origin is on and pinned by default: policy `normal_installed` +
   `private_browsing`, AddonManager `userDisabled=false`, `appDisabled=false`,
@@ -175,11 +207,15 @@ Ctrl+Shift+Delete.
   with targeted Fingerprinting Protection (FPP) on, Enhanced Tracking Protection
   Strict, HTTPS-Only, unsigned add-ons allowed, no Firefox Account / telemetry /
   studies.
-- Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`, all
-  `privacy.clearOnShutdown_v2.*=false`, `network.cookie.lifetimePolicy=0`,
-  `browser.sessionstore.privacy_level=1`, session data saved per site; the
-  clear-on-shutdown prefs are forced as user prefs in the config layer.
-- Identity: user agent contains `Firefox/162.0 Veilfinch/0.3.1`;
+- Normal-mode data safety: `privacy.sanitize.sanitizeOnShutdown=false`,
+  `privacy.clearOnShutdown_v2.*=false` (cookies/storage, cache, site settings,
+  form data, history), `network.cookie.lifetimePolicy=0`,
+  `browser.sessionstore.privacy_level=1`, `browser.sessionstore.resume_from_crash=true`,
+  session data saved per site; the clear-on-shutdown prefs are forced as user prefs
+  in the config layer. Verified across a restart: the HttpOnly login cookie keeps
+  its expiry date in `cookies.sqlite`, and a script cookie plus localStorage are
+  still readable after the browser closed and reopened.
+- Identity: user agent contains `Firefox/162.0 Veilfinch/0.3.2`;
   `Services.appinfo.name` is `Veilfinch` (window title starts with Veilfinch);
   `application.ini` has Name/RemotingName/Profile = Veilfinch/veilfinch.
 - Normal mode: no clear-on-shutdown; history, form history, search suggestions
@@ -272,20 +308,29 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.3.1",
+  "version": "0.3.2",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.3.1). The manifest must
+- The launcher compares `version` with its own version (0.3.2). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
-  as `error:bad-manifest`. If newer, it downloads `url` into
-  `<app>\updates\pending.zip`, requires the SHA-256 to match, and shows the tray
-  icon. "Restart to update" closes the browser, extracts the zip over the app
-  folder (skipping root `Profiles` and `updates`), and reopens.
+  as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
+  `ServicePointManager.SecurityProtocol` before any request because .NET
+  Framework's default (old TLS) made 0.3.0 and 0.3.1 fail against Cloudflare with
+  "Could not create SSL/TLS secure channel". If newer, the helper process
+  (`Veilfinch.exe --download-update`, single instance through a named mutex)
+  downloads `url` into `<app>\updates\pending.zip.part`, resumes with an HTTP
+  `Range` request if that part exists, checks the SHA-256 (a mismatching part is
+  deleted and downloaded again once), renames it to `pending.zip` and writes
+  `pending.txt` + `updates\status.txt`. The launcher polls for `pending.zip` while
+  the browser runs and shows the tray icon; the helper keeps running after the
+  browser closes and the next start applies the finished update. "Restart to
+  update" closes the browser, extracts the zip over the app folder (skipping root
+  `Profiles` and `updates`), and reopens.
 - The running `Veilfinch.exe` cannot be overwritten on Windows. When the update zip
   contains a new `Veilfinch.exe`, the launcher renames the running one to
   `Veilfinch.exe.old`, copies the new launcher into place, and deletes the `.old`
@@ -293,10 +338,15 @@ Ctrl+Shift+Delete.
   `updates\apply.log`, the browser reopens with the old files, and the pending zip
   stays for a later retry.
 - Launcher helper modes: `--check-update` (writes `updates\status.txt`:
-  `uptodate:<v>`, `pending:<v>` or `error:<reason>`; exit 2 on error) and
-  `--apply-update` (writes `updates\apply-status.txt`: `applied:<v>`, `none`,
-  `failed`). Environment overrides: `VEILFINCH_UPDATE_URL`,
-  `VEILFINCH_PROFILE_DIR`, `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`.
+  `uptodate:<v>`, `pending:<v>` or `error:<reason>`; exit 2 on error),
+  `--download-update` (background helper: same check and download, one instance;
+  safe to run on every start) and `--apply-update` (writes
+  `updates\apply-status.txt`: `applied:<v>`, `none`, `failed`). Environment
+  overrides: `VEILFINCH_UPDATE_URL`, `VEILFINCH_PROFILE_DIR`,
+  `VEILFINCH_NO_UPDATE_CHECK=1`, `VEILFINCH_NO_TRAY=1`. The check in
+  `verify-gecko.mjs` covers uptodate, bad manifest, wrong SHA-256, download,
+  apply, Range resume from a half-finished part file, a corrupt part file, and a
+  real HTTPS request to the live `stable.json` (the TLS regression test).
 - **Engine security updates** are detected automatically and applied manually:
   `scripts/check-engine-updates.mjs` (`npm run engine:check`) runs daily in
   `.github/workflows/engine-update-check.yml`, compares the pinned engine with the
@@ -358,7 +408,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.3.1.exe`) and packs `Veilfinch-Portable-0.3.1.zip` into
+`Veilfinch-Setup-0.3.2.exe`) and packs `Veilfinch-Portable-0.3.2.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -366,7 +416,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 79 checks (branding, themes, engine check, DRM, updater, Private window)
+node scripts/verify-gecko.mjs            # 83 checks (branding, themes, engine check, DRM, updater + TLS/resume, login state, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)

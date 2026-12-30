@@ -1,4 +1,4 @@
-# Builds the Veilfinch 0.3.1 "Firefox engine" prototype:
+# Builds the Veilfinch 0.3.2 "Firefox engine" prototype:
 #   - downloads the official LibreWolf portable ZIP (verified with the upstream SHA-256),
 #     the signed AMO add-ons uBlock Origin and ClearURLs, and the test dependencies used
 #     by scripts/verify-gecko.mjs (geckodriver + two CC0 sample videos)
@@ -17,7 +17,7 @@
 
 param(
     [string]$EngineVersion = "162.0.1-1",
-    [string]$AppVersion = "0.3.1",
+    [string]$AppVersion = "0.3.2",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,
@@ -124,6 +124,28 @@ if ($LASTEXITCODE -ne 0) { throw "rcedit failed." }
     --set-version-string "InternalName" "private_browsing" `
     --set-version-string "OriginalFilename" "private_browsing.exe"
 if ($LASTEXITCODE -ne 0) { throw "rcedit failed for private_browsing.exe." }
+
+# Helper programs in the engine folder still carried LibreWolf product names and
+# descriptions (Task Manager > Details, crash dialogs). Give them Veilfinch metadata;
+# only the version resource changes, the code stays the upstream LibreWolf build.
+$extraExes = @(
+    @("plugin-container.exe", "Veilfinch content process"),
+    @("nmhproxy.exe", "Veilfinch notification helper"),
+    @("notification-helper.exe", "Veilfinch notification helper"),
+    @("desktop-launcher\desktop-launcher.exe", $null),
+    @("uninstall\helper.exe", "Veilfinch helper")
+)
+foreach ($extra in $extraExes) {
+    $extraPath = Join-Path $engine $extra[0]
+    if (-not (Test-Path $extraPath)) { continue }
+    $rceditArgs = @($extraPath, "--set-file-version", $exeVersion, "--set-product-version", $exeVersion,
+        "--set-version-string", "ProductName", "Veilfinch",
+        "--set-version-string", "CompanyName", "Veilfinch",
+        "--set-version-string", "LegalCopyright", "Engine: LibreWolf / Mozilla Firefox, MPL-2.0. Veilfinch $AppVersion.")
+    if ($extra[1]) { $rceditArgs += @("--set-version-string", "FileDescription", $extra[1]) }
+    & $rcedit @rceditArgs
+    if ($LASTEXITCODE -ne 0) { throw "rcedit failed for $($extra[0])." }
+}
 
 # application.ini is what the engine reports as its name (restart dialog, task manager,
 # crash reports, taskbar groups). It said LibreWolf before.

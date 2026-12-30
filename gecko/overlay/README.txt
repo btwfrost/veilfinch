@@ -1,4 +1,4 @@
-VEILFINCH 0.3.1 for Windows - "Firefox engine" prototype
+VEILFINCH 0.3.2 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.3.1.exe. It installs to
+Single file: run Veilfinch-Setup-0.3.2.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, and starts Veilfinch. Your profile stays in that folder and is kept when
 you run the installer again. No administrator rights are needed.
@@ -72,6 +72,12 @@ defaults are switched off on every start (also in profiles made by older builds)
 so normal windows always keep cookies and history. Only Private windows keep
 nothing.
 
+Tabs and session logins come back after a crash or forced close
+(browser.sessionstore.resume_from_crash = true; LibreWolf had this off). A
+website login stored in a cookie with its own expiry date (Netflix, banks, shops,
+mail) stays until that date; a site that keeps the login only in the session
+still signs you out when you close the browser normally, as in Firefox.
+
 Encrypted DNS, strict tracking protection, HTTPS-Only mode, targeted Fingerprinting
 Protection and the rest of the hardening still apply in both kinds of window.
 
@@ -101,8 +107,13 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   Veilfinch page), error pages, Task Manager (Services.appinfo.name) and the start
   page. No "LibreWolf" or "Firefox" name is left in the en-US browser/toolkit UI
   text files, and the logos, wordmark and private-window pictures are Veilfinch
-  art. The user agent is the Firefox 162 one plus a Veilfinch token:
-    Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1
+  art. The helper programs in the engine folder (plugin-container.exe,
+  nmhproxy.exe, notification-helper.exe, desktop-launcher.exe, uninstall\helper.exe)
+  also carry Veilfinch version info, so Task Manager's Details list does not say
+  LibreWolf. The engine makes no Start menu shortcuts on first start; the
+  installer creates the Veilfinch shortcuts. The user agent is the Firefox 162
+  one plus a Veilfinch token:
+    Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.2
   The Firefox token stays first so sites keep working; pages that read only the
   product token (for example a sign-in page showing "Device: PC Firefox - Web
   Browser") may still say Firefox - that wording was not tested on a real site.
@@ -119,7 +130,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
     * ClearURLs 1.28.0 - removes tracking parameters (utm_*, fbclid, ...) from links.
-    * Veilfinch Start 0.3.1 - the local start page (search, quick links, your
+    * Veilfinch Start 0.3.2 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme). Managed by policy; stays installed.
   Chrome extensions do not run on the Firefox engine.
 - Bookmarks: Ctrl+D to bookmark (star turns yellow), Ctrl+Shift+O for the library,
@@ -157,11 +168,15 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   APIs, and streaming sites then reject the session ("session expired", automatic
   sign-out). Veilfinch leaves RFP OFF by default and keeps Firefox's targeted
   Fingerprinting Protection (FPP), so sign-in sessions are not broken this way.
+  Normal windows keep cookies with their expiry date (also HttpOnly cookies) and
+  local storage across restarts, and they no longer clear anything on close. The
+  check saves a login-style HttpOnly cookie, a script cookie and localStorage,
+  closes the browser and confirms all three are still there after a restart.
   Netflix was not tested with an account in this build (no test account); the
-  cause of the sign-out is fixed, but account playback itself is unverified. If
-  you prefer the stronger RFP protection, set privacy.resistFingerprinting to true
-  in about:config - some sites, including streaming services, may then sign you
-  out again.
+  Resist Fingerprinting cause of the sign-out is removed and normal-site logins
+  are kept, but account playback itself is unverified. If you prefer the stronger
+  RFP protection, set privacy.resistFingerprinting to true in about:config - some
+  sites, including streaming services, may then sign you out again.
 - Speed: the Firefox multi-process engine with the disk cache ON (500 MB cap),
   memory media cache, 8 connections per server and session saving once a minute.
   A small headless benchmark against stock Firefox 162 on one PC
@@ -178,24 +193,34 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
 
 UPDATES ("RESTART TO UPDATE")
 ----------------------------
-At every start Veilfinch.exe checks https://veilfinch.com/updates/stable.json (also
-when you plan to use only Private windows; the request contains no browsing data,
-only an IP address and a Veilfinch-Updater user agent). The manifest must name an
-https:// URL and a 64-character SHA-256 checksum; anything else is rejected as
-bad-manifest. If a newer version exists the launcher downloads the update ZIP,
-checks its SHA-256 and shows a notification-area icon: "Restart to update to X".
-Click it (or the tray menu) to close Veilfinch, install the update and reopen it.
-Choose "Later" and the update is installed on the next start. If the browser exits
-before you click, the update is installed silently for the next start. The running
-Veilfinch.exe cannot be overwritten on Windows, so the launcher renames itself to
-Veilfinch.exe.old, puts the new launcher in place, and deletes the .old file on the
-next start. Profiles (your data) are never touched by updates; the update ZIP is
-not allowed to replace the root Profiles or updates folders. If applying fails,
-the failure is written to updates\apply.log and the browser reopens with the old
-files. There is no background silent update while the browser stays open and the
-update is not code-signed, so HTTPS plus the SHA-256 in the manifest is the
-integrity check.
-Without internet, Veilfinch starts normally and silently skips the update check.
+At every start Veilfinch.exe starts a small helper process (Veilfinch.exe
+--download-update) that checks https://veilfinch.com/updates/stable.json. The
+request contains no browsing data, only an IP address and a Veilfinch-Updater user
+agent. The manifest must name an https:// URL and a 64-character SHA-256
+checksum; anything else is rejected as bad-manifest. The connection uses TLS 1.2
+or 1.3 with normal certificate checks. If a newer version exists the helper
+downloads the update ZIP, checks its SHA-256 and marks it pending. An interrupted
+download continues from the partial file on the next start (HTTP Range), so a slow
+line does not start again from zero. The helper keeps going if you close the
+browser early and the next start installs the finished update automatically.
+While the browser runs and the update is ready, a notification-area icon says
+"Restart to update to X". Click it (or the tray menu) to close Veilfinch, install
+the update and reopen it; choose "Later" and it is installed on the next start.
+The running Veilfinch.exe cannot be overwritten on Windows, so the launcher
+renames itself to Veilfinch.exe.old, puts the new launcher in place, and deletes
+the .old file on the next start. Profiles (your data) are never touched by
+updates; the update ZIP is not allowed to replace the root Profiles or updates
+folders. If applying fails, the failure is written to updates\apply.log and the
+browser reopens with the old files.
+
+Important for old builds: 0.3.0 and 0.3.1 could not download updates at all. Their
+updater used .NET Framework's default old TLS settings, which veilfinch.com
+refuses ("Could not create SSL/TLS secure channel"). 0.3.2 is the first build
+whose update check works over HTTPS. If you run 0.3.0 or 0.3.1, install 0.3.2 once
+by hand with the Setup EXE or the Portable ZIP; updates work on their own after
+that. The check is not code-signed, so HTTPS plus the SHA-256 in the manifest is
+the integrity check. Without internet, Veilfinch starts normally and the helper
+exits quietly.
 
 Engine security updates (Firefox/LibreWolf): an automated check
 (scripts\check-engine-updates.mjs, run daily by the GitHub workflow
@@ -211,6 +236,10 @@ WHAT THE LAUNCHER MANAGES
 -------------------------
 On every start Veilfinch.exe:
   - applies a pending update (if one was downloaded);
+  - removes leftovers of LibreWolf-branded builds: engine\librewolf.ico, an old
+    engine\librewolf.exe, and Start menu/Desktop shortcuts named "LibreWolf.lnk" or
+    "LibreWolf Private Browsing.lnk" that point at this app or an old build folder
+    in %TEMP% (shortcuts of a separate LibreWolf or Firefox install are left alone);
   - writes engine\distribution\policies.json so the bundled add-ons load from this
     folder (move or rename the folder freely);
   - copies the theme (distribution\veilfinch\chrome\userChrome.css) into the
@@ -218,10 +247,11 @@ On every start Veilfinch.exe:
   - rewrites the profile's user.js (browser.newtab.preload=false,
     browser.startup.page=1, browser.startup.homepage = Veilfinch start page,
     clear-on-shutdown off, cookies kept until their own expiry date, and the user
-    agent with the Veilfinch/0.3.1 token).
+    agent with the Veilfinch/0.3.2 token).
 Other settings you change in Settings or about:config are not touched. Editing
 user.js or the theme by hand lasts until the next start.
-Command-line helpers (for testers): --prepare-only, --check-update, --apply-update.
+Command-line helpers (for testers): --prepare-only, --check-update, --apply-update,
+--download-update.
 Environment variables: VEILFINCH_PROFILE_DIR (profile folder), VEILFINCH_UPDATE_URL
 (update manifest), VEILFINCH_NO_UPDATE_CHECK=1, VEILFINCH_NO_TRAY=1.
 
@@ -306,8 +336,10 @@ AppConstants, application.ini, taskbar tile manifests), runtime app name and win
 title, password and DRM config defaults, codecs and real MP4/WebM playback, uBlock
 Origin on adblock-tester.com, ClearURLs stripping, saved-login storage and form
 autofill, bookmarks, history kept after a clean shutdown, data persisted across a
-restart, a live Private window opened through the browser that leaves no history
-or cookies, the updater (check -> download -> apply) with a local test manifest,
+restart (saved login, bookmark, HttpOnly login cookie with expiry, script cookie
+and localStorage), a live Private window opened through the browser that leaves no
+history or cookies, the updater (check -> download -> apply, HTTPS Range resume,
+and a real HTTPS request to the live veilfinch.com update feed),
 the automated engine security update check (scripts\check-engine-updates.mjs), and
 Widevine DRM with a direct launch (no WebDriver): the CDM downloads and the key
 system is granted. Import is tested separately by scripts\verify-import.mjs (real
@@ -328,5 +360,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.3.1 (Firefox engine), December 2026. Free prototype.
+Prototype 0.3.2 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.1",
+  "version": "0.3.2",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "ece7eed4d3fb71327e8f431335b07dbac958f4fd30d8f561e19aa06e7d6f60f8",
-  "notes": "Veilfinch 0.3.1: complete Veilfinch branding (taskbar/Start pin, Private windows, About window, Task Manager) and the Veilfinch name in the user agent; Netflix/streaming 'session expired' fix (Resist Fingerprinting off, targeted Fingerprinting Protection on); uBlock Origin enabled and pinned by default; Light and Dark browser themes plus a new clean start page with Auto/Light/Dark; normal windows keep cookies and history when Veilfinch closes; automated engine security update check (maintainer side)."
+  "sha256": "66fc7af4bfc3706391a4dad22f3cecf2a63016b773d791ffcecec2c9374bb3ae",
+  "notes": "Veilfinch 0.3.2: fixes the updater (it used old TLS settings and could not reach veilfinch.com, so 0.3.0 and 0.3.1 never updated - install 0.3.2 once by hand; later updates work on their own), resumes interrupted downloads and finishes them in a background helper after the browser closes; first start no longer creates LibreWolf or private-window shortcuts and old LibreWolf shortcuts and files are removed; helper programs carry Veilfinch version info; normal windows keep cookies, localStorage and logins (verified across a restart) and restore tabs and session logins after a crash; Resist Fingerprinting stays off so Netflix and other sites do not report 'session expired'."
 }

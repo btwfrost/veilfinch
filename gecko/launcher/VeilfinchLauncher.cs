@@ -15,20 +15,30 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyInformationalVersion("0.3.1 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.3.2.0")]
+[assembly: AssemblyVersion("0.3.2.0")]
+[assembly: AssemblyInformationalVersion("0.3.2 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.3.1";
+        internal const string AppVersion = "0.3.2";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
 
         [STAThread]
         private static int Main(string[] args)
         {
+            // .NET Framework's HttpWebRequest defaults to old TLS versions, which
+            // veilfinch.com (Cloudflare) and GitHub refuse. Enable TLS 1.2 and 1.3 first.
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 12288);
+            }
+            catch
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+            }
             try
             {
                 return Run(args);
@@ -70,6 +80,7 @@ namespace Veilfinch
             // Update helper modes (used by the in-app updater and by the tests).
             if (HasFlag(args, "--check-update")) return RunCheckUpdate(appDir);
             if (HasFlag(args, "--apply-update")) return RunApplyUpdate(appDir);
+            if (HasFlag(args, "--download-update")) return RunDownloadUpdate(appDir);
 
             if (!File.Exists(engineExe))
             {
@@ -81,6 +92,9 @@ namespace Veilfinch
                     MessageBoxIcon.Error);
                 return 1;
             }
+
+            // Remove files and shortcuts left by LibreWolf-branded builds.
+            CleanupObsoleteBranding(appDir, engineDir);
 
             // --prepare-only does the first-run setup (policies, hidden priming, theme,
             // user.js) and then returns without opening the browser. Used by verify-gecko.mjs.
@@ -157,41 +171,179 @@ namespace Veilfinch
         private static int RunUpdateSession(Process engine, string appDir, string engineExe, string engineDir, string engineArgs)
         {
             string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
-            bool checkEnabled = checkEnv != "1";
-            string result = null;
-            Thread t = null;
-            if (checkEnabled)
+            if (checkEnv != "1" && ReadPendingNewerVersion(appDir) == null)
             {
-                t = new Thread(delegate() { result = CheckForUpdate(appDir); });
-                t.IsBackground = true;
-                t.Start();
+                // The download runs in its own process, so it can finish even when the
+                // browser closes before a large update zip is complete. The next start
+                // applies it before the browser opens.
+                StartDownloadHelper(appDir);
             }
 
-            // Wait until the browser exits or the update check finishes.
             while (!engine.HasExited)
             {
-                if (t == null || t.Join(300)) break;
+                string pendingVersion = ReadPendingNewerVersion(appDir);
+                if (pendingVersion != null)
+                {
+                    return RunTray(engine, appDir, engineExe, engineDir, engineArgs, pendingVersion);
+                }
+                try { engine.WaitForExit(400); } catch { Thread.Sleep(400); }
             }
 
-            if (engine.HasExited)
-            {
-                // Browser already closed: let a started download finish, then apply it for
-                // the next start (no window left to notify).
-                if (t != null) t.Join(120000);
-                string appliedVersion;
-                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
-                return 0;
-            }
-
-            if (result != null && result.StartsWith("pending:"))
-            {
-                return RunTray(engine, appDir, engineExe, engineDir, engineArgs, result.Substring(8));
-            }
-
-            engine.WaitForExit();
-            string appliedLater;
-            ApplyPendingUpdateIfAny(appDir, out appliedLater);
+            // Browser already closed: apply an update that finished in time. If the helper
+            // is still downloading, it keeps going and the next start applies the update.
+            string appliedVersion;
+            ApplyPendingUpdateIfAny(appDir, out appliedVersion);
             return 0;
+        }
+
+        /** Version of an update that is fully downloaded (pending.txt + pending.zip) and newer. */
+        private static string ReadPendingNewerVersion(string appDir)
+        {
+            string version = ReadPendingVersion(appDir);
+            if (string.IsNullOrEmpty(version)) return null;
+            if (!File.Exists(Path.Combine(appDir, "updates", "pending.zip"))) return null;
+            return CompareVersions(version, AppVersion) > 0 ? version : null;
+        }
+
+        private static void StartDownloadHelper(string appDir)
+        {
+            try
+            {
+                string exe = GetRunningExePath();
+                if (string.IsNullOrEmpty(exe)) exe = Application.ExecutablePath;
+                ProcessStartInfo start = new ProcessStartInfo();
+                start.FileName = exe;
+                start.Arguments = "--download-update";
+                start.WorkingDirectory = appDir;
+                start.UseShellExecute = false;
+                start.CreateNoWindow = true;
+                Process.Start(start);
+            }
+            catch
+            {
+                // The update check is best effort; the browser still starts.
+            }
+        }
+
+        // Background helper mode: checks the feed and downloads a newer update on its own,
+        // so a slow download is not cut off when the browser closes. Only one helper runs
+        // at a time (named mutex). The result is written to updates\status.txt.
+        private static int RunDownloadUpdate(string appDir)
+        {
+            Mutex mutex = null;
+            bool owned = false;
+            try
+            {
+                mutex = new Mutex(true, "Local\\VeilfinchUpdater", out owned);
+            }
+            catch
+            {
+                // Abandoned or unavailable mutex: run without it rather than skip the update.
+                owned = true;
+            }
+            if (!owned) return 0;
+            try
+            {
+                if (ReadPendingNewerVersion(appDir) != null) return 0;
+                string status = CheckForUpdate(appDir);
+                try
+                {
+                    string updatesDir = Path.Combine(appDir, "updates");
+                    Directory.CreateDirectory(updatesDir);
+                    File.WriteAllText(Path.Combine(updatesDir, "status.txt"), status, new UTF8Encoding(false));
+                }
+                catch { }
+                return status.StartsWith("error:") ? 2 : 0;
+            }
+            finally
+            {
+                if (mutex != null)
+                {
+                    try { if (owned) mutex.ReleaseMutex(); } catch { }
+                    try { mutex.Dispose(); } catch { }
+                }
+            }
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* Cleanup of old LibreWolf-branded files and shortcuts                */
+        /* ------------------------------------------------------------------ */
+
+        private static void CleanupObsoleteBranding(string appDir, string engineDir)
+        {
+            try
+            {
+                string oldIco = Path.Combine(engineDir, "librewolf.ico");
+                if (File.Exists(oldIco)) File.Delete(oldIco);
+            }
+            catch { }
+            try
+            {
+                // Older builds shipped the engine as librewolf.exe; the launcher now starts
+                // veilfinch-engine.exe, so the old file is unused.
+                string oldExe = Path.Combine(engineDir, "librewolf.exe");
+                if (File.Exists(oldExe)) File.Delete(oldExe);
+            }
+            catch { }
+            try { CleanupOldShortcuts(appDir); } catch { }
+        }
+
+        private static string ReadShortcutTarget(object shell, string lnkPath)
+        {
+            try
+            {
+                Type t = shell.GetType();
+                object lnk = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                object target = lnk.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, lnk, null);
+                return target as string;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Removes "LibreWolf.lnk" / "LibreWolf Private Browsing.lnk" shortcuts that start this
+        // app (old installed copy or an old build folder in %TEMP%), plus a test leftover
+        // "Veilfinch Private Browsing.lnk" that points into %TEMP%. Shortcuts of a separate
+        // LibreWolf or Firefox install are never touched.
+        private static void CleanupOldShortcuts(string appDir)
+        {
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return;
+            object shell = Activator.CreateInstance(shellType);
+            string[] dirs = new string[] {
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs)
+            };
+            string appLower = Path.GetFullPath(appDir).TrimEnd('\\').ToLowerInvariant() + "\\";
+            string tempLower = Path.GetTempPath().TrimEnd('\\').ToLowerInvariant() + "\\vf-";
+            string[] oldNames = new string[] { "LibreWolf.lnk", "LibreWolf Private Browsing.lnk" };
+            foreach (string dir in dirs)
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                foreach (string oldName in oldNames)
+                {
+                    string lnk = Path.Combine(dir, oldName);
+                    if (!File.Exists(lnk)) continue;
+                    string target = ReadShortcutTarget(shell, lnk);
+                    if (string.IsNullOrEmpty(target)) continue;
+                    string t = target.ToLowerInvariant();
+                    if (t.StartsWith(appLower) || t.IndexOf("\\veilfinch\\engine\\", StringComparison.Ordinal) >= 0 || t.StartsWith(tempLower))
+                    {
+                        try { File.Delete(lnk); } catch { }
+                    }
+                }
+                string stalePrivate = Path.Combine(dir, "Veilfinch Private Browsing.lnk");
+                if (File.Exists(stalePrivate))
+                {
+                    string target = ReadShortcutTarget(shell, stalePrivate);
+                    if (!string.IsNullOrEmpty(target) && target.ToLowerInvariant().StartsWith(tempLower))
+                    {
+                        try { File.Delete(stalePrivate); } catch { }
+                    }
+                }
+            }
         }
 
         // Shows the "Restart to update" notification-area icon while the browser runs.
@@ -378,23 +530,53 @@ namespace Veilfinch
             }
         }
 
-        private static void DownloadFile(string url, string path, int timeoutMs)
+        // Downloads url to path. With allowResume and an existing part file it asks the
+        // server for the rest (HTTP Range) and appends a 206 answer, so an interrupted
+        // update download continues on the next start instead of starting over.
+        private static void DownloadFile(string url, string path, int timeoutMs, bool allowResume)
         {
+            long existing = 0;
+            if (allowResume)
+            {
+                try { FileInfo fi = new FileInfo(path); if (fi.Exists) existing = fi.Length; } catch { existing = 0; }
+            }
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Timeout = 30000;
             req.ReadWriteTimeout = timeoutMs;
             req.UserAgent = "Veilfinch-Updater/" + AppVersion;
             req.AllowAutoRedirect = true;
-            using (WebResponse resp = req.GetResponse())
-            using (Stream s = resp.GetResponseStream())
-            using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+            if (existing > 0) req.AddRange(existing);
+            try
             {
-                byte[] buffer = new byte[65536];
-                int read;
-                while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+                using (WebResponse resp = req.GetResponse())
+                using (Stream s = resp.GetResponseStream())
                 {
-                    fs.Write(buffer, 0, read);
+                    // Only 206 Partial Content continues the part file; any other answer
+                    // (for example a server that ignores Range) starts the file again.
+                    HttpWebResponse httpResp = resp as HttpWebResponse;
+                    bool append = existing > 0 && httpResp != null && httpResp.StatusCode == HttpStatusCode.PartialContent;
+                    using (FileStream fs = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] buffer = new byte[65536];
+                        int read;
+                        while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            fs.Write(buffer, 0, read);
+                        }
+                    }
                 }
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse hr = ex.Response as HttpWebResponse;
+                if (existing > 0 && hr != null && hr.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                {
+                    // The part file is already as large as the file on the server; the
+                    // SHA-256 check in CheckForUpdate decides whether it is complete.
+                    try { hr.Close(); } catch { }
+                    return;
+                }
+                throw;
             }
         }
 
@@ -437,8 +619,17 @@ namespace Veilfinch
                     return "pending:" + version;
                 }
                 string partPath = Path.Combine(updatesDir, "pending.zip.part");
-                DownloadFile(url, partPath, 240000);
+                bool hadPart = false;
+                try { hadPart = File.Exists(partPath) && new FileInfo(partPath).Length > 0; } catch { hadPart = false; }
+                DownloadFile(url, partPath, 240000, hadPart);
                 string actual = Sha256File(partPath);
+                if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase) && hadPart)
+                {
+                    // The earlier part came from an older or broken download: start over once.
+                    try { File.Delete(partPath); } catch { }
+                    DownloadFile(url, partPath, 240000, false);
+                    actual = Sha256File(partPath);
+                }
                 if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(partPath); } catch { }
@@ -703,7 +894,7 @@ namespace Veilfinch
         // Browser name shown by websites ("Device: PC Firefox - Web Browser" on sign-in
         // pages) comes from the user agent. Keep the Firefox token for compatibility and
         // add the Veilfinch name and version, for example:
-        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.1
+        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0 Veilfinch/0.3.2
         private static string BuildUserAgent(string engineDir)
         {
             string engineVersion = ReadEngineVersion(engineDir);

@@ -85,8 +85,21 @@ const server = createServer((req, res) => {
     return res.end(updateManifests[url.pathname]);
   }
   if (url.pathname === '/update.zip' && updateZipPath) {
-    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': statSync(updateZipPath).size });
-    return res.end(readFileSync(updateZipPath));
+    const zipBytes = readFileSync(updateZipPath);
+    // Range support, like GitHub's download servers: lets the resume test continue a
+    // half-finished pending.zip.part with a 206 answer.
+    const range = req.headers.range && /bytes=(\d+)-/.exec(req.headers.range);
+    if (range) {
+      const start = Number(range[1]);
+      if (start >= zipBytes.length) {
+        res.writeHead(416, { 'Content-Range': `bytes */${zipBytes.length}` });
+        return res.end();
+      }
+      res.writeHead(206, { 'Content-Type': 'application/zip', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${zipBytes.length - 1}/${zipBytes.length}`, 'Content-Length': zipBytes.length - start });
+      return res.end(zipBytes.subarray(start));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Accept-Ranges': 'bytes', 'Content-Length': zipBytes.length });
+    return res.end(zipBytes);
   }
   const html = (body, headers = {}) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
@@ -100,7 +113,10 @@ const server = createServer((req, res) => {
     );
   }
   if (url.pathname === '/setcookie') {
-    return html('<p id="cookie">cookie set</p>', { 'Set-Cookie': 'vf_cookie=persist1; Max-Age=86400; Path=/; HttpOnly' });
+    return html(
+      '<p id="cookie">cookie set</p><script>document.cookie = "vf_js_cookie=persistjs; Max-Age=86400; Path=/"; localStorage.setItem("vf_login", "keep");</script>',
+      { 'Set-Cookie': 'vf_cookie=persist1; Max-Age=86400; Path=/; HttpOnly' }
+    );
   }
   if (url.pathname === '/flower.mp4' || url.pathname === '/flower.webm') {
     const file = join(MEDIA_DIR, url.pathname.slice(1));
@@ -342,7 +358,7 @@ try {
   check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondMs < 5000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}`);
   const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
   check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
-  check('user.js keeps normal-window data and adds the Veilfinch user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0 Veilfinch\/0\.3\.1"\);/.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
+  check('user.js keeps normal-window data and adds the Veilfinch user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0 Veilfinch\/0\.3\.2"\);/.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
   let addonsOnDisk = [];
   try {
     addonsOnDisk = JSON.parse(readFileSync(join(profileDir, 'extensions.json'), 'utf8')).addons || [];
@@ -446,7 +462,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.3 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.1/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.3\.2/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -493,7 +509,7 @@ try {
        eme: g("media.eme.enabled"), widevine: g("media.gmp-widevinecdm.enabled"), emeApproval: g("media.eme.require-app-approval"),
        trrMode: i("network.trr.mode"), trrUri: s("network.trr.uri"),
        rfp: g("privacy.resistFingerprinting"), fpp: g("privacy.fingerprintingProtection"), cookLifetime: i("network.cookie.lifetimePolicy"), sessionPrivacy: i("browser.sessionstore.privacy_level"), cbCategory: s("browser.contentblocking.category"),
-       sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"),
+       sanitizeOnShutdown: g("privacy.sanitize.sanitizeOnShutdown"), resumeFromCrash: g("browser.sessionstore.resume_from_crash"), clearFormData: g("privacy.clearOnShutdown_v2.formdata"),
        clearHistory: g("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads"), clearCookies: g("privacy.clearOnShutdown_v2.cookiesAndStorage"),
        clearForm: g("privacy.clearOnShutdown_v2.historyFormDataAndDownloads"), clearCache: g("privacy.clearOnShutdown_v2.cache"), clearSite: g("privacy.clearOnShutdown_v2.siteSettings"),
        privateAutostart: g("browser.privatebrowsing.autostart"), historyEnabled: g("places.history.enabled"), formfill: g("browser.formfill.enable"),
@@ -521,8 +537,8 @@ try {
   check('HTTPS-Only mode on', prefs.httpsOnly === true, '');
   check(
     'Normal mode keeps history, cookies, site data and cache (no clear-on-shutdown)',
-    prefs.sanitizeOnShutdown === false && prefs.clearHistory === false && prefs.clearCookies === false && prefs.clearForm === false && prefs.clearCache === false && prefs.clearSite === false && prefs.privateAutostart === false && prefs.historyEnabled === true,
-    `sanitizeOnShutdown=${prefs.sanitizeOnShutdown}, clearHistory=${prefs.clearHistory}, clearCookies=${prefs.clearCookies}, historyEnabled=${prefs.historyEnabled}, privateAutostart=${prefs.privateAutostart}`
+    prefs.sanitizeOnShutdown === false && prefs.clearHistory === false && prefs.clearCookies === false && prefs.clearForm === false && prefs.clearFormData === false && prefs.clearCache === false && prefs.clearSite === false && prefs.privateAutostart === false && prefs.historyEnabled === true,
+    `sanitizeOnShutdown=${prefs.sanitizeOnShutdown}, clearHistory=${prefs.clearHistory}, clearCookies=${prefs.clearCookies}, clearFormData=${prefs.clearFormData}, historyEnabled=${prefs.historyEnabled}, privateAutostart=${prefs.privateAutostart} (browser.sessionstore.resume_from_crash=${prefs.resumeFromCrash} is forced off by geckodriver during automation; the shipped config sets it true and cfgExpect checks that)`
   );
   // WebDriver's RecommendedPreferences forces browser.urlbar.suggest.searches=false for
   // automation sessions only (it overrides the default branch at session start), so the
@@ -562,7 +578,7 @@ try {
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
   const ua = await asyncEval('return navigator.userAgent;');
-  check('Browser reports Firefox 162 engine plus the Veilfinch token in the user agent', /Firefox\/162\.0/.test(ua) && /Veilfinch\/0\.3\.1/.test(ua), ua);
+  check('Browser reports Firefox 162 engine plus the Veilfinch token in the user agent', /Firefox\/162\.0/.test(ua) && /Veilfinch\/0\.3\.2/.test(ua), ua);
 
   /* 5. Password manager, autofill and DRM defaults in the shipped config layer.
    * (WebDriver forces the same prefs to false on its default branch while a test
@@ -588,9 +604,13 @@ try {
     ['privacy.clearOnShutdown_v2.historyFormDataAndDownloads', 'false', 'pref'],
     ['privacy.clearOnShutdown_v2.cache', 'false', 'pref'],
     ['privacy.clearOnShutdown_v2.siteSettings', 'false', 'pref'],
+    ['privacy.clearOnShutdown_v2.formdata', 'false', 'pref'],
     ['network.cookie.lifetimePolicy', '0', 'pref'],
+    ['browser.sessionstore.resume_from_crash', 'true', 'pref'],
     ['browser.privatebrowsing.autostart', 'false'],
     ['browser.sessionstore.privacy_level', '1'],
+    ['browser.privacySegmentation.createdShortcut', 'true'],
+    ['librewolf.browser.createdShortcut', 'true'],
     ['places.history.enabled', 'true'],
     ['browser.formfill.enable', 'true'],
     ['browser.search.suggest.enabled', 'true'],
@@ -831,11 +851,15 @@ try {
   check('Browsing history is KEPT after a clean shutdown (normal mode)', visitsAfter > 0 && (visitsBefore === null || (visitsBefore > 0 && visitsAfter >= visitsBefore)), visitsBefore === null ? `visits after shutdown: ${visitsAfter}` : `visits before ${visitsBefore} -> after ${visitsAfter}`);
   let cookieRows = [];
   try {
-    cookieRows = queryDb('cookies.sqlite', "select name, value from moz_cookies where name = 'vf_cookie'");
+    cookieRows = queryDb('cookies.sqlite', "select name, value, expiry from moz_cookies where name = 'vf_cookie'");
   } catch (error) {
     note('Cookie database read', error.message);
   }
-  check('Cookies are kept after shutdown', cookieRows.length === 1 && cookieRows[0].value === 'persist1', cookieRows.length ? 'vf_cookie=persist1' : 'cookie not found');
+  check(
+    'Login cookie (HttpOnly, with its own expiry) is kept after shutdown',
+    cookieRows.length === 1 && cookieRows[0].value === 'persist1' && Number(cookieRows[0].expiry) > Date.now(),
+    cookieRows.length ? `vf_cookie=persist1, expiry ${new Date(Number(cookieRows[0].expiry)).toISOString().slice(0, 10)}` : 'cookie not found'
+  );
   let bookmarkRows = [];
   try {
     bookmarkRows = queryDb('places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Veilfinch bookmark check'");
@@ -857,6 +881,16 @@ try {
   );
   check('Bookmark survives a restart', persisted.bookmark === 'Veilfinch bookmark check', String(persisted.bookmark));
   check('Saved login survives a restart', persisted.loginCount === 1 && persisted.loginUser === 'finch@example.org', `${persisted.loginCount} login(s)`);
+
+  // Website state that keeps a normal site signed in: the script-visible cookie and
+  // localStorage written on the local test page must still be there after the restart.
+  await goto(`${BASE}/`, 1200);
+  const webState = await asyncEval('return { cookie: document.cookie, ls: localStorage.getItem("vf_login") };');
+  check(
+    'Website stays signed in after a restart (persistent cookie and localStorage kept)',
+    webState.cookie.includes('vf_js_cookie=persistjs') && webState.ls === 'keep',
+    `cookie="${String(webState.cookie).slice(0, 80)}", localStorage=${webState.ls}`
+  );
 
   /* 11b. Real Private window: private to cookies, history, search/form history.
    * Opens a Private window through WebDriver, visits pages there, closes it, and checks
@@ -894,13 +928,16 @@ try {
   await endSession();
   if (privateTested) {
     check('New private window reports itself as a Private window', privateIsPrivate === true, `isWindowPrivate=${privateIsPrivate}`);
-    let privateVisits = -1;
+    // Count only the page opened in the Private window (example.com/?vf_private_visit=1).
+    // Normal-mode pages visited before and after the restart are still in history and
+    // do not affect this check.
+    let privateMarkerVisits = -1;
     try {
-      privateVisits = queryDb('places.sqlite', "select count(*) c from moz_historyvisits v join moz_places p on p.id = v.place_id where p.url like 'https://example.com/%' or p.url like 'http://127.0.0.1:%'")[0].c;
+      privateMarkerVisits = queryDb('places.sqlite', "select count(*) c from moz_historyvisits v join moz_places p on p.id = v.place_id where p.url like '%vf_private_visit%'")[0].c;
     } catch (error) {
       note('Places read after private window', error.message);
     }
-    check('Private window visits were NOT written to history', privateVisits === visitsAfter, `visits after normal mode=${visitsAfter}, after Private window=${privateVisits}`);
+    check('Private window visits were NOT written to history', privateMarkerVisits === 0, `visits to the Private-window marker page: ${privateMarkerVisits} (normal-mode history rows: ${visitsAfter})`);
     let privateCookies = [];
     try {
       privateCookies = queryDb('cookies.sqlite', "select name, value from moz_cookies where name = 'vf_cookie'");
@@ -908,7 +945,7 @@ try {
       note('Cookie database read after private window', error.message);
     }
     check('Cookies set in a Private window were NOT saved', privateCookies.length === 1 && privateCookies[0].value === 'persist1', `${privateCookies.length} persisted vf_cookie row(s)`);
-    check('Normal-mode history and cookies still present after Private window', privateVisits === visitsAfter && privateCookies.length === 1, '');
+    check('Normal-mode history and cookies still present after Private window', privateMarkerVisits === 0 && privateCookies.length === 1 && visitsAfter > 0, '');
   }
 
   /* 12. Updater CLI on a copy of the launcher: --check-update / --apply-update against
@@ -938,7 +975,7 @@ try {
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.3.1', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.3.2', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/nosha.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/update.zip`, notes: 'test update without checksum' });
@@ -976,7 +1013,7 @@ try {
     };
 
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.1', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.3.2', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1028,6 +1065,94 @@ try {
       'Updater: replaced launcher runs and deletes Veilfinch.exe.old on start; nothing pending reports "none"',
       rNone.status === 0 && readTxt('updates/apply-status.txt') === 'none' && !existsSync(join(fakeApp, 'Veilfinch.exe.old')),
       `exit ${rNone.status}, status "${readTxt('updates/apply-status.txt')}", .old ${existsSync(join(fakeApp, 'Veilfinch.exe.old')) ? 'still present' : 'removed'}`
+    );
+
+    // Real HTTPS: the updater must reach the live feed. Regression test for .NET
+    // Framework's HttpWebRequest, which defaulted to old TLS and failed with
+    // "Could not create SSL/TLS secure channel" against Cloudflare (why 0.3.0 never
+    // updated). A live version newer than this build would download into fakeApp only.
+    const rLive = await new Promise((resolve) => {
+      const child = spawn(fakeExe, ['--check-update'], {
+        windowsHide: true,
+        env: { ...process.env, VEILFINCH_UPDATE_URL: 'https://veilfinch.com/updates/stable.json', VEILFINCH_NO_TRAY: '1' },
+      });
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+      }, 150000);
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ status: code });
+      });
+      child.on('error', () => {
+        clearTimeout(timer);
+        resolve({ status: -1 });
+      });
+    });
+    const liveStatus = readTxt('updates/status.txt');
+    check(
+      'Updater: reaches the live update feed over HTTPS (TLS 1.2 or newer)',
+      rLive.status === 0 && /^(uptodate|pending):/.test(liveStatus),
+      `exit ${rLive.status}, status "${liveStatus.slice(0, 120)}"`
+    );
+
+    // Resume: an interrupted pending.zip.part continues from where it stopped (HTTP
+    // Range, 206) and the finished file verifies. Only the missing half is served.
+    const fullZip = readFileSync(updateZipPath);
+    const half = Math.floor(fullZip.length / 2);
+    const runResume = async (name, part) => {
+      const dir = join(updateWork, name);
+      mkdirSync(join(dir, 'updates'), { recursive: true });
+      copyFileSync(LAUNCHER, join(dir, 'Veilfinch.exe'));
+      writeFileSync(join(dir, 'updates', 'pending.zip.part'), part);
+      const result = await new Promise((resolve) => {
+        const child = spawn(join(dir, 'Veilfinch.exe'), ['--check-update'], {
+          windowsHide: true,
+          env: { ...process.env, VEILFINCH_UPDATE_URL: `${BASE}/updates/good.json`, VEILFINCH_NO_TRAY: '1' },
+        });
+        const timer = setTimeout(() => {
+          try {
+            child.kill();
+          } catch {
+            // ignore
+          }
+        }, 40000);
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          resolve({ status: code });
+        });
+        child.on('error', () => {
+          clearTimeout(timer);
+          resolve({ status: -1 });
+        });
+      });
+      let status = '';
+      try {
+        status = readFileSync(join(dir, 'updates', 'status.txt'), 'utf8').trim();
+      } catch {
+        status = '';
+      }
+      return {
+        status,
+        exit: result.status,
+        pending: existsSync(join(dir, 'updates', 'pending.zip')),
+        partGone: !existsSync(join(dir, 'updates', 'pending.zip.part')),
+      };
+    };
+    const resumed = await runResume('resume', fullZip.subarray(0, half));
+    check(
+      'Updater: an interrupted download resumes from the partial file and verifies',
+      resumed.exit === 0 && resumed.status === 'pending:9.9.9' && resumed.pending && resumed.partGone,
+      `exit ${resumed.exit}, status "${resumed.status}" (part was ${half} of ${fullZip.length} bytes)`
+    );
+    const rebuilt = await runResume('rebuild', Buffer.from('not the real update zip'));
+    check(
+      'Updater: a corrupt partial file is thrown away and the download starts again',
+      rebuilt.exit === 0 && rebuilt.status === 'pending:9.9.9' && rebuilt.pending && rebuilt.partGone,
+      `exit ${rebuilt.exit}, status "${rebuilt.status}"`
     );
   }
   /* 12b. Automated engine security update check (scripts/check-engine-updates.mjs). */

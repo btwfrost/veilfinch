@@ -1,4 +1,4 @@
-VEILFINCH 0.3.1 — THIRD-PARTY NOTICES
+VEILFINCH 0.3.2 — THIRD-PARTY NOTICES
 ======================================
 
 This prototype bundles and builds on the following open-source software.
@@ -15,6 +15,10 @@ Veilfinch is not affiliated with or endorsed by Mozilla or the LibreWolf project
        (same byte length) were changed to Veilfinch, and application.ini name
        strings were changed;
      - private_browsing.exe received the Veilfinch icon and version strings;
+     - the helper programs plugin-container.exe, nmhproxy.exe,
+       notification-helper.exe, desktop-launcher\desktop-launcher.exe and
+       uninstall\helper.exe had their version resource strings (product name,
+       company, description, copyright) changed to Veilfinch with rcedit;
      - the window icon file librewolf.ico was replaced (removed, veilfinch.ico
        added); the VisualElements taskbar/Start tile pictures and manifests were
        replaced with Veilfinch art;

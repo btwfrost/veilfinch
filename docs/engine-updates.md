@@ -135,7 +135,7 @@ out and LibreWolf has merged it):
    - If a check fails, fix it before publishing. Do not skip a failing check.
 6. **Version, hashes and notes.**
    - Decide the Veilfinch version. A security-only engine refresh can be a
-     patch release (for example `0.3.1`); bump `AppVersion` in the build
+     patch release (for example `0.3.2`); bump `AppVersion` in the build
      script and check the launcher's version string.
    - Move the three build outputs to `release-assets/` and compute SHA-256
      for `Veilfinch-Setup.exe`, `Veilfinch-Portable.zip` and
