@@ -18,14 +18,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.7) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.8) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `422d1cbb6400007b0b093f141a833a4c07f67ceb255514c792442a25b4ce69fc` |
-| `Veilfinch-Portable.zip` | `f1259773f799ee51f13bfdb999645f0dac19b559f5d21133f9a16aef8d439fd9` |
-| `Veilfinch-Update.zip` | `c450284d5ca83358e86197150e8c5bdb23c9ce56f8dbd53315f86d1085e3a08c` |
+| `Veilfinch-Setup.exe` | `5b1baf5643b42c3a64bca1659ed4d44c565e994f4a57aa58289f696595be82f0` |
+| `Veilfinch-Portable.zip` | `c35271455a2d8a233e82e102a6b3058eaddcba2df3bb2be164eff9fea2f8d921` |
+| `Veilfinch-Update.zip` | `8e11c0e067ec8de6449be4d21dd68ab78390157de8f7e64975765d74a84a296e` |
 
 ## Upgrade notes (read first)
 
@@ -51,6 +51,13 @@ these SHA-256 checksums:
   or open tabs. Bookmarks imported from an HTML file appear on the start page at
   once; in the Library they are under **Bookmarks Menu > Bookmarks bar** (or
   the folder names from the HTML file).
+- **Second profile after New tab (fixed in 0.4.8):** builds up to 0.4.7 could
+  open a second, empty profile from the taskbar jump list (New tab, New window,
+  New private window, recent pages). Bookmarks, logins, add-ons and the Netflix
+  session stayed in the real profile. 0.4.8 sends those items through
+  `Veilfinch.exe` and points the engine's default profile store at the real
+  profile. The old empty folder under `%APPDATA%\veilfinch` is not deleted; it
+  is simply no longer used.
 - **Add-ons in Private windows:** from 0.4.7 an add-on you install in a normal
   window also runs in Private windows, with no second download and no box to
   tick. The **Run in Private Windows** switch in about:addons still works:
@@ -60,6 +67,31 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.8
+
+- **New tab and every taskbar item use your real profile.** The Windows taskbar
+  jump list (`New tab`, `New window`, `New private window`, recent pages) in
+  `modules/WindowsJumpLists.sys.mjs` started `veilfinch-engine.exe` directly.
+  The engine then had no `-profile` argument and opened its own default profile
+  store in `%APPDATA%\veilfinch`: a second, empty profile with no bookmarks,
+  logins, add-ons or Netflix session. `gecko_tools.py` now patches the jump
+  list to start `Veilfinch.exe`, which adds the real profile. The launcher also
+  rewrites the engine's default profile store (`%APPDATA%\veilfinch`
+  `profiles.ini` and `installs.ini`) to point at the real profile, keeping the
+  existing install hash entries, so even a direct engine start or an old jump
+  list item opens the same browser. An absolute `Path`/`Default` was checked on
+  the built engine.
+- **Private-window add-on grant reloads the add-on.** After
+  `ExtensionPermissions.add` the helper calls `addon.reload()`, as
+  about:addons does. Before, an add-on allowed while a Private window was
+  already open did not appear there until a reload or restart. The startup
+  sweep timer now stores whole seconds (the millisecond value overflowed the
+  32-bit int pref).
+- **Checks:** verify-gecko checks the jump-list patch, the default-profile
+  store rewrite (existing install hash kept) and that a new add-on runs in a
+  Private window that was open before the install. Real Netflix sign-in,
+  refresh and playback are still not tested here (no account is used).
 
 ## What is new in 0.4.7
 
@@ -1053,7 +1085,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.7.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.8.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

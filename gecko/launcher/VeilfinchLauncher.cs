@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.7.0")]
-[assembly: AssemblyVersion("0.4.7.0")]
-[assembly: AssemblyInformationalVersion("0.4.7 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.8.0")]
+[assembly: AssemblyVersion("0.4.8.0")]
+[assembly: AssemblyInformationalVersion("0.4.8 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.7";
+        internal const string AppVersion = "0.4.8";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -149,6 +149,9 @@ namespace Veilfinch
             // build dropped: remove the old ClearURLs XPI from the engine folder.
             RemoveObsoleteBundledFiles(engineDir);
             WritePolicies(engineDir);
+            // 0.4.8: a launch of veilfinch-engine.exe without -profile (taskbar jump list,
+            // direct start) must open this same profile, not a second empty one.
+            SyncDefaultProfileStore(appDir, profileDir);
 
             // On the very first start, let the engine prepare the profile and install the
             // bundled add-ons hidden (headless), so the first visible window already has
@@ -1621,6 +1624,87 @@ namespace Veilfinch
                     "\n\nRun the Veilfinch installer again, or move the folder to a place you can write to, such as Documents.\n\n" +
                     ex.Message);
             }
+        }
+
+        // Every Veilfinch window must use one profile. The launcher always passes
+        // "-profile <appDir>\Profiles\Default", but the engine also has its own default
+        // profile store in %APPDATA%\veilfinch (LibreWolf's application.ini Profile name).
+        // A launch of veilfinch-engine.exe without -profile - the taskbar jump list in
+        // 0.4.7 and older, a shortcut to the engine, a command line - used that store
+        // and opened a second profile with no bookmarks, logins or add-ons, which looks
+        // like a fresh browser. Point the default store at the real profile: the engine
+        // reads an absolute Path/Default (checked on the built engine) and then opens,
+        // or forwards to, the same running browser as the launcher.
+        private static void SyncDefaultProfileStore(string appDir, string profileDir)
+        {
+            try
+            {
+                string roaming = Environment.GetEnvironmentVariable("VEILFINCH_ROAMING_ROOT");
+                if (string.IsNullOrEmpty(roaming))
+                {
+                    // Tests run the launcher against copies in %TEMP% and with
+                    // VEILFINCH_PROFILE_DIR; they must never change the real store.
+                    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VEILFINCH_PROFILE_DIR"))) return;
+                    string appFull = Path.GetFullPath(appDir).TrimEnd('\\').ToLowerInvariant() + "\\";
+                    string tempPrefix = Path.GetTempPath().TrimEnd('\\').ToLowerInvariant() + "\\";
+                    if (appFull.StartsWith(tempPrefix)) return;
+                    roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                }
+                string root = Path.Combine(roaming, "veilfinch");
+                string full = Path.GetFullPath(profileDir).TrimEnd('\\');
+                List<string> hashes = new List<string>();
+                AddInstallHashes(hashes, Path.Combine(root, "installs.ini"));
+                AddInstallHashes(hashes, Path.Combine(root, "profiles.ini"));
+                StringBuilder p = new StringBuilder();
+                p.AppendLine("[General]");
+                p.AppendLine("StartWithLastProfile=1");
+                p.AppendLine("Version=2");
+                p.AppendLine();
+                p.AppendLine("[Profile0]");
+                p.AppendLine("Name=default");
+                p.AppendLine("IsRelative=0");
+                p.AppendLine("Path=" + full);
+                p.AppendLine("Default=1");
+                p.AppendLine();
+                StringBuilder installs = new StringBuilder();
+                foreach (string hash in hashes)
+                {
+                    p.AppendLine("[Install" + hash + "]");
+                    p.AppendLine("Default=" + full);
+                    p.AppendLine("Locked=1");
+                    p.AppendLine();
+                    installs.AppendLine("[" + hash + "]");
+                    installs.AppendLine("Default=" + full);
+                    installs.AppendLine("Locked=1");
+                    installs.AppendLine();
+                }
+                Directory.CreateDirectory(root);
+                WriteTextAtomic(Path.Combine(root, "profiles.ini"), p.ToString());
+                if (installs.Length > 0) WriteTextAtomic(Path.Combine(root, "installs.ini"), installs.ToString());
+            }
+            catch
+            {
+                // Best effort: the launcher itself always starts the engine with -profile.
+            }
+        }
+
+        // Install hash sections look like [Install51087C0D0FA50C6C] (profiles.ini) or
+        // [51087C0D0FA50C6C] (installs.ini). Existing keys are kept because the engine
+        // matches its own install path hash to pick the default profile.
+        private static void AddInstallHashes(List<string> hashes, string iniPath)
+        {
+            try
+            {
+                if (!File.Exists(iniPath)) return;
+                foreach (string line in File.ReadAllLines(iniPath))
+                {
+                    Match m = Regex.Match(line.Trim(), @"^\[(?:Install)?([0-9A-Fa-f]{16})\]$");
+                    if (!m.Success) continue;
+                    string h = m.Groups[1].Value.ToUpperInvariant();
+                    if (!hashes.Contains(h)) hashes.Add(h);
+                }
+            }
+            catch { }
         }
 
         // policies.json must point at the bundled extensions with absolute file:// URLs.

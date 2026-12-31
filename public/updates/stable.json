@@ -1,6 +1,6 @@
 {
-  "version": "0.4.7",
+  "version": "0.4.8",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "c450284d5ca83358e86197150e8c5bdb23c9ce56f8dbd53315f86d1085e3a08c",
-  "notes": "Veilfinch 0.4.7: add-ons you install now run in Private windows too, like Firefox; the Run in Private Windows switch still turns an add-on off if you want. Restart to update no longer closes the browser. Help and support links in Settings open real pages again. Settings switches (clear on close, tracking protection, DRM, referrer, WebGL) now keep the value you choose. Settings > Sync works with a standard Mozilla (Firefox) account; nothing syncs until you sign in. See https://veilfinch.com/changelog.html for the full list."
+  "sha256": "8e11c0e067ec8de6449be4d21dd68ab78390157de8f7e64975765d74a84a296e",
+  "notes": "Veilfinch 0.4.8: New tab and other taskbar items now use your real profile (bookmarks, logins, add-ons, Netflix session) instead of a second empty profile; the launcher also points the engine default profile store at it. Private-window add-ons are reloaded when allowed so they also show up in a Private window that is already open. See https://veilfinch.com/changelog.html for the full list. Earlier 0.4.7: add-ons you install now run in Private windows too, like Firefox; the Run in Private Windows switch still turns an add-on off if you want. Restart to update no longer closes the browser. Help and support links in Settings open real pages again. Settings switches (clear on close, tracking protection, DRM, referrer, WebGL) now keep the value you choose. Settings > Sync works with a standard Mozilla (Firefox) account; nothing syncs until you sign in. See https://veilfinch.com/changelog.html for the full list."
 }

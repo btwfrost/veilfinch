@@ -46,6 +46,16 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-8">
+        <h2>0.4.8</h2>
+        <p class="meta">31 December 2026 · One profile for every window: New tab from the taskbar, Private-window add-ons, Netflix session</p>
+        <ul>
+          <li><b>New tab from the taskbar no longer opens a second, empty browser:</b> the taskbar jump list (<i>New tab</i>, <i>New window</i>, <i>New private window</i> and recent pages) started <code>veilfinch-engine.exe</code> without the profile argument, so the engine opened its own default profile in <code>%APPDATA%\veilfinch</code>. That profile had no bookmarks, no logins, no add-ons and no Netflix session, so it looked like a fresh account. Those taskbar items now start <code>Veilfinch.exe</code>, which passes your real profile, and the launcher points the engine's default profile store at your real profile too. An old jump list entry or a direct engine start opens the same browser.</li>
+          <li><b>Add-ons in Private windows, also in windows that are already open:</b> the automatic grant now reloads the add-on, as about:addons does. Before, an add-on that was allowed while a Private window was already open only appeared there after a reload or a browser restart. A fresh install in a normal window now runs in every Private window at once.</li>
+          <li><b>Checks:</b> <code>verify-gecko.mjs</code> checks the jump-list patch, the launcher's default-profile store (with the existing install hash kept) and a synthetic add-on that must run in a Private window that was open before the install. Real Netflix sign-in, refresh and playback are still not tested here (no account is used).</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-7">
         <h2>0.4.7</h2>
         <p class="meta">31 December 2026 · Add-ons in Private windows, restart fix, working settings, real help links, Firefox Account and Sync</p>

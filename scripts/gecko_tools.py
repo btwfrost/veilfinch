@@ -276,6 +276,31 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             if new != data:
                 stats["brand_text"] += 1
             return new if new != data else None
+        if name == "modules/WindowsJumpLists.sys.mjs":
+            # Veilfinch 0.4.8: Windows taskbar jump-list items (New tab, New window,
+            # New private window, recent pages) start veilfinch-engine.exe directly and
+            # carry no -profile argument, so the engine opened its own default profile
+            # in %APPDATA%\\veilfinch with no bookmarks, logins or add-ons. Start the
+            # Veilfinch.exe launcher instead; it adds -profile and forwards to the
+            # running browser, so every item opens the same profile.
+            new = _replace_once(
+                data,
+                b'      let selfPath = Services.dirsvc.get("XREExeF", Ci.nsIFile).path;',
+                b'      let selfPath = Services.dirsvc.get("XREExeF", Ci.nsIFile).path;\n'
+                b'      // Veilfinch: jump-list items must start the launcher, which passes the\n'
+                b'      // real profile (taskbar tasks and recent pages would otherwise open a\n'
+                b'      // second, empty engine profile).\n'
+                b'      try {\n'
+                b'        let vfLauncher = Services.dirsvc.get("XREExeF", Ci.nsIFile).parent.parent;\n'
+                b'        vfLauncher.append("Veilfinch.exe");\n'
+                b'        if (vfLauncher.exists()) {\n'
+                b'          selfPath = vfLauncher.path;\n'
+                b'        }\n'
+                b'      } catch (e) {}',
+                "WindowsJumpLists launcher path",
+            )
+            stats["replaced"].append(name)
+            return new
         if name == "chrome/browser/content/browser/browser.xhtml":
             # Help menu item (also cloned into the app menu Help subview), the update
             # stylesheet and the browser-window update script.
@@ -502,7 +527,7 @@ def brand_scan(engine_dir):
     toolkit_jar = os.path.join(engine_dir, "omni.ja")
     out = {"librewolf_ui": [], "firefox_ui": [], "assets": {}, "app_constants": False,
            "about_dialog": False, "about_page": False, "theme_css": False,
-           "update_ui": False, "open_ui": False}
+           "update_ui": False, "open_ui": False, "jump_list": False}
     for path in (browser_jar, toolkit_jar):
         z = zipfile.ZipFile(path)
         for n in z.namelist():
@@ -560,6 +585,10 @@ def brand_scan(engine_dir):
         if entry not in names or marker not in bz.read(entry):
             ui_ok = False
     out["update_ui"] = ui_ok
+    out["jump_list"] = (
+        "modules/WindowsJumpLists.sys.mjs" in names
+        and b"vfLauncher" in bz.read("modules/WindowsJumpLists.sys.mjs")
+    )
     return out
 
 

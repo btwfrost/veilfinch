@@ -2,8 +2,9 @@
  * windows too (like Firefox's "Run in Private Windows" switch, but on by
  * default). Firefox keeps that permission off for new add-ons until the user
  * ticks it, and an add-on installed in a Private window gets no checkbox at
- * all. This browser-window script grants the permission once per add-on, and
- * Firefox applies it at once to new Private windows.
+ * all. This browser-window script grants the permission once per add-on and
+ * then reloads the add-on, as about:addons does, so the add-on loads into
+ * Private windows that are already open too (0.4.8).
  *
  * The switch in about:addons still works: an add-on that Veilfinch granted and
  * that is switched off later is remembered as "switched off by the user" and is
@@ -81,6 +82,14 @@
     await ExtensionPermissions.add(addon.id, PB_PERMS, policy.extension);
     granted.add(addon.id);
     writeList(GRANTED_PREF, granted);
+    // A running add-on only learns about the new permission after a reload
+    // (about:addons does the same). Without it the add-on stays out of Private
+    // windows that are already open until the browser restarts.
+    try {
+      await addon.reload();
+    } catch (e) {
+      Cu.reportError(e);
+    }
     return true;
   }
 
@@ -98,14 +107,16 @@
   }
 
   function debouncedSweep() {
-    const now = Date.now();
+    // Whole seconds fit an int pref until 2038 (milliseconds overflowed to a
+    // negative number).
+    const now = Math.floor(Date.now() / 1000);
     let last = 0;
     try {
       last = Services.prefs.getIntPref(SWEEP_PREF, 0);
     } catch (e) {
       last = 0;
     }
-    if (now - last < 15000) {
+    if (now - last < 15 && now >= last) {
       return;
     }
     Services.prefs.setIntPref(SWEEP_PREF, now);

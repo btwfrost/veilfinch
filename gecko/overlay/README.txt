@@ -1,4 +1,4 @@
-VEILFINCH 0.4.7 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.8 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.7.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.8.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -174,7 +174,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.7 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.8 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -462,6 +462,11 @@ UPGRADE NOTES (read first)
   after that.
 - Widevine: the 180 s wait and 120 s retry belong only to the test script
   scripts\verify-drm-play.mjs. Normal startup does not wait for Widevine.
+- One profile (0.4.8): builds up to 0.4.7 could open a second, empty profile
+  from the Windows taskbar jump list (New tab, New window, New private window,
+  recent pages), which looked like a fresh account with no bookmarks, logins,
+  add-ons or Netflix session. 0.4.8 fixes this. The old empty folder under
+  %APPDATA%\veilfinch is left on disk but no longer used.
 - Netflix: 0.4.7 stops the automatic Netflix cleanup. Veilfinch Start no longer
   has a background script that deletes netflix.com cookies, site data or cache
   after an update. If 0.4.5 already signed you out once, sign in one last time;
@@ -472,6 +477,21 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.8
+---------------------
+- One profile for every window. The taskbar jump list (New tab, New window,
+  New private window, recent pages) started veilfinch-engine.exe without
+  -profile, so the engine opened its own default profile in
+  %APPDATA%\veilfinch: a second, empty profile with no bookmarks, logins,
+  add-ons or Netflix session. Those items now start Veilfinch.exe, which
+  passes your real profile, and the launcher points the engine's default
+  profile store at your real profile too. An old jump list entry still opens
+  the real browser.
+- Add-ons in Private windows: after the automatic grant the add-on is
+  reloaded, as about:addons does, so it also appears in Private windows that
+  were already open before the install.
+- Not tested here: real Netflix sign-in, refresh and playback (no account).
 
 WHAT IS NEW IN 0.4.7
 ---------------------
@@ -704,5 +724,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.7 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.8 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

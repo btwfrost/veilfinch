@@ -39,7 +39,7 @@ import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -585,6 +585,31 @@ try {
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
   );
+  check(
+    'Taskbar jump-list items (New tab, New window, New private window, recent pages) start Veilfinch.exe so they open the same profile',
+    Boolean(brand) && brand.jump_list === true,
+    brand ? `jumpListUsesLauncher=${brand.jump_list}` : 'scan failed'
+  );
+  // 0.4.8: the engine's own default profile store (%APPDATA%\\veilfinch) is pointed at
+  // the launcher's profile, so a start of veilfinch-engine.exe without -profile (for
+  // example an old taskbar jump-list entry) opens the real profile, not an empty one.
+  try {
+    const syncRoot = mkdtempSync(join(tmpdir(), 'vf-verify-sync-'));
+    const syncRoaming = join(syncRoot, 'roaming');
+    const syncProfile = join(syncRoot, 'profile');
+    mkdirSync(join(syncRoaming, 'veilfinch'), { recursive: true });
+    mkdirSync(syncProfile, { recursive: true });
+    writeFileSync(join(syncRoaming, 'veilfinch', 'installs.ini'), '[51087C0D0FA50C6C]\nDefault=Profiles/old.default-release\nLocked=1\n');
+    const syncRun = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 90000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: syncProfile, VEILFINCH_ROAMING_ROOT: syncRoaming } });
+    const profIni = existsSync(join(syncRoaming, 'veilfinch', 'profiles.ini')) ? readFileSync(join(syncRoaming, 'veilfinch', 'profiles.ini'), 'utf8') : '';
+    const instIni = existsSync(join(syncRoaming, 'veilfinch', 'installs.ini')) ? readFileSync(join(syncRoaming, 'veilfinch', 'installs.ini'), 'utf8') : '';
+    const wantPath = resolve(syncProfile);
+    const ok = syncRun.status === 0 && profIni.includes('IsRelative=0') && profIni.includes('Path=' + wantPath) && profIni.includes('[Install51087C0D0FA50C6C]') && instIni.includes('[51087C0D0FA50C6C]') && instIni.includes('Default=' + wantPath) && !profIni.includes('old.default-release') && !instIni.includes('old.default-release');
+    check('Engine default profile store (%APPDATA%\\veilfinch) points at the real profile; existing install hash is kept', ok, `exit=${syncRun.status}, profiles.ini=${profIni ? 'written' : 'missing'}, installs.ini=${instIni ? 'written' : 'missing'}, profile=${wantPath}`);
+    rmSync(syncRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  } catch (error) {
+    check('Engine default profile store (%APPDATA%\\veilfinch) points at the real profile; existing install hash is kept', false, String((error && error.message) || error).slice(0, 300));
+  }
   const refreshJsPath = join(ROOT, 'gecko', 'extension', 'netflix-refresh.js');
   const extManifestEarly = JSON.parse(readFileSync(join(ROOT, 'gecko', 'extension', 'manifest.json'), 'utf8'));
   const startExtText = ['start.js', 'popup.js', 'start.html', 'manifest.json'].map((f) => { try { return readFileSync(join(ROOT, 'gecko', 'extension', f), 'utf8'); } catch { return ''; } }).join('\n');
@@ -639,7 +664,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.7/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.8/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1066,7 +1091,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.7"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.8"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1105,7 +1130,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.7/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.8/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1142,8 +1167,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.7/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.7/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.8/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.8/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1960,7 +1985,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.7', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.8', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2012,7 +2037,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.7', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.8', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2181,7 +2206,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.7',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.8',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2287,7 +2312,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.7' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.8' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2307,7 +2332,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.7',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.8',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2919,6 +2944,13 @@ try {
     try {
       if (gpZipRun.status !== 0) throw new Error('could not pack generic probe XPI: ' + (gpZipRun.stderr || '').slice(0, 120));
       gpSess = await gpStart();
+      // 0.4.8: open a Private window BEFORE the add-on is installed. The grant must
+      // reload the add-on so it also lands in Private windows that are already open.
+      await wd('POST', `/session/${gpSess}/moz/context`, { context: 'chrome' });
+      const gpMainHandle = (await wd('GET', `/session/${gpSess}/window/handles`))[0];
+      await wd('POST', `/session/${gpSess}/execute/async`, { script: 'const cb = arguments[arguments.length - 1]; OpenBrowserWindow({ private: true }); cb(true);', args: [] });
+      for (let i = 0; i < 30; i++) { await sleep(400); const hs = await wd('GET', `/session/${gpSess}/window/handles`); if (hs.length > 1) break; }
+      await wd('POST', `/session/${gpSess}/window`, { handle: gpMainHandle });
       const installed = await gpEval(gpSess, `
         const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
         file.initWithPath(__a[0]);
@@ -2928,6 +2960,14 @@ try {
         for (let i = 0; i < 60; i++) { a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); allowed = p ? p.privateBrowsingAllowed : null; if (a && a.isActive && allowed === true) break; await new Promise((r) => setTimeout(r, 250)); }
         return { installed: !!a, active: a ? a.isActive : false, temporary: a ? a.temporarilyInstalled : null, allowed };`, [gpXpi]);
       check('Generic user-installed extension: synthetic XPI installs as a normal (not temporary) add-on and is allowed in Private windows at once without ticking anything', gpPrep.status === 0 && installed.installed === true && installed.active === true && installed.temporary === false && installed.allowed === true, JSON.stringify(installed));
+      const existingPrivate = await gpEval(gpSess, `
+        const wins = Services.wm.getEnumerator("navigator:browser");
+        let pb = null;
+        while (wins.hasMoreElements()) { const w = wins.getNext(); if (PrivateBrowsingUtils.isWindowPrivate(w)) pb = w; }
+        if (!pb) return { error: "no open private window" };
+        const p = WebExtensionPolicy.getByID(ID);
+        return { canAccess: p ? p.canAccessWindow(pb) : null };`);
+      check('Generic user-installed extension: runs in a Private window that was already open before the install (the grant reloads the add-on)', !!existingPrivate && existingPrivate.canAccess === true, JSON.stringify(existingPrivate));
       const enabled = await gpEval(gpSess, `
         const main = Services.wm.getMostRecentWindow("navigator:browser");
         const tab = main.gBrowser.addTab("about:addons", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
