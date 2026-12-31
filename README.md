@@ -18,14 +18,44 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.2) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.3) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `9f5e5241e768478e3666d35460e7f290295d6ed028066c37c33e7a23b055c447` |
-| `Veilfinch-Portable.zip` | `bd20a6acf18f07bb4edea392cf76500599c31511322e0c0ab8bd5d95190302a5` |
-| `Veilfinch-Update.zip` | `17dfe2585f3bc57943e2fef4b0658666896f8b40f92a6e87a34ef6032b1b2200` |
+| `Veilfinch-Setup.exe` | `d973b37438c8edf7686d15e503cbedda547bdeadff9bcc0f06eaba6b2f768f64` |
+| `Veilfinch-Portable.zip` | `58250a7c6b28f90f28a5e43a92ee2df5f799beb30bc6912537d290e17f883ca7` |
+| `Veilfinch-Update.zip` | `22836f85d19a1ce9aec182ed6b18a3fcb410922719c7539b8bad3964ff141bed` |
+
+## What is new in 0.4.3
+
+- **"Forget this site" in Private windows fixed.** The popup sent
+  `browsingData.remove` with a host name but did not name the private cookie
+  store, and it claimed that site data was cleared. In a real Private window the
+  private cookie stayed. It now passes `cookieStoreId: 'firefox-private'` for
+  cookies, localStorage and IndexedDB, and clears cache, service workers and
+  plugin data in a separate call (Firefox rejects `cache` together with
+  `cookieStoreId`). Checked live in a real Private window: one click removes the
+  private cookie. Firefox 162 does not let extensions clear private-window
+  localStorage or IndexedDB before the window closes (`clearQuotaManager`
+  ignores `firefox-private`), so the popup now says: "Cleared cookies for
+  <host>. Private window site storage clears when you close the window." The page
+  still reloads.
+- **Extensions in Private windows.** A user-installed cookie extension
+  (`idcac-pub@guus.ninja`, "I still don't care about cookies" 1.1.9) runs in a
+  real Private window and handles a cookie banner there when Run in Private
+  Windows is allowed; verify-gecko tests that live. Its toolbar button can sit
+  in the Extensions (puzzle-piece) menu until you pin it: right-click the icon >
+  Pin to Toolbar.
+- **Netflix cleanup live check.** verify-gecko now seeds a synthetic netflix.com
+  cookie (`vf_netflix_cookie`, `vf_netflix_js`), localStorage item
+  (`vf_netflix_seed`) and IndexedDB database (`vf-netflix-seed`) through a local
+  HTTP proxy on the real netflix.com origin (no Netflix account or real
+  cookies), removes `veilfinch.start.netflixRefresh`, starts the browser again
+  on the same profile, and checks that the background cleanup removed all three
+  and restored the `0.4.2` flag. Profile selection with a real Netflix account
+  is still not tested (no account here).
+- No change to ad blocking, tracking protection, DNS or TLS settings.
 
 ## What is new in 0.4.2
 
@@ -820,7 +850,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.2.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.3.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -998,14 +1028,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.4.2",
+  "version": "0.4.3",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.4.2). The manifest must
+- The launcher compares `version` with its own version (0.4.3). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1137,7 +1167,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.2.exe`) and packs `Veilfinch-Portable-0.4.2.zip` into
+`Veilfinch-Setup-0.4.3.exe`) and packs `Veilfinch-Portable-0.4.3.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

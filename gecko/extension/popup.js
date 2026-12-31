@@ -22,13 +22,29 @@
     if (!current.host) return;
     forgetBtn.disabled = true;
     statusEl.textContent = 'Clearing…';
-    browser.browsingData
-      .remove(
-        { hostnames: [current.host], since: 0 },
-        { cookies: true, localStorage: true, indexedDB: true, cache: true, serviceWorkers: true, pluginData: true }
-      )
+    var hostnames = [current.host];
+    var incognito = !!(current.tab && current.tab.incognito);
+    var clear = incognito
+      ? browser.browsingData
+          .remove(
+            { hostnames: hostnames, since: 0, cookieStoreId: 'firefox-private' },
+            { cookies: true, localStorage: true, indexedDB: true }
+          )
+          .then(function () {
+            return browser.browsingData.remove(
+              { hostnames: hostnames, since: 0 },
+              { cache: true, serviceWorkers: true, pluginData: true }
+            );
+          })
+      : browser.browsingData.remove(
+          { hostnames: hostnames, since: 0 },
+          { cookies: true, localStorage: true, indexedDB: true, cache: true, serviceWorkers: true, pluginData: true }
+        );
+    clear
       .then(function () {
-        statusEl.textContent = 'Cleared cookies and site data for ' + current.host + '.';
+        statusEl.textContent = incognito
+          ? 'Cleared cookies for ' + current.host + '. Private window site storage clears when you close the window.'
+          : 'Cleared cookies and site data for ' + current.host + '.';
         forgetBtn.hidden = true;
         if (current.tab && current.tab.id >= 0 && browser.tabs.reload) {
           try {

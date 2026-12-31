@@ -46,6 +46,16 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-3">
+        <h2>0.4.3</h2>
+        <p class="meta">31 December 2026 · Forget this site in Private windows, live Netflix cleanup check</p>
+        <ul>
+          <li><b>Forget this site in Private windows fixed:</b> one click now clears the Private window cookies (the popup uses <code>cookieStoreId: 'firefox-private'</code>). Firefox does not let extensions clear Private-window localStorage or IndexedDB before the window closes, so the popup says so instead of claiming all site data is gone. The page still reloads.</li>
+          <li><b>Extensions in Private windows:</b> a user-installed cookie add-on ("I still don't care about cookies") works in a real Private window once Run in Private Windows is allowed; its button may sit in the Extensions (puzzle-piece) menu until pinned.</li>
+          <li><b>Netflix cleanup covered live:</b> the browser check seeds a synthetic netflix.com cookie, localStorage item and IndexedDB entry, clears the one-time flag, starts again and confirms all three are removed. Not tested with a real Netflix account.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-2">
         <h2>0.4.2</h2>
         <p class="meta">31 December 2026 · Netflix refresh, update restart and menu fixes</p>

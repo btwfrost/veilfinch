@@ -1,4 +1,4 @@
-VEILFINCH 0.4.2 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.3 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.2.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.3.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -84,6 +84,12 @@ Private windows (Ctrl+Shift+P, or menu > New private window):
     window that was already open, reload the page once. The icon
     of a new add-on sits in the Extensions menu (puzzle-piece icon on the
     toolbar) until you pin it: right-click the icon > Pin to Toolbar.
+  - Checked in 0.4.3 with "I still don't care about cookies" 1.1.9: it runs in a
+    real Private window and handles a cookie banner there. The bundled "Forget
+    this site" button in a Private window now clears that window's cookies at
+    once; Firefox does not let extensions clear private localStorage or
+    IndexedDB before the window closes, so the popup says the storage clears
+    when you close the window.
 
 "Clear history and data when Veilfinch closes" and LibreWolf's old clear-on-shutdown
 defaults are switched off on every start (also in profiles made by older builds),
@@ -163,7 +169,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.2 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.3 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -624,5 +630,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.2 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.3 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

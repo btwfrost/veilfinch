@@ -11,9 +11,10 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.4.2";
+  const APP_VERSION = "0.4.3";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "0.4.3 fixes Forget this site in Private windows: it now clears the Private window cookies and says that Private window site storage clears when the window closes (Firefox does not let extensions clear private localStorage or IndexedDB at once). A user-installed cookie extension works in Private windows once allowed; its button may sit in the Extensions (puzzle-piece) menu until pinned. verify-gecko now covers the Netflix one-time cleanup with a live seed-and-clean check (synthetic netflix.com cookie, localStorage and IndexedDB removed after the flag is cleared and the browser starts again).",
     "0.4.2 refreshes Netflix data once after the update. Cookies, stored data, service workers and cached files for netflix.com are cleared, so Netflix loads a fresh page and you sign in again once. This follows Netflix's help for the 'Something's not quite right' profile error and Netflix's 23 December 2026 profile-switch change. Not tested with a real Netflix account. 0.4.2 also fixes the side-menu update bar and adds a visible Check for Updates item, fixes the Settings update card, and changes the update restart so the browser waits for the restart helper, keeps cancelled closes open, and restores the last tabs.",
     "0.4.1 adds live browser checks for the 0.4.0 parts and fixes the two Settings buttons on the welcome card: Firefox blocks about: pages from extensions, so 0.4.0 only showed a hint. Now the buttons open Firefox Settings on the General page (Import browser data) and on Home and startup (Default browser), checked live. The real Forget this site popup is clicked on a real site page: that site's cookies and script cookie are gone while another site's cookies stay. Step 3 opens a real Private window.",
     "Welcome card on the start page: three quick steps on first start. 1) Bring your bookmarks: opens Settings > General > Import browser data, where Chrome and Edge can be imported. 2) Make Veilfinch your default browser: opens Settings, click Make default. 3) Try a Private window. Click Got it, hide this and the card stays hidden.",

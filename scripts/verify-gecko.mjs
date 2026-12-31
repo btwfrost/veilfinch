@@ -157,6 +157,19 @@ const server = createServer((req, res) => {
       { 'Set-Cookie': 'vf_cookie=persist1; Max-Age=86400; Path=/; HttpOnly' }
     );
   }
+  if (url.pathname === '/netflix-seed') {
+    // Reached through the local HTTP proxy as http://netflix.com/netflix-seed, so
+    // the synthetic cookie, localStorage item and IndexedDB entry belong to the
+    // real netflix.com origin without contacting Netflix or using an account.
+    return html(
+      '<p id="seed">seeded</p><script>document.cookie = "vf_netflix_js=seedjs; Max-Age=86400; Path=/"; localStorage.setItem("vf_netflix_seed", "seed-ls");' +
+        '(function () { var req = indexedDB.open("vf-netflix-seed", 1); req.onupgradeneeded = function () { req.result.createObjectStore("items"); }; req.onsuccess = function () { var db = req.result; var tx = db.transaction("items", "readwrite"); tx.objectStore("items").put("seed-idb", "key1"); tx.oncomplete = function () { db.close(); window.__vfNetflixSeeded = true; }; tx.onerror = function () { window.__vfNetflixSeedError = String(tx.error); }; }; req.onerror = function () { window.__vfNetflixSeedError = String(req.error); }; })();</script>',
+      { 'Set-Cookie': 'vf_netflix_cookie=seed1; Max-Age=86400; Path=/; HttpOnly' }
+    );
+  }
+  if (url.pathname === '/netflix-whoami') {
+    return html('<p>who</p><pre id="cookie">' + String(req.headers.cookie || '') + '</pre>');
+  }
   if (url.pathname === '/flower.mp4' || url.pathname === '/flower.webm') {
     const file = join(MEDIA_DIR, url.pathname.slice(1));
     const type = url.pathname.endsWith('.mp4') ? 'video/mp4' : 'video/webm';
@@ -552,7 +565,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.2/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.3/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -577,7 +590,7 @@ try {
   const extPerms = Array.isArray(extManifest.permissions) ? extManifest.permissions : [];
   check(
     'Forget this site: toolbar button popup clears cookies, site storage and cache for the active site only (browsingData with hostnames; no external requests)',
-    extManifest.browser_action && extManifest.browser_action.default_popup === 'popup.html' && ['bookmarks', 'storage', 'tabs', 'browsingData'].every((p) => extPerms.includes(p)) && /id="forget"/.test(popupHtml) && /browsingData/.test(popupJs) && /\.remove\(/.test(popupJs) && /hostnames/.test(popupJs) && /cookies:\s*true/.test(popupJs) && /localStorage:\s*true/.test(popupJs) && /indexedDB:\s*true/.test(popupJs) && /cache:\s*true/.test(popupJs) && !/https?:\/\//.test(popupHtml + popupJs + popupCss),
+    extManifest.browser_action && extManifest.browser_action.default_popup === 'popup.html' && ['bookmarks', 'storage', 'tabs', 'browsingData'].every((p) => extPerms.includes(p)) && /id="forget"/.test(popupHtml) && /browsingData/.test(popupJs) && /\.remove\(/.test(popupJs) && /hostnames/.test(popupJs) && /cookies:\s*true/.test(popupJs) && /localStorage:\s*true/.test(popupJs) && /indexedDB:\s*true/.test(popupJs) && /cache:\s*true/.test(popupJs) && /cookieStoreId/.test(popupJs) && /firefox-private/.test(popupJs) && !/https?:\/\//.test(popupHtml + popupJs + popupCss),
     `browser_action=${JSON.stringify(extManifest.browser_action || null)}, permissions=${extPerms.join(',')}, popup files=${[popupHtml, popupJs, popupCss].filter(Boolean).length}/3`
   );
 
@@ -1007,7 +1020,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.2/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.3/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1044,8 +1057,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.2/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.2/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.3/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.3/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1832,7 +1845,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.2', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.3', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1882,7 +1895,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.2', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.3', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2051,7 +2064,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.2',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.3',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2157,7 +2170,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.2' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.3' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2177,7 +2190,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.2',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.3',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2679,6 +2692,216 @@ try {
     try { rmSync(pbProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
   } catch (error) {
     check('User add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
+  }
+
+  /* 12d. Netflix one-time cleanup live (0.4.2): seed a synthetic netflix.com cookie,
+   * a localStorage item and an IndexedDB database through a local HTTP proxy on the real
+   * netflix.com origin (no Netflix account, no real cookies), remove the storage flag and
+   * reload the extension. The bundled background script must run again, clear all three
+   * and restore its flag. 12e then checks the bundled "Forget this site" popup in a real
+   * Private window: it must clear the private cookie and not claim private storage was cleared. */
+  try {
+    const nfProfile = mkdtempSync(join(tmpdir(), 'vf-verify-nf-'));
+    const NF_KEY = 'veilfinch.start.netflixRefresh';
+    const nfRead = (name) => { try { return readFileSync(join(nfProfile, name), 'utf8'); } catch { return ''; } };
+    const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: nfProfile } });
+    const nfUuid = (/veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(nfRead('prefs.js')) || [])[1];
+    const nfHome = nfUuid ? `moz-extension://${nfUuid}/start.html` : null;
+    let sess = null;
+    const nfEval = async (body, chrome = false, args = []) => {
+      await wd('POST', `/session/${sess}/moz/context`, { context: chrome ? 'chrome' : 'content' });
+      const script = 'const __cb = arguments[arguments.length - 1]; const __a = Array.prototype.slice.call(arguments, 0, arguments.length - 1); (async () => { ' + body + ' })().then((v) => __cb({ ok: true, v: v === undefined ? null : v }), (e) => __cb({ ok: false, e: String((e && e.stack) || e) }));';
+      const res = await wd('POST', `/session/${sess}/execute/async`, { script, args });
+      if (!res.ok) throw new Error(res.e);
+      return res.v;
+    };
+    try {
+      const started = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', nfProfile] } } } });
+      sess = started.sessionId;
+      await sleep(3500);
+      await wd('POST', `/session/${sess}/timeouts`, { pageLoad: 15000, script: 30000 });
+      await nfEval(
+        `Services.prefs.setBoolPref('network.stricttransportsecurity.preloadlist', false);
+         Services.prefs.setBoolPref('dom.security.https_first', false);
+         Services.prefs.setBoolPref('dom.security.https_only_mode', false);
+         Services.prefs.setBoolPref('dom.security.https_only_mode_ever_enabled', false);
+         Services.prefs.setIntPref('network.proxy.type', 1);
+         Services.prefs.setStringPref('network.proxy.http', '127.0.0.1');
+         Services.prefs.setIntPref('network.proxy.http_port', __a[0]);
+         Services.prefs.setStringPref('network.proxy.ssl', '127.0.0.1');
+         Services.prefs.setIntPref('network.proxy.ssl_port', __a[0]);
+         Services.prefs.setStringPref('network.proxy.no_proxies_on', 'localhost, 127.0.0.1, ::1');
+         return true;`,
+        true,
+        [server.address().port]
+      );
+      await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      await wd('POST', `/session/${sess}/url`, { url: 'http://netflix.com/netflix-seed' });
+      let seededPage = null;
+      for (let i = 0; i < 30; i++) {
+        await sleep(300);
+        seededPage = await nfEval(
+          `const dbs = indexedDB.databases ? await indexedDB.databases() : [];
+           return { host: location.hostname, title: document.title, cookie: document.cookie, ls: localStorage.getItem('vf_netflix_seed'), db: dbs.some((d) => d.name === 'vf-netflix-seed'), done: !!window.__vfNetflixSeeded, err: window.__vfNetflixSeedError || null };`
+        );
+        if (seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db && seededPage.done) break;
+      }
+      const seededCookies = await nfEval("return Array.from(Services.cookies.getCookiesFromHost('netflix.com', {})).map((c) => c.name).sort();", true);
+      await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      await wd('POST', `/session/${sess}/url`, { url: nfHome });
+      await sleep(1400);
+      const beforeReload = await nfEval(
+        `const before = await browser.storage.local.get(__a[0]);
+         await browser.storage.local.remove(__a[0]);
+         const after = await browser.storage.local.get(__a[0]);
+         return { href: location.href, flagBefore: (before && before[__a[0]]) || null, flagAfterRemove: (after && after[__a[0]]) || null };`,
+        false,
+        [NF_KEY]
+      );
+      /* 12e. "Forget this site" in a real Private window. */
+      try {
+        const mainHandles = await wd('GET', `/session/${sess}/window/handles`);
+        await nfEval('OpenBrowserWindow({ private: true }); return true;', true);
+        let handles = mainHandles;
+        for (let i = 0; i < 25 && handles.length <= mainHandles.length; i++) {
+          await sleep(400);
+          handles = await wd('GET', `/session/${sess}/window/handles`);
+        }
+        let privHandle = null;
+        for (const h of handles) {
+          await wd('POST', `/session/${sess}/window`, { handle: h });
+          await sleep(350);
+          if (await nfEval('return PrivateBrowsingUtils.isWindowPrivate(window);', true)) {
+            privHandle = h;
+            break;
+          }
+        }
+        if (!privHandle) throw new Error('private window did not open');
+        await sleep(600);
+        await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+        await wd('POST', `/session/${sess}/url`, { url: `${BASE}/whoami` });
+        await sleep(700);
+        const pbSetup = await nfEval(
+          `const sys = Services.scriptSecurityManager.getSystemPrincipal();
+           const host = WebExtensionPolicy.getByID(__a[0]).mozExtensionHostname;
+           const popupUrl = 'moz-extension://' + host + '/popup.html';
+           const tabX = gBrowser.selectedTab;
+           const siteTab = gBrowser.addTab(__a[1] + '/setcookie', { triggeringPrincipal: sys });
+           gBrowser.selectedTab = siteTab;
+           await new Promise((r) => setTimeout(r, 1400));
+           const siteCookies = Array.from(Services.cookies.getCookiesFromHost('127.0.0.1', { privateBrowsingId: 1 })).map((c) => c.name).sort();
+           siteTab.linkedBrowser.loadURI(Services.io.newURI(__a[1] + '/whoami'), { triggeringPrincipal: sys });
+           await new Promise((r) => setTimeout(r, 900));
+           tabX.linkedBrowser.loadURI(Services.io.newURI(popupUrl), { triggeringPrincipal: sys });
+           return { isPrivate: PrivateBrowsingUtils.isWindowPrivate(window), host, popupUrl, siteCookies };`,
+          true,
+          [START_ID, BASE]
+        );
+        let popupUi = null;
+        for (let i = 0; i < 25 && !(popupUi && popupUi.site === '127.0.0.1' && popupUi.buttonVisible); i++) {
+          await sleep(300);
+          try {
+            popupUi = await nfEval(
+              `const s = document.getElementById('site'); const b = document.getElementById('forget'); const st = document.getElementById('status');
+               return s ? { href: location.href, site: s.textContent.trim(), buttonVisible: b && b.hidden === false, status: st ? st.textContent.trim() : '' } : { href: location.href, popup: false, site: '', buttonVisible: false };`
+            );
+          } catch {
+            popupUi = null;
+          }
+        }
+        let click = null;
+        if (popupUi && popupUi.buttonVisible) {
+          click = await nfEval(
+            `const b = document.getElementById('forget'); const st = document.getElementById('status'); const out = { clicked: true };
+             b.click();
+             for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); out.status = st.textContent.trim(); if (/Cleared|Could not/.test(out.status)) break; }
+             await new Promise((r) => setTimeout(r, 800)); out.buttonHidden = b.hidden;
+             return out;`
+          );
+        }
+        const pbCookies = await nfEval(
+          `const priv = (oa) => Array.from(Services.cookies.getCookiesFromHost('127.0.0.1', oa)).map((c) => c.name).sort();
+           return { priv: priv({ privateBrowsingId: 1 }), plain: priv({}) };`,
+          true
+        );
+        await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+        await wd('POST', `/session/${sess}/url`, { url: `${BASE}/whoami` });
+        await sleep(800);
+        const pbPage = await nfEval('return { href: location.href, cookie: document.cookie, ls: localStorage.getItem("vf_login") };');
+        check(
+          'Forget this site (live, Private window): clears the private cookie with cookieStoreId firefox-private and says private window site storage clears on close',
+          pbSetup.isPrivate === true && ['vf_cookie', 'vf_js_cookie'].every((n) => pbSetup.siteCookies.includes(n)) && !!popupUi && popupUi.site === '127.0.0.1' && popupUi.buttonVisible === true && !!click && /^Cleared cookies for 127\.0\.0\.1\. Private window site storage clears when you close the window\.$/.test(click.status || '') && click.buttonHidden === true && pbCookies.priv.length === 0 && pbCookies.plain.length === 0 && pbPage.cookie === '' && (pbPage.ls === 'priv' || pbPage.ls === null),
+          JSON.stringify({ pbSetup, popupUi, click, pbCookies, pbPage }).slice(0, 500)
+        );
+        await wd('DELETE', `/session/${sess}/window`);
+        await sleep(600);
+        const restHandles = await wd('GET', `/session/${sess}/window/handles`);
+        if (restHandles.length) await wd('POST', `/session/${sess}/window`, { handle: restHandles[0] });
+        await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      } catch (error) {
+        check('Forget this site (live, Private window) check ran', false, String((error && error.message) || error).slice(0, 300));
+      }
+      // Close and start the browser again on the same profile: the extension background
+      // script runs at startup with no flag, so the one-time cleanup runs again.
+      await wd('DELETE', `/session/${sess}`);
+      sess = null;
+      await sleep(1200);
+      const again = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', nfProfile] } } } });
+      sess = again.sessionId;
+      await sleep(3500);
+      await wd('POST', `/session/${sess}/timeouts`, { pageLoad: 15000, script: 30000 });
+      await nfEval(
+        `Services.prefs.setBoolPref('network.stricttransportsecurity.preloadlist', false);
+         Services.prefs.setBoolPref('dom.security.https_first', false);
+         Services.prefs.setBoolPref('dom.security.https_only_mode', false);
+         Services.prefs.setBoolPref('dom.security.https_only_mode_ever_enabled', false);
+         Services.prefs.setIntPref('network.proxy.type', 1);
+         Services.prefs.setStringPref('network.proxy.http', '127.0.0.1');
+         Services.prefs.setIntPref('network.proxy.http_port', __a[0]);
+         Services.prefs.setStringPref('network.proxy.ssl', '127.0.0.1');
+         Services.prefs.setIntPref('network.proxy.ssl_port', __a[0]);
+         Services.prefs.setStringPref('network.proxy.no_proxies_on', 'localhost, 127.0.0.1, ::1');
+         return true;`,
+        true,
+        [server.address().port]
+      );
+      let flagAfter = null;
+      for (let attempt = 0; attempt < 3 && flagAfter !== '0.4.2'; attempt++) {
+        try {
+          await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+          await wd('POST', `/session/${sess}/url`, { url: nfHome });
+          await sleep(1200);
+          for (let i = 0; i < 20; i++) {
+            flagAfter = await nfEval(`const r = await browser.storage.local.get(__a[0]); return (r && r[__a[0]]) || null;`, false, [NF_KEY]);
+            if (flagAfter === '0.4.2') break;
+            await sleep(400);
+          }
+        } catch {
+          await sleep(800);
+        }
+      }
+      const cookiesAfter = await nfEval("return Array.from(Services.cookies.getCookiesFromHost('netflix.com', {})).map((c) => c.name).sort();", true);
+      await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      await wd('POST', `/session/${sess}/url`, { url: 'http://netflix.com/netflix-whoami' });
+      await sleep(1400);
+      const afterPage = await nfEval(
+        `const dbs = indexedDB.databases ? await indexedDB.databases() : [];
+         const el = document.getElementById('cookie');
+         return { host: location.hostname, cookie: document.cookie, sawCookieHeader: el ? el.textContent : '', ls: localStorage.getItem('vf_netflix_seed'), db: dbs.some((d) => d.name === 'vf-netflix-seed') };`
+      );
+      const nfResult = { prep: prep.status, seededPage, seededCookies, beforeReload, flagAfter, cookiesAfter, afterPage };
+      check(
+        'Netflix refresh (live): synthetic netflix.com cookie, localStorage item and IndexedDB entry are seeded, then removed by the one-time background cleanup after its flag is cleared and the browser starts again',
+        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && !!beforeReload && beforeReload.flagBefore === '0.4.2' && beforeReload.flagAfterRemove === null && flagAfter === '0.4.2' && cookiesAfter.length === 0 && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie === '' && afterPage.sawCookieHeader === '' && afterPage.ls === null && afterPage.db === false,
+        JSON.stringify(nfResult).slice(0, 500)
+      );
+
+    } finally {
+      if (sess) { try { await wd('DELETE', `/session/${sess}`); } catch {} await sleep(1200); sess = null; }
+      try { rmSync(nfProfile, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
+    }
+  } catch (error) {
+    check('Netflix refresh live check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
   /* 13. Cleanup of old LibreWolf branding on start: engine\librewolf.ico, engine\librewolf.exe,
