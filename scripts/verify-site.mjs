@@ -271,13 +271,13 @@ try {
     clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
-  for (const [path, titleRe, mustHave] of [
-    ['/legal/terms.html', /Terms of Use/i, /not legal advice/i],
-    ['/legal/privacy.html', /Privacy Policy/i, /not legal advice/i],
+  for (const [path, titleRe, mustHave, dateRe] of [
+    ['/legal/terms.html', /Terms of Use/i, /not legal advice/i, /Effective 29 December 2026/],
+    ['/legal/privacy.html', /Privacy Policy/i, /not legal advice/i, /Effective 31 December 2026/],
   ]) {
     const res = await context.request.get(`${BASE}${path}`);
     const html = res.ok() ? await res.text() : '';
-    check(`Legal page loads: ${path}`, res.ok() && titleRe.test(html) && mustHave.test(html) && /Effective 29 December 2026/.test(html), `HTTP ${res.status()}`);
+    check(`Legal page loads: ${path}`, res.ok() && titleRe.test(html) && mustHave.test(html) && dateRe.test(html), `HTTP ${res.status()}`);
   }
   const feedRes = await context.request.get(`${BASE}/updates/stable.json`);
   let feed = null;

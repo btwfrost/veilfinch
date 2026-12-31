@@ -52,7 +52,6 @@
         <ul>
           <li><b>Netflix no longer logs you out after an update:</b> Veilfinch Start had a background script that deleted <code>netflix.com</code> cookies, site data and cache once after every version update. That forced a sign-out after each update and could look like a logout on refresh. The automatic cleanup is removed; cookies and site data stay. <code>netflix.com</code> remains a trusted site for uBlock Origin. If Netflix shows a stale error, clear it by hand with <b>Forget this site</b> or <b>Settings &gt; Privacy &amp; Security</b>. Real account sign-in, refresh and playback are still not tested here (no account is used).</li>
           <li><b>Netflix data kept check:</b> <code>scripts/verify-gecko.mjs</code> seeds a synthetic <code>netflix.com</code> cookie, a localStorage item and an IndexedDB entry (no account, no real cookies), restarts the browser and checks that all three stay and no cleanup flag is written.</li>
-          <li><b>Private-window add-ons:</b> no product change in this build. The real “I still don't care about cookies” add-on and uBlock Origin were checked again in real Private windows and blocking works. If one add-on or site still fails, send us the add-on name and the website address.</li>
         </ul>
       </section>
 

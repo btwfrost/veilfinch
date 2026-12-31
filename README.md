@@ -23,9 +23,9 @@ these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `5f7b755567ce06fbc1c07333d3c9be48472311ae4d25ee8bf11ea771a5933e01` |
-| `Veilfinch-Portable.zip` | `50a2e75ef9b1dd4aadfded34be815a8cefb098514d25c7f92de7570da0c07905` |
-| `Veilfinch-Update.zip` | `4f94592ed93a0823d95830d230e16f265747c84f72b93fc0e1be888f6a5c170e` |
+| `Veilfinch-Setup.exe` | `25b0caddc91b0e8c946d0abfd680bec5a3897a19c914ff9d279ad1156efeb17c` |
+| `Veilfinch-Portable.zip` | `5043af005b5a5220e44782f5b891fbcb732cb9ea6f7924608f9706a043f74c11` |
+| `Veilfinch-Update.zip` | `95af825ee816740cec2f0df06a59693d18e6e252fcbce137272b398c4e364fb6` |
 
 ## Upgrade notes (read first)
 

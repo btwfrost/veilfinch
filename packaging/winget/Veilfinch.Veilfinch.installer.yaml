@@ -8,6 +8,6 @@ NestedInstallerFiles:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.6/Veilfinch-Portable.zip
-    InstallerSha256: 50A2E75EF9B1DD4AADFDED34BE815A8CEFB098514D25C7F92DE7570DA0C07905
+    InstallerSha256: 5043AF005B5A5220E44782F5B891FBCB732CB9EA6F7924608F9706A043F74C11
 ManifestType: installer
 ManifestVersion: 1.10.0

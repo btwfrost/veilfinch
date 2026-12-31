@@ -6,7 +6,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/btwfrost/veilfinch/releases/download/v0.4.6/Veilfinch-Portable.zip",
-      "hash": "50a2e75ef9b1dd4aadfded34be815a8cefb098514d25c7f92de7570da0c07905"
+      "hash": "5043af005b5a5220e44782f5b891fbcb732cb9ea6f7924608f9706a043f74c11"
     }
   },
   "extract_dir": "Veilfinch",

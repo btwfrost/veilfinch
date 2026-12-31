@@ -1,6 +1,6 @@
 {
   "version": "0.4.6",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "4f94592ed93a0823d95830d230e16f265747c84f72b93fc0e1be888f6a5c170e",
+  "sha256": "95af825ee816740cec2f0df06a59693d18e6e252fcbce137272b398c4e364fb6",
   "notes": "Veilfinch 0.4.6 stops the automatic Netflix cookie cleanup. Veilfinch no longer deletes netflix.com cookies, site data or cache during startup after an update; those cleanups caused a forced sign-out after each update and could look like a logout on refresh. netflix.com stays a trusted site for uBlock Origin. If Netflix shows a stale error, clear it by hand with Forget this site or Settings > Privacy & Security. Real Netflix sign-in, refresh and playback are still not tested here (no account is used)."
 }

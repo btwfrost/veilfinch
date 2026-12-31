@@ -307,12 +307,15 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   show-page episodes is gone.
   For the "Something's not quite right" profile error, Netflix's help says to
   clear the Netflix cookie and site data, and Netflix moved its profile-switch
-  path on 23 December 2026 (the old path returns 404). Since 0.4.2, the first
-  start after updating clears netflix.com cookies, site storage, service
-  workers, plugin data and the HTTP cache once; the HTTP cache step clears all
-  sites because Firefox cannot limit it to one host. Sign in to Netflix again
-  once and pick your profile. Profile selection and playback with a real
-  Netflix account are still unverified (no test account in this build).
+  path on 23 December 2026 (the old path returns 404). Versions 0.4.2 to 0.4.5
+  cleared netflix.com cookies, site storage, service workers, plugin data and
+  the HTTP cache once after an update (the HTTP cache step cleared all sites
+  because Firefox cannot limit it to one host). 0.4.6 removed that automatic
+  cleanup, so your Netflix session stays across updates. If the error still
+  appears, clear Netflix by hand with "Forget this site" or Settings > Privacy
+  & Security, then sign in once and pick your profile. Profile selection and
+  playback with a real Netflix account are still unverified (no test account in
+  this build).
   Since 0.4.4 the uBlock Origin policy adds netflix.com to
   trustedSiteDirectives, so uBlock no longer blocks logs.netflix.com or
   netflix.com/log/ during sign-in. The installed policy and a live request to
