@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch installer")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.9.0")]
-[assembly: AssemblyVersion("0.4.9.0")]
+[assembly: AssemblyFileVersion("0.4.10.0")]
+[assembly: AssemblyVersion("0.4.10.0")]
 
 namespace VeilfinchSetup
 {
@@ -30,9 +30,9 @@ namespace VeilfinchSetup
     // Veilfinch. Existing Profiles and updates folders are kept.
     //
     // Silent use (tests, scripted installs):
-    //   Veilfinch-Setup-0.4.9.exe --silent --dir <folder> --no-launch
+    //   Veilfinch-Setup-0.4.10.exe --silent --dir <folder> --no-launch
     // Integrity check only (no files written outside a temporary folder):
-    //   Veilfinch-Setup-0.4.9.exe --self-check
+    //   Veilfinch-Setup-0.4.10.exe --self-check
     // Exit codes: 0 success, 3 integrity check failed, 1 other failure.
     internal static class Program
     {
@@ -65,7 +65,7 @@ namespace VeilfinchSetup
             if (!silent)
             {
                 DialogResult answer = MessageBox.Show(
-                    "Install Veilfinch 0.4.9 to:\n\n" + dir +
+                    "Install Veilfinch 0.4.10 to:\n\n" + dir +
                     "\n\nBookmarks, saved passwords and settings already in that folder are kept. " +
                     "The installer is unsigned, so Windows may ask you to confirm.",
                     "Veilfinch Setup",
@@ -110,7 +110,7 @@ namespace VeilfinchSetup
                     // click OK, so the new browser window is not hidden behind this
                     // dialog and setup cannot exit before Veilfinch has started.
                     MessageBox.Show(
-                        "Veilfinch 0.4.9 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
+                        "Veilfinch 0.4.10 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
                         "Veilfinch Setup",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);

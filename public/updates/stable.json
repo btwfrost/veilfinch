@@ -1,6 +1,6 @@
 {
-  "version": "0.4.9",
+  "version": "0.4.10",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "dc36dc7071abe95b1718558f1d331b79a60a02f8b96041033d6eaee7468ade74",
-  "notes": "Veilfinch 0.4.9: Restart to update keeps the browser open; New tab, New window and New private window open at once; Private windows show no bookmark cards, no welcome card and no history, bookmark, open-tab, top-site or earlier-search suggestions in the address bar; the broken netflix.com data saved by older builds (Netflix error Q7111) is cleared once - sign in once, later updates keep it. See https://veilfinch.com/changelog.html for the full list. Earlier 0.4.8: New tab and other taskbar items use your real profile instead of a second empty profile. Earlier 0.4.7: add-ons you install run in Private windows too; help and support links work; Settings switches keep the value you choose; Settings > Sync works with a Mozilla account."
+  "sha256": "168b074cb7ee78dffd830f0e9e52b73aac70ac6ee2459e9266cab01dff80e6a5",
+  "notes": "Veilfinch 0.4.10: the start page loads again after Restart to update (0.4.9 kept the window open but left a blank page; the engine now opens the start page in a fresh tab after the bundled extension upgrade). Netflix play (the 'sorry, session expired' message while signed in) and the full-screen click are not fixed in this build. See https://veilfinch.com/changelog.html for the full list. Earlier 0.4.9: Restart to update keeps the browser open; fast New tab / New window / New private window; Private windows hide your bookmarks and address-bar suggestions; the broken netflix.com data saved by older builds (Netflix error Q7111) is cleared once - sign in once, later updates keep it."
 }

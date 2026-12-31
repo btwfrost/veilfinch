@@ -18,14 +18,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.9) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.10) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `989e436140fe03c25dec3f4b9589dcf9b022baea25c1008958394aff1992f02b` |
-| `Veilfinch-Portable.zip` | `bdf9365dd6dfb749d0b49ee717fc86ec632f053d6b316b2981df6ed60accf429` |
-| `Veilfinch-Update.zip` | `dc36dc7071abe95b1718558f1d331b79a60a02f8b96041033d6eaee7468ade74` |
+| `Veilfinch-Setup.exe` | `977bd0ac571c6d2865fdd5f93102c015b12d25549970949dc3a148e7a9f47c5f` |
+| `Veilfinch-Portable.zip` | `476d90024c8006fb452d67bb433b48cab2a2a224abfeb5e6d8d41b090e4827b1` |
+| `Veilfinch-Update.zip` | `168b074cb7ee78dffd830f0e9e52b73aac70ac6ee2459e9266cab01dff80e6a5` |
 
 ## Upgrade notes (read first)
 
@@ -71,6 +71,27 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.10
+
+- **Start page loads again after Restart to update.** 0.4.9 kept the window
+  open, but the start page stayed blank: while the old bundled extension version
+  shut down, `ext-browser.js` reloaded the extension's tab and the reload left a
+  tab with no page, and a later `reloadTab()` could not bring it back.
+  `gecko_tools.py` now patches the page-shutdown handler to keep the window:
+  when the extension's page is the only tab, it waits until the new extension
+  version is active, opens the same URL in a fresh tab and closes the dead tab.
+  Checked on the built engine: a primed profile with the staged start extension
+  version bumped to 0.5.0 shows the start page again (document complete, start
+  page content).
+- **Netflix play and full-screen click: not fixed.** The "sorry, session
+  expired" message on Play while still signed in and the full-screen click still
+  have no proven browser-side cause. The engine's full-screen API works in a live
+  check (`document.fullscreenEnabled` is true and `requestFullscreen()` resolves
+  on a real click). Real Netflix playback with an account is not tested here.
+- **Checks:** `verify-gecko.mjs` checks the new ext-browser.js patch in the
+  built engine; the start-page upgrade flow was checked with a separate live
+  headless run (primed profile, staged XPI version bumped to 0.5.0).
 
 ## What is new in 0.4.9
 
@@ -1131,7 +1152,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.9.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.10.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

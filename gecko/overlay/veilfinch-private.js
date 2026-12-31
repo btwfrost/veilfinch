@@ -1,4 +1,4 @@
-/* Veilfinch 0.4.9 - run every add-on installed in a normal window in Private
+/* Veilfinch 0.4.10 - run every add-on installed in a normal window in Private
  * windows too (like Firefox's "Run in Private Windows" switch, but on by
  * default). Firefox keeps that permission off for new add-ons until the user
  * ticks it, and an add-on installed in a Private window gets no checkbox at

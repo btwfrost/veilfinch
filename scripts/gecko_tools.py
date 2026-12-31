@@ -302,25 +302,46 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             stats["replaced"].append(name)
             return new
         if name == "chrome/browser/content/browser/parent/ext-browser.js":
-            # Veilfinch 0.4.9: every app update bumps the bundled start extension's
-            # version, so Firefox upgrades it at startup while the start page is
-            # open. During the old version's shutdown the extensions' page-shutdown
-            # handler removes the extension's tab (gBrowser.removeTab). When that tab
-            # is the only tab in the window (the window that "Restart to update" just
-            # opened), removing it closes the window and the browser quits. Keep the
-            # tab and let Firefox reload it with the new extension version instead.
+            # Veilfinch 0.4.10: every app update bumps the bundled start extension's
+            # version, so Firefox upgrades it at startup while the start page is the
+            # only tab in the new window. During the old version's shutdown the stock
+            # page-shutdown handler calls gBrowser.removeTab(nativeTab): removing the
+            # only tab closes the window and quits the browser. Keeping the tab and
+            # reloading it (0.4.9) left a dead tab with no page (the start page never
+            # loaded). Instead, wait for the new extension version to be active, open
+            # the same page in a fresh tab, then close the dead tab.
             if data.count(b"gBrowser.removeTab(nativeTab);") != 1:
                 raise ValueError("patch-omni: ext-browser.js page-shutdown block not found or not unique")
             new = _replace_once(
                 data,
                 b"    if (nativeTab) {\n      gBrowser.removeTab(nativeTab);\n    }\n",
                 b"    if (nativeTab) {\n"
-                b"      // Veilfinch: when an extension is updated at startup while its page is the\n"
-                b"      // only tab in the window (the bundled start page after an app update), the\n"
-                b"      // stock removeTab() closes the window and quits the browser. Keep the tab\n"
-                b"      // open; Firefox reloads it with the new extension version.\n"
+                b"      // Veilfinch: every app update bumps the bundled start extension's version, so\n"
+                b"      // Firefox upgrades it at startup while the start page is the only tab in the new\n"
+                b"      // window. The stock removeTab() closes that window and quits the browser, and the\n"
+                b"      // tab's page is already gone (reloadTab() cannot bring it back). Wait for the new\n"
+                b"      // extension version to be active, then open the same page in a fresh tab and\n"
+                b"      // close the dead one.\n"
                 b"      if (gBrowser.tabs.length == 1) {\n"
-                b"        try { gBrowser.reloadTab(nativeTab); } catch (e) {}\n"
+                b"        let url = \"about:blank\";\n"
+                b"        try { url = nativeTab.linkedBrowser.currentURI.spec || url; } catch (e) {}\n"
+                b"        let deadTab = nativeTab;\n"
+                b"        let win = nativeTab.ownerDocument.defaultView;\n"
+                b"        let extId = context.extension.id;\n"
+                b"        let tries = 0;\n"
+                b"        let recover = () => {\n"
+                b"          try {\n"
+                b"            if (!deadTab.isConnected || !gBrowser.tabs.includes(deadTab)) { return; }\n"
+                b"            tries++;\n"
+                b"            let ready = true;\n"
+                b"            try { let policy = WebExtensionPolicy.getByID(extId); ready = !policy || policy.active; } catch (e) {}\n"
+                b"            if (!ready && tries < 40) { win.setTimeout(recover, 250); return; }\n"
+                b"            let tab = gBrowser.addTab(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });\n"
+                b"            gBrowser.removeTab(deadTab);\n"
+                b"            gBrowser.selectedTab = tab;\n"
+                b"          } catch (e) {}\n"
+                b"        };\n"
+                b"        win.setTimeout(recover, 1200);\n"
                 b"      } else {\n"
                 b"        gBrowser.removeTab(nativeTab);\n"
                 b"      }\n"
@@ -621,7 +642,11 @@ def brand_scan(engine_dir):
     out["last_tab_guard"] = False
     if ext_browser in names:
         t = bz.read(ext_browser)
-        out["last_tab_guard"] = b"gBrowser.tabs.length == 1" in t and b"gBrowser.reloadTab(nativeTab)" in t
+        out["last_tab_guard"] = (
+            b"gBrowser.tabs.length == 1" in t
+            and b"gBrowser.addTab(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })" in t
+            and b"WebExtensionPolicy.getByID(extId)" in t
+        )
     return out
 
 

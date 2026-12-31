@@ -46,6 +46,15 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-10">
+        <h2>0.4.10</h2>
+        <p class="meta">31 December 2026 · Start page loads again after Restart to update</p>
+        <ul>
+          <li><b>Start page after Restart to update:</b> 0.4.9 kept the window open, but the start page stayed blank and never loaded. When the bundled start extension was upgraded at startup, the tab lost its page and a reload could not bring it back. The engine now waits for the new extension version, opens the start page in a fresh tab and closes the dead tab. Checked on the built engine with a profile whose start extension version was one release older: the start page shows again.</li>
+          <li><b>Netflix play and full screen:</b> the "session expired" message on Play and the full-screen click still have no proven browser-side cause and are not fixed in this build. Real Netflix playback with an account is not tested here.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-9">
         <h2>0.4.9</h2>
         <p class="meta">31 December 2026 · Restart to update stays open, fast New tab / New window / New private window, Private windows hide your data, Netflix reset once</p>
