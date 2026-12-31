@@ -585,12 +585,13 @@ try {
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
   );
-  const refreshJs = existsSync(join(ROOT, 'gecko', 'extension', 'netflix-refresh.js')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'netflix-refresh.js'), 'utf8') : '';
+  const refreshJsPath = join(ROOT, 'gecko', 'extension', 'netflix-refresh.js');
   const extManifestEarly = JSON.parse(readFileSync(join(ROOT, 'gecko', 'extension', 'manifest.json'), 'utf8'));
+  const startExtText = ['start.js', 'popup.js', 'start.html', 'manifest.json'].map((f) => { try { return readFileSync(join(ROOT, 'gecko', 'extension', f), 'utf8'); } catch { return ''; } }).join('\n');
   check(
-    'Netflix refresh: bundled background script clears netflix.com data once after the update (storage flag, no external requests)',
-    Boolean(extManifestEarly.background && (extManifestEarly.background.scripts || []).includes('netflix-refresh.js')) && /browser\.browsingData/.test(refreshJs) && /hostnames:\s*HOSTS/.test(refreshJs) && /'netflix\.com'/.test(refreshJs) && /'www\.netflix\.com'/.test(refreshJs) && /cookies:\s*true/.test(refreshJs) && /localStorage:\s*true/.test(refreshJs) && /indexedDB:\s*true/.test(refreshJs) && /cache:\s*true/.test(refreshJs) && /serviceWorkers:\s*true/.test(refreshJs) && /browser\.storage\.local\.set/.test(refreshJs) && !/https?:\/\//.test(refreshJs),
-    `background=${JSON.stringify(extManifestEarly.background || null)}, file=${Boolean(refreshJs)}`
+    'Netflix cookies are never cleared automatically: Veilfinch Start has no background cleanup script and no startup cleanup flag',
+    !extManifestEarly.background && !existsSync(refreshJsPath) && !/veilfinch\.start\.netflixRefresh/.test(startExtText),
+    `background=${JSON.stringify(extManifestEarly.background || null)}, file=${existsSync(refreshJsPath)}, flagRef=${/veilfinch\.start\.netflixRefresh/.test(startExtText)}`
   );
   const startJsPath = join(ROOT, 'gecko', 'extension', 'start.js');
   const startJs = existsSync(startJsPath) ? readFileSync(startJsPath, 'utf8') : '';
@@ -638,7 +639,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.5/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.6/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -696,19 +697,17 @@ try {
     `privateClass=${startUi.privateMarked}, badgeHidden=${startUi.badgeHidden}`
   );
 
-  // 0.4.2: the bundled background script clears old netflix.com data once at
-  // extension start and writes its storage flag. The flag proves the cleanup ran
-  // in this profile (a fresh profile has no Netflix cookies to check).
-  let netflixRefreshFlag = null;
-  for (let i = 0; i < 20; i++) {
-    netflixRefreshFlag = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixRefresh"); return (r && r["veilfinch.start.netflixRefresh"]) || null; } catch (e) { return null; }');
-    if (netflixRefreshFlag === '0.4.5') break;
+  // 0.4.6: no startup Netflix cleanup. A fresh profile must not have the old cleanup flag.
+  let legacyNetflixFlag = 'not checked';
+  for (let i = 0; i < 6; i++) {
+    legacyNetflixFlag = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixRefresh"); return (r && r["veilfinch.start.netflixRefresh"]) || null; } catch (e) { return "error: " + e; }');
+    if (legacyNetflixFlag !== 'not checked') break;
     await sleep(250);
   }
   check(
-    'Netflix refresh: background script ran at startup and saved its one-time flag',
-    netflixRefreshFlag === '0.4.5',
-    `flag=${JSON.stringify(netflixRefreshFlag)}`
+    'Netflix startup cleanup is gone: fresh profile has no cleanup flag and no background script runs',
+    legacyNetflixFlag === null,
+    `flag=${JSON.stringify(legacyNetflixFlag)}`
   );
 
   // Welcome card (0.4.0): shown on the start page until the user hides it. "Got it" hides
@@ -1067,7 +1066,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.5"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.6"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1106,7 +1105,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.5/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.6/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1143,8 +1142,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.5/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.5/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.6/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.6/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1957,7 +1956,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.5', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.6', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2009,7 +2008,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.5', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.6', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2178,7 +2177,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.5',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.6',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2284,7 +2283,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.5' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.6' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2304,7 +2303,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.5',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.6',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2984,12 +2983,11 @@ try {
     check('Generic user add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
-  /* 12d. Netflix one-time cleanup live (0.4.2): seed a synthetic netflix.com cookie,
-   * a localStorage item and an IndexedDB database through a local HTTP proxy on the real
-   * netflix.com origin (no Netflix account, no real cookies), remove the storage flag and
-   * reload the extension. The bundled background script must run again, clear all three
-   * and restore its flag. 12e then checks the bundled "Forget this site" popup in a real
-   * Private window: it must clear the private cookie and not claim private storage was cleared. */
+  /* 12d. Netflix data is never cleared automatically (0.4.6): seed a synthetic netflix.com
+   * cookie, a localStorage item and an IndexedDB database through a local HTTP proxy on the
+   * real netflix.com origin (no Netflix account, no real cookies), then close and start the
+   * browser again. Veilfinch must keep all three and must not write a cleanup flag. 12e then
+   * checks the bundled "Forget this site" popup in a real Private window: manual clear only. */
   try {
     const nfProfile = mkdtempSync(join(tmpdir(), 'vf-verify-nf-'));
     const NF_KEY = 'veilfinch.start.netflixRefresh';
@@ -3040,11 +3038,9 @@ try {
       await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
       await wd('POST', `/session/${sess}/url`, { url: nfHome });
       await sleep(1400);
-      const beforeReload = await nfEval(
-        `const before = await browser.storage.local.get(__a[0]);
-         await browser.storage.local.remove(__a[0]);
-         const after = await browser.storage.local.get(__a[0]);
-         return { href: location.href, flagBefore: (before && before[__a[0]]) || null, flagAfterRemove: (after && after[__a[0]]) || null };`,
+      const beforeRestart = await nfEval(
+        `const r = await browser.storage.local.get(__a[0]);
+         return { href: location.href, legacyFlag: (r && r[__a[0]]) || null };`,
         false,
         [NF_KEY]
       );
@@ -3131,8 +3127,8 @@ try {
       } catch (error) {
         check('Forget this site (live, Private window) check ran', false, String((error && error.message) || error).slice(0, 300));
       }
-      // Close and start the browser again on the same profile: the extension background
-      // script runs at startup with no flag, so the one-time cleanup runs again.
+      // Close and start the browser again on the same profile. 0.4.6 has no automatic
+      // cleanup: the seeded cookie, localStorage item and IndexedDB entry must survive.
       await wd('DELETE', `/session/${sess}`);
       sess = null;
       await sleep(1200);
@@ -3155,20 +3151,14 @@ try {
         true,
         [server.address().port]
       );
-      let flagAfter = null;
-      for (let attempt = 0; attempt < 3 && flagAfter !== '0.4.5'; attempt++) {
-        try {
-          await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
-          await wd('POST', `/session/${sess}/url`, { url: nfHome });
-          await sleep(1200);
-          for (let i = 0; i < 20; i++) {
-            flagAfter = await nfEval(`const r = await browser.storage.local.get(__a[0]); return (r && r[__a[0]]) || null;`, false, [NF_KEY]);
-            if (flagAfter === '0.4.5') break;
-            await sleep(400);
-          }
-        } catch {
-          await sleep(800);
-        }
+      let flagAfter = 'not checked';
+      try {
+        await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+        await wd('POST', `/session/${sess}/url`, { url: nfHome });
+        await sleep(1200);
+        flagAfter = await nfEval(`const r = await browser.storage.local.get(__a[0]); return (r && r[__a[0]]) || null;`, false, [NF_KEY]);
+      } catch {
+        await sleep(800);
       }
       const cookiesAfter = await nfEval("return Array.from(Services.cookies.getCookiesFromHost('netflix.com', {})).map((c) => c.name).sort();", true);
       await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
@@ -3179,10 +3169,10 @@ try {
          const el = document.getElementById('cookie');
          return { host: location.hostname, cookie: document.cookie, sawCookieHeader: el ? el.textContent : '', ls: localStorage.getItem('vf_netflix_seed'), db: dbs.some((d) => d.name === 'vf-netflix-seed') };`
       );
-      const nfResult = { prep: prep.status, seededPage, seededCookies, beforeReload, flagAfter, cookiesAfter, afterPage };
+      const nfResult = { prep: prep.status, seededPage, seededCookies, beforeRestart, flagAfter, cookiesAfter, afterPage };
       check(
-        'Netflix refresh (live): synthetic netflix.com cookie, localStorage item and IndexedDB entry are seeded, then removed by the one-time background cleanup after its flag is cleared and the browser starts again',
-        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && !!beforeReload && beforeReload.flagBefore === '0.4.5' && beforeReload.flagAfterRemove === null && flagAfter === '0.4.5' && cookiesAfter.length === 0 && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie === '' && afterPage.sawCookieHeader === '' && afterPage.ls === null && afterPage.db === false,
+        'Netflix data is kept across a browser restart (live): seeded netflix.com cookie, localStorage item and IndexedDB entry stay and no startup cleanup flag is written',
+        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && beforeRestart.legacyFlag === null && flagAfter === null && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => cookiesAfter.includes(n)) && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie.includes('vf_netflix_js=seedjs') && afterPage.sawCookieHeader.includes('vf_netflix_cookie=seed1') && afterPage.sawCookieHeader.includes('vf_netflix_js=seedjs') && afterPage.ls === 'seed-ls' && afterPage.db === true,
         JSON.stringify(nfResult).slice(0, 500)
       );
 

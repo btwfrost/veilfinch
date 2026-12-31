@@ -1,4 +1,4 @@
-VEILFINCH 0.4.5 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.6 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.5.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.6.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -177,7 +177,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.5 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.6 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -229,7 +229,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   streaming account were not measured.
   Widevine DRM is switched on and works in our tests:
   the engine downloaded the Widevine component on demand (version 4.10.3112.0) and
-  played an encrypted Shaka Player demo stream (license acquired, 6.82 s, 164 frames; built 0.4.5 engine, CDM 4.10.3112.0).
+  played an encrypted Shaka Player demo stream (license acquired, 6.82 s, 164 frames; built 0.4.6 engine, CDM 4.10.3112.0).
 - Streaming sites such as Netflix: LibreWolf turns Resist Fingerprinting (RFP) on.
   RFP makes the browser report rounded screen sizes, a fake timezone and blocked
   APIs, and streaming sites then reject the session ("session expired", automatic
@@ -462,12 +462,31 @@ UPGRADE NOTES (read first)
   after that.
 - Widevine: the 180 s wait and 120 s retry belong only to the test script
   scripts\verify-drm-play.mjs. Normal startup does not wait for Widevine.
-- Netflix: the first start after 0.4.5 clears netflix.com cookies, site storage,
-  service workers and cached files once more. Sign in once after updating.
+- Netflix: 0.4.6 stops the automatic Netflix cleanup. Veilfinch Start no longer
+  has a background script that deletes netflix.com cookies, site data or cache
+  after an update. If 0.4.5 already signed you out once, sign in one last time;
+  later updates keep your session. netflix.com stays a trusted site for uBlock
+  Origin. Real account sign-in and playback are still not tested here (no
+  account is used).
 - Firefox import: Settings > General > Import browser data > Firefox. Real
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.6
+---------------------
+- Netflix no longer logs you out after an update. The bundled background
+  script (netflix-refresh.js) deleted netflix.com cookies, site data, service
+  workers and cached files once after every version update. That forced sign-out
+  after each update and looked like a logout on refresh. Veilfinch Start has no
+  background script now and never clears Netflix data automatically. Use
+  "Forget this site" or Settings > Privacy & Security when you want to clear it
+  by hand. netflix.com stays a trusted site for uBlock Origin, so Netflix's log
+  endpoints are not blocked. Real account sign-in, refresh and playback are
+  still not tested here (no account is used).
+- The automated check seeds a synthetic netflix.com cookie, a localStorage item
+  and an IndexedDB entry (no Netflix account, no real cookies), restarts the
+  browser and confirms that all three stay and no cleanup flag is written.
 
 WHAT IS NEW IN 0.4.5
 ---------------------
@@ -685,5 +704,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.5 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.6 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

@@ -11,7 +11,7 @@ const STEPS = [
   {
     icon: ShieldCheck,
     title: 'Bring your bookmarks.',
-    body: 'In Veilfinch open the menu (≡) > Settings > General > Import browser data, pick Chrome, Edge or Firefox and click Import. Checked in 0.4.5: Chrome brings bookmarks and history, Edge brings favorites and history, Firefox brings bookmarks, history and form history. Firefox passwords, cookies and open tabs are not imported; Chrome passwords come through Chrome’s own CSV export, not directly.',
+    body: 'In Veilfinch open the menu (≡) > Settings > General > Import browser data, pick Chrome, Edge or Firefox and click Import. Checked in 0.4.6: Chrome brings bookmarks and history, Edge brings favorites and history, Firefox brings bookmarks, history and form history. Firefox passwords, cookies and open tabs are not imported; Chrome passwords come through Chrome’s own CSV export, not directly.',
   },
   {
     icon: Check,

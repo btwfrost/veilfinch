@@ -18,14 +18,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.5) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.6) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `ff8116a56b181e38c39fdadb0533368fc3d9f9f98490bbca90ab347cb69fd7c6` |
-| `Veilfinch-Portable.zip` | `eba0271bf48717e941aae2b42f45a8c5f7d95e78714fbcffee2eb771024ba48c` |
-| `Veilfinch-Update.zip` | `a8594d34aa59ab7af766417981deec1110ac9420d539a5b3eec1dfde2b858292` |
+| `Veilfinch-Setup.exe` | `5f7b755567ce06fbc1c07333d3c9be48472311ae4d25ee8bf11ea771a5933e01` |
+| `Veilfinch-Portable.zip` | `50a2e75ef9b1dd4aadfded34be815a8cefb098514d25c7f92de7570da0c07905` |
+| `Veilfinch-Update.zip` | `4f94592ed93a0823d95830d230e16f265747c84f72b93fc0e1be888f6a5c170e` |
 
 ## Upgrade notes (read first)
 
@@ -39,11 +39,11 @@ these SHA-256 checksums:
   separate test script `scripts/verify-drm-play.mjs`. Normal Veilfinch startup
   does not wait for Widevine. If a stream needs the CDM, Firefox downloads it
   in the background as usual.
-- **Netflix after 0.4.5:** the first start after updating clears `netflix.com`
-  cookies, site storage, service workers and cached files once more, so sign
-  in to Netflix once after updating. `netflix.com` is already a trusted site
-  for uBlock Origin since 0.4.4. Real account sign-in and playback are still
-  not tested here (no account is used).
+- **Netflix after 0.4.6:** Veilfinch no longer clears `netflix.com` cookies,
+  site data or cache on update or startup. Profiles that already ran 0.4.5 had
+  one cleanup at that update; sign in once if needed. Later updates keep the
+  session. `netflix.com` stays a trusted site for uBlock Origin. Real account
+  sign-in, refresh and playback are still not tested here (no account is used).
 - **Firefox bookmarks import:** open **Settings > General > Import browser
   data**, choose **Firefox** and pick your Firefox profile. 0.4.5 fixes profile
   discovery for real Windows `profiles.ini` files. The wizard merges bookmarks,
@@ -55,6 +55,24 @@ these SHA-256 checksums:
   themes > the add-on > Run in Private Windows > Allow**, reload a Private page
   that was already open once. Its button may be in the Extensions
   (puzzle-piece) menu until you pin it.
+
+## What is new in 0.4.6
+
+- **Netflix sessions survive updates.** Veilfinch Start shipped a background
+  cleanup script (`netflix-refresh.js`) that deleted `netflix.com` cookies,
+  localStorage, IndexedDB, service workers, cache and plugin data once after
+  every version update. Its flag value was the app version, so each update ran
+  the cleanup again. That forced a sign-out after each update and could look
+  like a logout on refresh. The script and the background entry are removed:
+  Veilfinch never clears Netflix data on update or startup. `netflix.com`
+  remains a trusted site for uBlock Origin, so Netflix log endpoints stay
+  allowed. Clear data by hand with **Forget this site** or **Settings > Privacy
+  & Security**. Real account sign-in, refresh and playback are still not tested
+  here (no account is used).
+- **Netflix data kept check.** `scripts/verify-gecko.mjs` seeds a synthetic
+  `netflix.com` cookie, a localStorage item and an IndexedDB entry (no Netflix
+  account, no real cookies), restarts the browser and checks that all three
+  stay and that no cleanup flag is written.
 
 ## What is new in 0.4.5
 
@@ -996,7 +1014,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.5.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.6.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -1060,7 +1078,7 @@ Ctrl+Shift+Delete.
   Widevine CDM on demand (4.10.3112.0, about 5 s) and `com.widevine.alpha` is
   granted. The playback probe (`scripts/verify-drm-play.mjs`) played an
   encrypted Shaka Player demo stream (`sintel-widevine`) for 6.82 s (164
-  frames, 1024x436) with a license on the built 0.4.5 engine (CDM 4.10.3112.0).
+  frames, 1024x436) with a license on the built 0.4.6 engine (CDM 4.10.3112.0).
   The 180 s / 120 s wait is only in this test probe, not normal startup. WebDriver
   automation cannot test the download because geckodriver forces
   `media.gmp-manager.updateEnabled=false` (stock Firefox fails the same way).
@@ -1177,14 +1195,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.4.5",
+  "version": "0.4.6",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.4.5). The manifest must
+- The launcher compares `version` with its own version (0.4.6). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1316,7 +1334,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.5.exe`) and packs `Veilfinch-Portable-0.4.5.zip` into
+`Veilfinch-Setup-0.4.6.exe`) and packs `Veilfinch-Portable-0.4.6.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -1324,7 +1342,7 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 160 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper/progress + lock/restart + late-helper/marker guard + legacy ClearURLs profile cleanup (once, user-installed copy stays) + stale XPI cleanup + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window, idcac Private-window request blocking)
+node scripts/verify-gecko.mjs            # 160 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper/progress + lock/restart + late-helper/marker guard + legacy ClearURLs profile cleanup (once, user-installed copy stays) + stale XPI cleanup + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window, idcac Private-window request blocking, Netflix data kept across restart with no automatic cleanup)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
 node scripts/verify-import.mjs           # 34 checks (import wizard end to end: Chrome, Edge, Firefox with real profiles.ini paths, HTML bookmarks + start page)
 node scripts/verify-installer.mjs        # 9 checks (Setup self-check, corrupt copy, running/locked target, clean install, reinstall, synthetic 0.4.3 upgrade)

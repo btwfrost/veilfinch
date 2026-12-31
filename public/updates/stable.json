@@ -1,6 +1,6 @@
 {
-  "version": "0.4.5",
+  "version": "0.4.6",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "a8594d34aa59ab7af766417981deec1110ac9420d539a5b3eec1dfde2b858292",
-  "notes": "Veilfinch 0.4.5 fixes Firefox import, HTML bookmark import and update status. Settings > Import browser data now finds Firefox profiles again: real Windows profiles.ini files use forward-slash paths, which the importer rejected. Bookmarks imported from an HTML file appear on the start page at once. Any add-on allowed in Private Windows runs there; the check now proves a real cookie-banner script is blocked in a Private window. Check for Updates ignores a status left by an earlier check. Setup now has an upgrade test over a synthetic 0.4.3 folder. If Check for Updates on 0.4.3 gets stuck, run the 0.4.4 or newer Setup once by hand; your Profiles and updates stay. The 180 s Widevine wait is only the separate test probe, not normal startup. This update clears netflix.com cookies and site data once more, so sign in to Netflix again once (real account sign-in is still not tested here). Still unsigned; no independent audit yet. Includes 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11."
+  "sha256": "4f94592ed93a0823d95830d230e16f265747c84f72b93fc0e1be888f6a5c170e",
+  "notes": "Veilfinch 0.4.6 stops the automatic Netflix cookie cleanup. Veilfinch no longer deletes netflix.com cookies, site data or cache during startup after an update; those cleanups caused a forced sign-out after each update and could look like a logout on refresh. netflix.com stays a trusted site for uBlock Origin. If Netflix shows a stale error, clear it by hand with Forget this site or Settings > Privacy & Security. Real Netflix sign-in, refresh and playback are still not tested here (no account is used)."
 }
