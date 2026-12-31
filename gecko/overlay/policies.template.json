@@ -88,8 +88,8 @@
         "OverridePostUpdatePage": "",
         "SkipTermsOfUse": true,
         "SupportMenu": {
-            "Title": "Veilfinch prototype notes",
-            "URL": "https://veilfinch.com/"
+            "Title": "Veilfinch changes and help",
+            "URL": "https://veilfinch.com/changelog.html"
         },
         "UserMessaging": {
             "UrlbarInterventions": false,

@@ -226,8 +226,8 @@ export function Features() {
               <p>
                 Veilfinch runs the Firefox 162 engine, so add-ons from addons.mozilla.org install
                 the same way as in Firefox. uBlock Origin is bundled and runs in normal and
-                Private windows; add, remove or manage others. Other add-ons can also run in
-                Private windows when their Allow in Private Windows option is on. Chrome extensions do not run.
+                Private windows; add, remove or manage others. Other add-ons run in Private windows too, as in Firefox; the Run in Private
+                Windows switch on the add-on can turn one off. Chrome extensions do not run.
               </p>
 
               <div className="perm-demo" aria-hidden="true">
@@ -303,7 +303,7 @@ export function Features() {
           </ul>
         </Reveal>
         <p className="roadmap-line">
-          <b>Roadmap:</b> encrypted bookmark sync, code signing and an independent security audit
+          <b>Roadmap:</b> code signing and an independent security audit
           before version 1.0. Next: more DRM service tests and wider speed tests.
         </p>
       </div>
@@ -389,7 +389,7 @@ const VF_WINS = [
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
   'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome, Edge and Firefox.',
   'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
-  'Encrypted DNS, HTTPS-Only, fingerprinting protection and Veilfinch branding everywhere — no ad business, no account.',
+  'Encrypted DNS, HTTPS-Only, fingerprinting protection and Veilfinch branding everywhere — no ad business, no Veilfinch account.',
 ];
 
 const BIG_WINS = [
@@ -527,7 +527,7 @@ const PRIVACY_CARDS = [
     number: '01',
     icon: EyeOff,
     title: 'Never collected',
-    body: 'Veilfinch adds no analytics, no account and no usage tracking. Mozilla telemetry, studies, Firefox Accounts and Sync are off. Your searches and the pages you open are not sent to us.',
+    body: 'Veilfinch adds no analytics, no account and no usage tracking. Mozilla telemetry and studies are off. Firefox Account and Sync are available in Settings but stay off until you sign in with a Mozilla account. Your searches and the pages you open are not sent to us.',
   },
   {
     number: '02',
@@ -539,7 +539,7 @@ const PRIVACY_CARDS = [
     number: '03',
     icon: Eraser,
     title: 'Private leaves nothing',
-    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Add-ons you install yourself (for example a cookie-banner blocker) are off in Private windows until you allow them: tick the box in the install prompt, or open Add-ons and themes > the add-on > Run in Private Windows > Allow.',
+    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Add-ons you install yourself (for example a cookie-banner blocker) run in Private windows too, as in Firefox. To stop one in Private windows, open Add-ons and themes > the add-on > Run in Private Windows > Don\'t Allow.',
   },
 ];
 
@@ -675,7 +675,7 @@ const FAQS = [
   },
   {
     q: 'What is the difference between normal and Private windows?',
-    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons run there only after you allow them (Run in Private Windows > Allow in Add-ons and themes, or the box in the install prompt). Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
+    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons you install run there too, and you can turn one off with Run in Private Windows > Don\'t Allow in Add-ons and themes. Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
   },
   {
     q: 'Can I import my bookmarks and history from Chrome, Edge or Firefox?',
@@ -699,7 +699,7 @@ const FAQS = [
   },
   {
     q: 'What data does Veilfinch keep?',
-    a: 'It depends on the window. Normal windows keep history, cookies, site logins, saved passwords, bookmarks and settings on your PC in the profile folder, and keep them until you delete them or use Clear browsing data. Private windows keep no history, search history or cookies after they close. Firefox Accounts, Mozilla Sync, telemetry and studies are off, and Veilfinch adds no analytics of its own. The update check sends only a request to veilfinch.com; DNS queries go to Quad9 through DNS-over-HTTPS by default.',
+    a: 'It depends on the window. Normal windows keep history, cookies, site logins, saved passwords, bookmarks and settings on your PC in the profile folder, and keep them until you delete them or use Clear browsing data. Private windows keep no history, search history or cookies after they close. Telemetry and studies are off. Firefox Account and Sync stay off unless you sign in under Settings > Account and sync; then bookmarks, passwords and other data sync through Mozilla servers. Veilfinch adds no analytics of its own. The update check sends only a request to veilfinch.com; DNS queries go to Quad9 through DNS-over-HTTPS by default.',
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',

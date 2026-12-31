@@ -1,4 +1,4 @@
-# Builds the Veilfinch 0.4.6 "Firefox engine" prototype:
+# Builds the Veilfinch 0.4.7 "Firefox engine" prototype:
 #   - downloads the official LibreWolf portable ZIP (verified with the upstream SHA-256),
 #     the signed AMO add-on uBlock Origin, and the test dependencies used
 #     by scripts/verify-gecko.mjs (geckodriver + two CC0 sample videos)
@@ -17,7 +17,7 @@
 
 param(
     [string]$EngineVersion = "162.0.1-1",
-    [string]$AppVersion = "0.4.6",
+    [string]$AppVersion = "0.4.7",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,
@@ -197,7 +197,26 @@ $launcherManifest = @"
 if ($LASTEXITCODE -ne 0) { throw "xul.dll identity patch failed." }
 
 Write-Host "== 4/11 Add Veilfinch preferences and extensions"
-Add-Content -Path (Join-Path $engine "librewolf.cfg") -Value (Get-Content (Join-Path $gecko "overlay\veilfinch.cfg") -Raw -Encoding UTF8) -Encoding UTF8
+# 0.4.7: the LibreWolf base rewrites its site-compatibility, DRM and
+# clear-on-exit prefs as user prefs (pref() = set on every start), which stops
+# the Settings switches from sticking. Keep the same values as defaults
+# (defaultPref) instead, so a choice made in Settings or about:config wins.
+$baseCfgPath = Join-Path $engine "librewolf.cfg"
+$userChoicePrefs = @(
+  'browser\.contentblocking\.category', 'privacy\.history\.custom',
+  'privacy\.sanitize\.sanitizeOnShutdown', 'privacy\.clearOnShutdown_v2\.\w+',
+  'network\.cookie\.lifetimePolicy', 'librewolf\.webgl\.prompt',
+  'network\.http\.referer\.XOriginTrimmingPolicy', 'beacon\.enabled',
+  'network\.http\.prompt-temp-redirect', 'network\.auth\.subresource-http-auth-allow',
+  'media\.eme\.enabled', 'media\.gmp-widevinecdm\.enabled',
+  'media\.gmp-manager\.updateEnabled', 'media\.eme\.require-app-approval',
+  'media\.hardware-video-decoding\.enabled',
+  'browser\.sessionstore\.resume_from_crash'
+)
+$baseCfg = [IO.File]::ReadAllText($baseCfgPath)
+$baseCfg = [regex]::Replace($baseCfg, '(?m)^pref\("(' + ($userChoicePrefs -join '|') + ')",', 'defaultPref("$1",')
+[IO.File]::WriteAllText($baseCfgPath, $baseCfg, (New-Object Text.UTF8Encoding($false)))
+Add-Content -Path $baseCfgPath -Value (Get-Content (Join-Path $gecko "overlay\veilfinch.cfg") -Raw -Encoding UTF8) -Encoding UTF8
 
 $extDir = Join-Path $engine "distribution\veilfinch\extensions"
 New-Item -ItemType Directory -Path $extDir -Force | Out-Null

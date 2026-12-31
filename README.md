@@ -18,14 +18,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.6) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.7) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `25b0caddc91b0e8c946d0abfd680bec5a3897a19c914ff9d279ad1156efeb17c` |
-| `Veilfinch-Portable.zip` | `5043af005b5a5220e44782f5b891fbcb732cb9ea6f7924608f9706a043f74c11` |
-| `Veilfinch-Update.zip` | `95af825ee816740cec2f0df06a59693d18e6e252fcbce137272b398c4e364fb6` |
+| `Veilfinch-Setup.exe` | `422d1cbb6400007b0b093f141a833a4c07f67ceb255514c792442a25b4ce69fc` |
+| `Veilfinch-Portable.zip` | `f1259773f799ee51f13bfdb999645f0dac19b559f5d21133f9a16aef8d439fd9` |
+| `Veilfinch-Update.zip` | `c450284d5ca83358e86197150e8c5bdb23c9ce56f8dbd53315f86d1085e3a08c` |
 
 ## Upgrade notes (read first)
 
@@ -51,10 +51,49 @@ these SHA-256 checksums:
   or open tabs. Bookmarks imported from an HTML file appear on the start page at
   once; in the Library they are under **Bookmarks Menu > Bookmarks bar** (or
   the folder names from the HTML file).
-- **Add-ons in Private windows:** after allowing an add-on in **Add-ons and
-  themes > the add-on > Run in Private Windows > Allow**, reload a Private page
-  that was already open once. Its button may be in the Extensions
-  (puzzle-piece) menu until you pin it.
+- **Add-ons in Private windows:** from 0.4.7 an add-on you install in a normal
+  window also runs in Private windows, with no second download and no box to
+  tick. The **Run in Private Windows** switch in about:addons still works:
+  choose **Don't Allow** to turn the add-on off in Private windows. A Private
+  page that was already open may need a reload. The add-on button may be in
+  the Extensions (puzzle-piece) menu until you pin it.
+- **Firefox Account and Sync:** **Settings > Account and sync** (and the
+  Firefox Account toolbar button) now work with a standard Mozilla account.
+  Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.7
+
+- **Add-ons run in Private windows like Firefox.** A new chrome script
+  (`overlay/veilfinch-private.js`, loaded in `browser.xhtml`) grants
+  `internal:privateBrowsingAllowed` to every user-installed add-on after
+  startup and when an add-on is installed; Firefox applies the change to new
+  Private windows at once. An add-on the user turned off with **Don't Allow**
+  is remembered in the `veilfinch.private.extensions.optedOut` pref and stays
+  off. System, built-in and bundled add-ons are skipped, and so are add-ons
+  whose manifest says `"incognito": "not_allowed"`.
+- **Restart to update no longer closes the browser.** `PrimeProfileIfNeeded`
+  now returns at once when an engine is already running. Before, the launcher
+  started the headless primer against the running browser's profile; the primer
+  attached to that browser and its quit closed the window right after the
+  restart. The old tray icon also exits once the update is applied.
+- **Settings links open real pages.** `app.support.baseURL` points to Mozilla
+  Support again (`https://support.mozilla.org/1/firefox/%VERSION%/%OS%/%LOCALE%/`),
+  `app.update.url.manual`, `app.update.url.details` and the release-notes URLs
+  open `https://veilfinch.com/changelog.html`, the DRM warning link opens
+  `https://support.mozilla.org/kb/enable-drm`, and the Support menu item says
+  "Veilfinch changes and help".
+- **Settings switches stay changed.** The LibreWolf base `librewolf.cfg` wrote
+  several prefs with `pref()` on every start, which overwrote Settings choices
+  (clear on close, tracking protection category, DRM, referrer trimming, WebGL
+  prompt, safe negotiation and others). `build-gecko.ps1` now turns those base
+  lines into `defaultPref()` before it appends `veilfinch.cfg`; all of
+  `veilfinch.cfg` uses `defaultPref()`.
+- **Firefox Account and Sync enabled.** `identity.fxaccounts.enabled` is
+  `true` (default), so Mozilla's Sync works with a standard Firefox Account if
+  the user signs in. Sign-in with a real account was not tested here.
+- **Checks:** verify-gecko covers the config defaults, the new private-window
+  helper and the restart flow; verify-site, verify-installer and
+  verify-update-lib pass for 0.4.7.
 
 ## What is new in 0.4.6
 
@@ -1014,7 +1053,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.6.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.7.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -1078,7 +1117,7 @@ Ctrl+Shift+Delete.
   Widevine CDM on demand (4.10.3112.0, about 5 s) and `com.widevine.alpha` is
   granted. The playback probe (`scripts/verify-drm-play.mjs`) played an
   encrypted Shaka Player demo stream (`sintel-widevine`) for 6.82 s (164
-  frames, 1024x436) with a license on the built 0.4.6 engine (CDM 4.10.3112.0).
+  frames, 1024x436) with a license on the built 0.4.7 engine (CDM 4.10.3112.0).
   The 180 s / 120 s wait is only in this test probe, not normal startup. WebDriver
   automation cannot test the download because geckodriver forces
   `media.gmp-manager.updateEnabled=false` (stock Firefox fails the same way).
@@ -1195,14 +1234,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.4.6",
+  "version": "0.4.7",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.4.6). The manifest must
+- The launcher compares `version` with its own version (0.4.7). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1334,7 +1373,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.6.exe`) and packs `Veilfinch-Portable-0.4.6.zip` into
+`Veilfinch-Setup-0.4.7.exe`) and packs `Veilfinch-Portable-0.4.7.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

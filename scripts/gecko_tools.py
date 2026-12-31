@@ -73,6 +73,12 @@ OPEN_FILES = {
     "chrome/browser/content/browser/veilfinch-open.js": "veilfinch-open.js",
 }
 
+# Private-window add-on helper: browser window script that grants installed
+# add-ons "Run in Private Windows" automatically (0.4.7).
+PRIVATE_FILES = {
+    "chrome/browser/content/browser/veilfinch-private.js": "veilfinch-private.js",
+}
+
 # Veilfinch artwork that replaces LibreWolf/Firefox logos and private-window art.
 OVERLAY_ASSETS = {
     "chrome/browser/content/branding/firefox-wordmark.svg": "brand-wordmark.svg",
@@ -214,6 +220,7 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     prime_files = {}
     update_files = {}
     open_files = {}
+    private_files = {}
     if overlay_dir:
         for entry, file_name in PRIME_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
@@ -224,6 +231,9 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
         for entry, file_name in OPEN_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
                 open_files[entry] = f.read()
+        for entry, file_name in PRIVATE_FILES.items():
+            with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                private_files[entry] = f.read()
 
     # ---- browser/omni.ja: icons, logo SVG, brand.ftl, other UI text, primer ----
     def transform_browser(name, data, existing, stats):
@@ -284,7 +294,7 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             new = _replace_once(
                 new,
                 b'<script src="chrome://browser/content/browser-menubar.js" />',
-                b'<script src="chrome://browser/content/browser-menubar.js" />\n<script src="chrome://browser/content/veilfinch-update-lib.js" />\n<script src="chrome://browser/content/veilfinch-updates.js" />\n<script src="chrome://browser/content/veilfinch-open.js" />',
+                b'<script src="chrome://browser/content/browser-menubar.js" />\n<script src="chrome://browser/content/veilfinch-update-lib.js" />\n<script src="chrome://browser/content/veilfinch-updates.js" />\n<script src="chrome://browser/content/veilfinch-open.js" />\n<script src="chrome://browser/content/veilfinch-private.js" />',
                 "browser.xhtml update script",
             )
             stats["replaced"].append(name)
@@ -360,9 +370,11 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     transform_browser.additions = dict(prime_files)
     transform_browser.additions.update(update_files)
     transform_browser.additions.update(open_files)
+    transform_browser.additions.update(private_files)
     stats = _rewrite_zip(omni_path, transform_browser)
-    replacement_names = set(replacements) | set(prime_files) | set(update_files) | set(open_files)
-    missing = sorted(n for n in replacement_names - set(prime_files) - set(update_files) - set(open_files) if n not in stats["replaced"])
+    added_names = set(prime_files) | set(update_files) | set(open_files) | set(private_files)
+    replacement_names = set(replacements) | added_names
+    missing = sorted(n for n in replacement_names - added_names if n not in stats["replaced"])
     described = ("replaced {brand_files} branding files, {brand_ftl} brand.ftl files, {brand_text} other UI text files, "
                  "{firefox_text} Firefox text files, added {added} new files").format(
         brand_files=len([n for n in stats["replaced"] if n in replacements]),
@@ -523,10 +535,12 @@ def brand_scan(engine_dir):
             t = open(p, encoding="utf-8").read()
             out["theme_css"] = "prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
     names = set(bz.namelist())
-    open_ok = all(entry in names for entry in OPEN_FILES)
+    open_ok = all(entry in names for entry in OPEN_FILES) and all(entry in names for entry in PRIVATE_FILES)
     for entry, marker in (
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-open.js"),
         ("chrome/browser/content/browser/veilfinch-open.js", b"about:preferences#"),
+        ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-private.js"),
+        ("chrome/browser/content/browser/veilfinch-private.js", b"internal:privateBrowsingAllowed"),
     ):
         if entry not in names or marker not in bz.read(entry):
             open_ok = False

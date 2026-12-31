@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.6.0")]
-[assembly: AssemblyVersion("0.4.6.0")]
-[assembly: AssemblyInformationalVersion("0.4.6 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.7.0")]
+[assembly: AssemblyVersion("0.4.7.0")]
+[assembly: AssemblyInformationalVersion("0.4.7 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.6";
+        internal const string AppVersion = "0.4.7";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -155,7 +155,7 @@ namespace Veilfinch
             // the Veilfinch start page and no LibreWolf first-run tabs. Existing profiles
             // from 0.3.7 or earlier run it once more to uninstall the old ClearURLs add-on
             // (only when no engine is running: the primer needs the profile to itself).
-            PrimeProfileIfNeeded(engineExe, engineDir, profileDir, !engineRunning);
+            PrimeProfileIfNeeded(engineExe, engineDir, profileDir, engineRunning);
             // The hidden primer is an engine process too: wait until every engine process
             // has ended before the visible browser starts on the same profile.
             WaitForNoEngine(engineDir, 10000);
@@ -724,11 +724,24 @@ namespace Veilfinch
             };
             laterItem.Click += onLater;
 
+            bool superseded = false;
             System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
             timer.Interval = 1500;
             timer.Tick += delegate
             {
-                if (IsEngineRunning(engineDir)) return;
+                if (IsEngineRunning(engineDir))
+                {
+                    // 0.4.7: the pending update was applied by the restart helper and the
+                    // browser runs again; the new launcher owns this session now. Remove
+                    // this old tray so it cannot offer a stale "Restart to update".
+                    if (ReadPendingNewerVersion(appDir) == null)
+                    {
+                        superseded = true;
+                        tray.Visible = false;
+                        Application.ExitThread();
+                    }
+                    return;
+                }
                 // The browser closed on its own while the update was ready. Apply the
                 // update now and do not reopen the browser; nothing is closed here.
                 tray.Visible = false;
@@ -757,7 +770,7 @@ namespace Veilfinch
                 // (if it is still closing), apply the update and start Veilfinch again.
                 StartLauncherHelper(appDir, "--restart-to-update");
             }
-            else
+            else if (!superseded)
             {
                 // The browser was closed by the user: only apply the update. The next
                 // start uses the updated files (or the old ones if applying failed).
@@ -1682,14 +1695,19 @@ namespace Veilfinch
         // as soon as the bundled add-ons are active. Runs on the first start, and once
         // more for old profiles that still have the bundled ClearURLs add-on (the primer
         // uninstalls it with the browser's AddonManager).
-        private static void PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool allowLegacyCleanup)
+        private static void PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool engineRunning)
         {
             // Done only when the add-ons file exists AND prefs.js has the start-page UUID.
             // If a previous primer was killed part-way, the next start primes again.
             bool prepared = File.Exists(Path.Combine(profileDir, "extensions.json")) &&
                 ReadStartPageUuid(Path.Combine(profileDir, "prefs.js")) != null;
-            bool legacyAddon = allowLegacyCleanup && ProfileHasLegacyClearUrls(profileDir);
+            bool legacyAddon = !engineRunning && ProfileHasLegacyClearUrls(profileDir);
             if (prepared && !legacyAddon) return;
+            // 0.4.7: never start the headless primer while a Veilfinch engine is running.
+            // The primer attaches to that browser (same profile) and its quit closes it,
+            // which is what made the browser open and close right after Restart to update.
+            // A running browser prepares the profile itself; the next clean start primes.
+            if (engineRunning) return;
 
             try
             {

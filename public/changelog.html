@@ -46,6 +46,19 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-7">
+        <h2>0.4.7</h2>
+        <p class="meta">31 December 2026 · Add-ons in Private windows, restart fix, working settings, real help links, Firefox Account and Sync</p>
+        <ul>
+          <li><b>Add-ons run in Private windows:</b> an add-on you install in a normal window now also runs in Private windows without a second download. The <i>Run in Private Windows</i> switch in about:addons still works: switch it off for an add-on and Veilfinch keeps it off.</li>
+          <li><b>Restart to update no longer closes the browser:</b> the launcher no longer starts the headless profile primer while a Veilfinch engine is running. That primer attached to the running browser and its quit closed it right after the restart. The old tray icon also goes away once the update is applied.</li>
+          <li><b>Help and support links open real pages:</b> Help links use Mozilla Support again; update notes, "What's new" and the Help menu item open <a href="/changelog.html">veilfinch.com/changelog.html</a>; the DRM info link opens Mozilla's DRM help page.</li>
+          <li><b>Settings stick:</b> the LibreWolf base set several prefs as user prefs on every start, which undid Settings changes (clear history on close, tracking protection level, DRM, referrer and WebGL switches). The build turns those into defaults, so a switch you change in Settings or about:config stays changed.</li>
+          <li><b>Firefox Account and Sync available:</b> Settings &gt; Sync now works with a standard Mozilla account (Firefox Account). Nothing syncs until you sign in; telemetry stays off.</li>
+          <li><b>Checks:</b> <code>scripts/verify-gecko.mjs</code> checks the config defaults, the new private-window helper and the restart flow; <code>verify-site.mjs</code>, <code>verify-installer.mjs</code> and <code>verify-update-lib.mjs</code> check the site, Setup and updater.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-6">
         <h2>0.4.6</h2>
         <p class="meta">31 December 2026 · Netflix session kept across updates, no automatic cookie cleanup</p>

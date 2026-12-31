@@ -639,7 +639,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.6/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.7/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -697,7 +697,7 @@ try {
     `privateClass=${startUi.privateMarked}, badgeHidden=${startUi.badgeHidden}`
   );
 
-  // 0.4.6: no startup Netflix cleanup. A fresh profile must not have the old cleanup flag.
+  // 0.4.7: no startup Netflix cleanup. A fresh profile must not have the old cleanup flag.
   let legacyNetflixFlag = 'not checked';
   for (let i = 0; i < 6; i++) {
     legacyNetflixFlag = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixRefresh"); return (r && r["veilfinch.start.netflixRefresh"]) || null; } catch (e) { return "error: " + e; }');
@@ -1066,7 +1066,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.6"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.7"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1105,7 +1105,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.6/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.7/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1142,8 +1142,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.6/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.6/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.7/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.7/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1319,7 +1319,7 @@ try {
     importPolicyOk && migFound.length === 3,
     `DisableProfileImport=${importPolicyOk ? 'false' : 'missing'}, migrators found: ${migFound.length}/3`
   );
-  check('No Firefox account, telemetry or studies', prefs.fxAccounts === false && prefs.telemetryUpload === false && prefs.studies === false, '');
+  check('Firefox account / Sync available, telemetry and studies off', prefs.fxAccounts === true && prefs.telemetryUpload === false && prefs.studies === false, '');
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
   const ua = await asyncEval('return navigator.userAgent;');
@@ -1329,34 +1329,34 @@ try {
    * (WebDriver forces the same prefs to false on its default branch while a test
    * session runs, so the effective product defaults are read from the config.) */
   const cfgText = readFileSync(join(STAGE, 'engine', 'librewolf.cfg'), 'utf8');
-  // Prefs that protect saved data in normal windows are set as user prefs on every start
-  // (kind 'pref'), so an old profile cannot keep clearing cookies/history on exit.
+  // Since 0.4.7 every one of these is a default (kind 'defaultPref'): the build turns the
+  // LibreWolf base's pref() lines into defaultPref too, so Settings switches stick.
   const cfgExpect = [
     ['signon.rememberSignons', 'true'],
     ['signon.autofillForms', 'true'],
     ['extensions.formautofill.addresses.enabled', 'true'],
     ['extensions.formautofill.creditCards.enabled', 'true'],
-    ['media.eme.enabled', 'true', 'pref'],
-    ['media.gmp-widevinecdm.enabled', 'true', 'pref'],
-    ['media.gmp-manager.updateEnabled', 'true', 'pref'],
-    ['media.eme.require-app-approval', 'false', 'pref'],
+    ['media.eme.enabled', 'true', 'defaultPref'],
+    ['media.gmp-widevinecdm.enabled', 'true', 'defaultPref'],
+    ['media.gmp-manager.updateEnabled', 'true', 'defaultPref'],
+    ['media.eme.require-app-approval', 'false', 'defaultPref'],
     ['media.gmp-widevinecdm.allow-chromium-update', 'true'],
     ['media.autoplay.default', '0'],
-    ['media.hardware-video-decoding.enabled', 'true', 'pref'],
+    ['media.hardware-video-decoding.enabled', 'true', 'defaultPref'],
     ['media.memory_cache_max_size', '262144'],
     ['browser.newtab.preload', 'false'],
     ['xpinstall.signatures.required', 'false'],
     ['privacy.resistFingerprinting', 'false'],
-    ['librewolf.webgl.prompt', 'false', 'pref'],
-    ['browser.contentblocking.category', '"standard"', 'pref'],
-    ['privacy.history.custom', 'false', 'pref'],
+    ['librewolf.webgl.prompt', 'false', 'defaultPref'],
+    ['browser.contentblocking.category', '"standard"', 'defaultPref'],
+    ['privacy.history.custom', 'false', 'defaultPref'],
     ['privacy.globalprivacycontrol.enabled', 'false'],
     ['privacy.globalprivacycontrol.pbmode.enabled', 'true'],
     ['network.trr.useGET', 'true'],
-    ['network.http.referer.XOriginTrimmingPolicy', '0', 'pref'],
-    ['beacon.enabled', 'true', 'pref'],
-    ['network.http.prompt-temp-redirect', 'false', 'pref'],
-    ['network.auth.subresource-http-auth-allow', '2', 'pref'],
+    ['network.http.referer.XOriginTrimmingPolicy', '0', 'defaultPref'],
+    ['beacon.enabled', 'true', 'defaultPref'],
+    ['network.http.prompt-temp-redirect', 'false', 'defaultPref'],
+    ['network.auth.subresource-http-auth-allow', '2', 'defaultPref'],
     ['network.cookie.cookieBehavior.optInPartitioning', 'false'],
     ['network.cookie.cookieBehavior.optInPartitioning.pbmode', 'false'],
     ['security.tls.enable_mlkem1024', 'false'],
@@ -1364,15 +1364,15 @@ try {
     ['network.dns.preferIPv6', 'false'],
     ['network.http.max-persistent-connections-per-server', '6'],
     ['privacy.trackingprotection.allow_list.convenience.enabled', 'true'],
-    ['privacy.sanitize.sanitizeOnShutdown', 'false', 'pref'],
-    ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false', 'pref'],
-    ['privacy.clearOnShutdown_v2.cookiesAndStorage', 'false', 'pref'],
-    ['privacy.clearOnShutdown_v2.historyFormDataAndDownloads', 'false', 'pref'],
-    ['privacy.clearOnShutdown_v2.cache', 'false', 'pref'],
-    ['privacy.clearOnShutdown_v2.siteSettings', 'false', 'pref'],
-    ['privacy.clearOnShutdown_v2.formdata', 'false', 'pref'],
-    ['network.cookie.lifetimePolicy', '0', 'pref'],
-    ['browser.sessionstore.resume_from_crash', 'true', 'pref'],
+    ['privacy.sanitize.sanitizeOnShutdown', 'false', 'defaultPref'],
+    ['privacy.clearOnShutdown_v2.browsingHistoryAndDownloads', 'false', 'defaultPref'],
+    ['privacy.clearOnShutdown_v2.cookiesAndStorage', 'false', 'defaultPref'],
+    ['privacy.clearOnShutdown_v2.historyFormDataAndDownloads', 'false', 'defaultPref'],
+    ['privacy.clearOnShutdown_v2.cache', 'false', 'defaultPref'],
+    ['privacy.clearOnShutdown_v2.siteSettings', 'false', 'defaultPref'],
+    ['privacy.clearOnShutdown_v2.formdata', 'false', 'defaultPref'],
+    ['network.cookie.lifetimePolicy', '0', 'defaultPref'],
+    ['browser.sessionstore.resume_from_crash', 'true', 'defaultPref'],
     ['browser.privatebrowsing.autostart', 'false'],
     ['browser.sessionstore.privacy_level', '0'],
     ['browser.privacySegmentation.createdShortcut', 'true'],
@@ -1386,7 +1386,11 @@ try {
     ['browser.cache.disk.enable', 'true'],
     ['browser.cache.disk.capacity', '512000'],
     ['browser.sessionstore.interval', '60000'],
-    ['app.support.baseURL', '"https://veilfinch.com/"'],
+    ['app.support.baseURL', '"https://support.mozilla.org/1/firefox/%VERSION%/%OS%/%LOCALE%/"'],
+    ['app.update.url.manual', '"https://veilfinch.com/changelog.html"'],
+    ['app.releaseNotesURL', '"https://veilfinch.com/changelog.html"'],
+    ['librewolf.eme.warning.infoURL', '"https://support.mozilla.org/kb/enable-drm"'],
+    ['identity.fxaccounts.enabled', 'true'],
   ];
   const cfgBad = [];
   for (const [pref, want, kind = 'defaultPref'] of cfgExpect) {
@@ -1956,7 +1960,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.6', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.7', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2008,7 +2012,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.6', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.7', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2177,7 +2181,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.6',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.7',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2283,7 +2287,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.6' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.7' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2303,7 +2307,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.6',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.7',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2875,9 +2879,10 @@ try {
   }
 
   /* 12c2. Generic user-installed extension (not a cookie add-on and not in Veilfinch's
-   * policy): pack a small unsigned XPI, install it as a normal add-on, allow it in
-   * Private windows with the real about:addons Allow click, then open a real Private
-   * window and check that its content script runs. Also check the choice after restart. */
+   * policy): pack a small unsigned XPI, install it as a normal add-on, check that
+   * veilfinch-private.js allows it in Private windows at once (0.4.7), then open a
+   * real Private window and check that its content script runs. Also check the
+   * about:addons Don't Allow / Allow switch and the choice after restart. */
   try {
     const GP_ID = 'generic-probe@veilfinch.test';
     const gpDir = mkdtempSync(join(tmpdir(), 'vf-verify-generic-pb-'));
@@ -2919,10 +2924,10 @@ try {
         file.initWithPath(__a[0]);
         try { const install = await AddonManager.getInstallForFile(file); await install.install(); } catch (e) { return { error: String((e && e.message) || e) }; }
         let a = null;
-        for (let i = 0; i < 50; i++) { a = await AddonManager.getAddonByID(ID); if (a && a.isActive) break; await new Promise((r) => setTimeout(r, 250)); }
-        const p = WebExtensionPolicy.getByID(ID);
-        return { installed: !!a, active: a ? a.isActive : false, temporary: a ? a.temporarilyInstalled : null, allowed: p ? p.privateBrowsingAllowed : null };`, [gpXpi]);
-      check('Generic user-installed extension: synthetic XPI installs as a normal (not temporary) add-on and is off in Private windows by default', gpPrep.status === 0 && installed.installed === true && installed.active === true && installed.temporary === false && installed.allowed === false, JSON.stringify(installed));
+        let allowed = null;
+        for (let i = 0; i < 60; i++) { a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); allowed = p ? p.privateBrowsingAllowed : null; if (a && a.isActive && allowed === true) break; await new Promise((r) => setTimeout(r, 250)); }
+        return { installed: !!a, active: a ? a.isActive : false, temporary: a ? a.temporarilyInstalled : null, allowed };`, [gpXpi]);
+      check('Generic user-installed extension: synthetic XPI installs as a normal (not temporary) add-on and is allowed in Private windows at once without ticking anything', gpPrep.status === 0 && installed.installed === true && installed.active === true && installed.temporary === false && installed.allowed === true, JSON.stringify(installed));
       const enabled = await gpEval(gpSess, `
         const main = Services.wm.getMostRecentWindow("navigator:browser");
         const tab = main.gBrowser.addTab("about:addons", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
@@ -2937,12 +2942,15 @@ try {
         if (!f || !f.row || !f.allow || !f.deny) return { error: "Run in Private Windows row not found" };
         const visible = !f.row.hidden && f.row.getClientRects().length > 0;
         const before = { allow: f.allow.checked, deny: f.deny.checked };
-        f.allow.click();
-        let allowed = null;
-        for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 250)); const p = WebExtensionPolicy.getByID(ID); allowed = p ? p.privateBrowsingAllowed : null; if (allowed === true) break; }
+        const waitFor = async (want) => { let got = null; for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 250)); const p = WebExtensionPolicy.getByID(ID); got = p ? p.privateBrowsingAllowed : null; if (got === want) break; } return got; };
+        f.deny.click();
+        const off = await waitFor(false);
+        const f2 = find();
+        if (f2.allow) f2.allow.click();
+        const on = await waitFor(true);
         try { main.gBrowser.removeTab(tab); } catch (e) {}
-        return { visible, before, allowed };`);
-      check('Generic user-installed extension: clicking Allow for Run in Private Windows on about:addons enables it at once', !!enabled && enabled.visible === true && enabled.before && enabled.before.allow === false && enabled.before.deny === true && enabled.allowed === true, JSON.stringify(enabled).slice(0, 220));
+        return { visible, before, off, on };`);
+      check('Generic user-installed extension: the about:addons Run in Private Windows switch shows Allow, and Don\'t Allow then Allow still switches it off and on', !!enabled && enabled.visible === true && enabled.before && enabled.before.allow === true && enabled.before.deny === false && enabled.off === false && enabled.on === true, JSON.stringify(enabled).slice(0, 220));
       // Open a real Private window and load the local probe page there.
       await wd('POST', `/session/${gpSess}/moz/context`, { context: 'chrome' });
       const mainHandle = (await wd('GET', `/session/${gpSess}/window/handles`))[0];
@@ -2983,7 +2991,7 @@ try {
     check('Generic user add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
-  /* 12d. Netflix data is never cleared automatically (0.4.6): seed a synthetic netflix.com
+  /* 12d. Netflix data is never cleared automatically (0.4.7): seed a synthetic netflix.com
    * cookie, a localStorage item and an IndexedDB database through a local HTTP proxy on the
    * real netflix.com origin (no Netflix account, no real cookies), then close and start the
    * browser again. Veilfinch must keep all three and must not write a cleanup flag. 12e then
@@ -3127,7 +3135,7 @@ try {
       } catch (error) {
         check('Forget this site (live, Private window) check ran', false, String((error && error.message) || error).slice(0, 300));
       }
-      // Close and start the browser again on the same profile. 0.4.6 has no automatic
+      // Close and start the browser again on the same profile. 0.4.7 has no automatic
       // cleanup: the seeded cookie, localStorage item and IndexedDB entry must survive.
       await wd('DELETE', `/session/${sess}`);
       sess = null;

@@ -1,4 +1,4 @@
-VEILFINCH 0.4.6 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.7 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.6.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.7.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -76,18 +76,15 @@ Private windows (Ctrl+Shift+P, or menu > New private window):
   - Saved passwords and bookmarks (stored on this PC) are still available when you
     ask for them; nothing from the Private window is saved back.
   - Add-ons you install yourself: uBlock Origin and Veilfinch Start always run in
-    Private windows. Firefox 138+ keeps every other new add-on out of Private
-    windows until you allow it. In the install prompt tick "Allow this extension
-    to run in private windows", or open menu > Add-ons and themes > the add-on >
-    Run in Private Windows > Allow. The add-on then runs in Private windows at
-    once, also in a window that is already open, and stays allowed after a
-    restart. Checked in 0.3.11 on the real about:addons page (the Allow /
-    Don't Allow controls clicked) with a real addons.mozilla.org add-on: off by
-    default, allowed with one click, active at once in a real Private window,
-    and kept after a restart. If an add-on still seems missing in a Private
-    window that was already open, reload the page once. The icon
-    of a new add-on sits in the Extensions menu (puzzle-piece icon on the
-    toolbar) until you pin it: right-click the icon > Pin to Toolbar.
+    Private windows. Since 0.4.7 every other add-on you install also runs in
+    Private windows at once, as in Firefox: you do not need to download it again
+    in a Private window or tick a box. The Run in Private Windows switch still
+    works: open menu > Add-ons and themes > the add-on > Run in Private Windows
+    and choose Don't Allow to keep that add-on out of Private windows. Veilfinch
+    remembers the choice after a restart. If an add-on still seems missing in a
+    Private window that was already open, reload the page once. The icon of a
+    new add-on sits in the Extensions menu (puzzle-piece icon on the toolbar)
+    until you pin it: right-click the icon > Pin to Toolbar.
   - Checked in 0.4.3 with "I still don't care about cookies" 1.1.9: it runs in a
     real Private window and handles a cookie banner there. The bundled "Forget
     this site" button in a Private window now clears that window's cookies at
@@ -177,7 +174,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.6 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.7 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -229,7 +226,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   streaming account were not measured.
   Widevine DRM is switched on and works in our tests:
   the engine downloaded the Widevine component on demand (version 4.10.3112.0) and
-  played an encrypted Shaka Player demo stream (license acquired, 6.82 s, 164 frames; built 0.4.6 engine, CDM 4.10.3112.0).
+  played an encrypted Shaka Player demo stream (license acquired, 6.82 s, 164 frames; built 0.4.7 engine, CDM 4.10.3112.0).
 - Streaming sites such as Netflix: LibreWolf turns Resist Fingerprinting (RFP) on.
   RFP makes the browser report rounded screen sizes, a fake timezone and blocked
   APIs, and streaming sites then reject the session ("session expired", automatic
@@ -310,7 +307,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   path on 23 December 2026 (the old path returns 404). Versions 0.4.2 to 0.4.5
   cleared netflix.com cookies, site storage, service workers, plugin data and
   the HTTP cache once after an update (the HTTP cache step cleared all sites
-  because Firefox cannot limit it to one host). 0.4.6 removed that automatic
+  because Firefox cannot limit it to one host). 0.4.7 removed that automatic
   cleanup, so your Netflix session stays across updates. If the error still
   appears, clear Netflix by hand with "Forget this site" or Settings > Privacy
   & Security, then sign in once and pick your profile. Profile selection and
@@ -465,7 +462,7 @@ UPGRADE NOTES (read first)
   after that.
 - Widevine: the 180 s wait and 120 s retry belong only to the test script
   scripts\verify-drm-play.mjs. Normal startup does not wait for Widevine.
-- Netflix: 0.4.6 stops the automatic Netflix cleanup. Veilfinch Start no longer
+- Netflix: 0.4.7 stops the automatic Netflix cleanup. Veilfinch Start no longer
   has a background script that deletes netflix.com cookies, site data or cache
   after an update. If 0.4.5 already signed you out once, sign in one last time;
   later updates keep your session. netflix.com stays a trusted site for uBlock
@@ -476,7 +473,7 @@ UPGRADE NOTES (read first)
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
 
-WHAT IS NEW IN 0.4.6
+WHAT IS NEW IN 0.4.7
 ---------------------
 - Netflix no longer logs you out after an update. The bundled background
   script (netflix-refresh.js) deleted netflix.com cookies, site data, service
@@ -707,5 +704,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.6 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.7 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

@@ -1,6 +1,6 @@
 {
-  "version": "0.4.6",
+  "version": "0.4.7",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "95af825ee816740cec2f0df06a59693d18e6e252fcbce137272b398c4e364fb6",
-  "notes": "Veilfinch 0.4.6 stops the automatic Netflix cookie cleanup. Veilfinch no longer deletes netflix.com cookies, site data or cache during startup after an update; those cleanups caused a forced sign-out after each update and could look like a logout on refresh. netflix.com stays a trusted site for uBlock Origin. If Netflix shows a stale error, clear it by hand with Forget this site or Settings > Privacy & Security. Real Netflix sign-in, refresh and playback are still not tested here (no account is used)."
+  "sha256": "c450284d5ca83358e86197150e8c5bdb23c9ce56f8dbd53315f86d1085e3a08c",
+  "notes": "Veilfinch 0.4.7: add-ons you install now run in Private windows too, like Firefox; the Run in Private Windows switch still turns an add-on off if you want. Restart to update no longer closes the browser. Help and support links in Settings open real pages again. Settings switches (clear on close, tracking protection, DRM, referrer, WebGL) now keep the value you choose. Settings > Sync works with a standard Mozilla (Firefox) account; nothing syncs until you sign in. See https://veilfinch.com/changelog.html for the full list."
 }
