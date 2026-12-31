@@ -46,6 +46,20 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-5">
+        <h2>0.4.5</h2>
+        <p class="meta">31 December 2026 · Firefox import paths, HTML bookmarks, Private-window add-ons, update status, Setup upgrade test</p>
+        <ul>
+          <li><b>Firefox import fixed for real Windows PCs:</b> real Firefox <code>profiles.ini</code> files use forward-slash paths such as <code>Path=Profiles/abc.default-release</code>. The importer rejected those paths, so Firefox was missing from <b>Settings &gt; Import browser data</b>. Forward-slash paths, per-profile errors, the <code>Install</code> default profile order and a <code>Profiles</code> folder fallback are handled; opening a copy also includes WAL/SHM sidecars whenever either exists. The import check now uses the real parser.</li>
+          <li><b>HTML bookmark import shows up at once:</b> an open Veilfinch start page now listens for bookmark changes and reloads its list after an HTML import. The check imports a Chrome-style HTML file and confirms both bookmarks are stored and appear without a reload.</li>
+          <li><b>Private-window add-ons checked for real:</b> the real “I still don't care about cookies” add-on, allowed in Private windows, blocks its <code>/cookie/onetrust/</code> cookie-banner script in a real Private window (zero server hits).</li>
+          <li><b>Stale update status fixed:</b> Check for Updates ignores a terminal status written before the click; only a write after the helper starts counts. An active line older than 30 s is still followed while another helper owns the lock. Covered by <code>scripts/verify-update-lib.mjs</code>.</li>
+          <li><b>Setup upgrade test:</b> <code>scripts/verify-installer.mjs</code> upgrades a synthetic 0.4.3 folder to the new build, checks that the launcher, engine, <code>xul.dll</code> and Netflix uBlock policy are replaced, and that <code>Profiles</code> and <code>updates</code> stay untouched. Also covers self-check, corrupt copy, running engine, locked <code>xul.dll</code>, clean install and reinstall.</li>
+          <li><b>Netflix and Widevine:</b> the one-time <code>netflix.com</code> cleanup runs once more after this update (sign in once again; real account sign-in and playback are still not tested here). Widevine demo playback passed on the built engine (CDM 4.10.3112.0, 6.79 s, 163 frames). The 180 s + 120 s wait is only the direct test probe, not normal startup.</li>
+          <li><b>Upgrade from 0.4.3 or older:</b> if Check for Updates does not finish, run the current Setup once by hand; your <code>Profiles</code> folder and settings stay.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-4">
         <h2>0.4.4</h2>
         <p class="meta">31 December 2026 · Updates, Setup integrity, Private-window add-ons, Netflix sign-in, Firefox import</p>

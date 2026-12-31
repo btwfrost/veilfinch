@@ -84,6 +84,53 @@ function getFirefoxProfileRoots() {
   ];
 }
 
+/**
+ * Joins a profiles.ini path to its profile root. Real Firefox profiles.ini files
+ * on Windows use forward slashes for relative paths (for example
+ * `Path=Profiles/abc.default-release`); PathUtils.join on Windows rejects them.
+ * Separators are therefore normalized before joining, and each profile entry is
+ * resolved independently so one bad line does not hide all other profiles.
+ */
+function joinFirefoxProfilePath(root, rawPath, isRelative) {
+  let raw = rawPath.trim();
+  if (!raw) {
+    throw new Error("empty profile path");
+  }
+  if (AppConstants.platform == "win") {
+    let normalized = raw.replace(/\//g, "\\");
+    if (normalized.startsWith("\\\\")) {
+      normalized = "\\\\" + normalized.slice(2).replace(/\\+/g, "\\");
+    } else {
+      normalized = normalized.replace(/\\+/g, "\\");
+    }
+    let absolute =
+      /^[A-Za-z]:\\/.test(normalized) || normalized.startsWith("\\\\");
+    if (absolute) {
+      return normalized;
+    }
+    if (!isRelative) {
+      throw new Error(`profile path is not absolute: ${rawPath}`);
+    }
+    let parts = normalized
+      .split("\\")
+      .filter(part => part && part != ".");
+    return PathUtils.join(root, ...parts);
+  }
+  if (raw.startsWith("/")) {
+    return raw;
+  }
+  if (!isRelative) {
+    throw new Error(`profile path is not absolute: ${rawPath}`);
+  }
+  let parts = raw.split("/").filter(part => part && part != ".");
+  return PathUtils.join(root, ...parts);
+}
+
+function firefoxProfilePathKey(path) {
+  let key = AppConstants.platform == "win" ? path.replace(/\//g, "\\") : path;
+  return AppConstants.platform == "win" ? key.toLowerCase() : key;
+}
+
 function isImportableUrl(url) {
   if (!url) {
     return false;
@@ -118,11 +165,17 @@ async function withSourceDatabase(sourceDirPath, fileName, callback) {
   let shmPath = sourcePath + "-shm";
   let tempDir = null;
   try {
-    let hasWal = false;
-    if (await IOUtils.exists(walPath)) {
-      hasWal = (await IOUtils.stat(walPath)).size > 0;
+    // Copy when either journal sidecar exists. A running Firefox can have a
+    // zero-length WAL or only the SHM file while it holds the database; taking
+    // a private copy avoids SQLite lock and checkpoint races.
+    let hasJournal = false;
+    try {
+      hasJournal =
+        (await IOUtils.exists(walPath)) || (await IOUtils.exists(shmPath));
+    } catch (e) {
+      hasJournal = false;
     }
-    if (hasWal) {
+    if (hasJournal) {
       tempDir = PathUtils.join(
         PathUtils.tempDir,
         `veilfinch-firefox-import-${Date.now()}-${Math.random()
@@ -132,9 +185,11 @@ async function withSourceDatabase(sourceDirPath, fileName, callback) {
       await IOUtils.makeDirectory(tempDir);
       let copyPath = PathUtils.join(tempDir, fileName);
       await IOUtils.copy(sourcePath, copyPath);
-      await IOUtils.copy(walPath, copyPath + "-wal");
+      if (await IOUtils.exists(walPath)) {
+        await IOUtils.copy(walPath, copyPath + "-wal").catch(() => {});
+      }
       if (await IOUtils.exists(shmPath)) {
-        await IOUtils.copy(shmPath, copyPath + "-shm");
+        await IOUtils.copy(shmPath, copyPath + "-shm").catch(() => {});
       }
       sourcePath = copyPath;
     }
@@ -486,6 +541,17 @@ export class FirefoxImportMigrator extends MigratorBase {
     return "migration-wizard-migrator-display-name-firefox";
   }
 
+  // Overridden in tests to point at a synthetic Firefox profile root.
+  getProfileRoots() {
+    return getFirefoxProfileRoots();
+  }
+
+  addProfileEntry(allProfiles, entry) {
+    if (!allProfiles.has(entry.key)) {
+      allProfiles.set(entry.key, { id: entry.dirPath, name: entry.name });
+    }
+  }
+
   /**
    * Lists Firefox profiles from the standard Firefox profiles.ini locations
    * (Windows, macOS, Linux, Snap and Flatpak). The current profile is never
@@ -496,22 +562,28 @@ export class FirefoxImportMigrator extends MigratorBase {
   async getAllProfiles() {
     let allProfiles = new Map();
     let currentProfileDir = getCurrentProfileDir();
-    for (let root of getFirefoxProfileRoots()) {
+    for (let root of this.getProfileRoots()) {
       let iniPath = PathUtils.join(root, "profiles.ini");
-      if (!(await IOUtils.exists(iniPath))) {
-        continue;
-      }
-      let sections;
-      try {
-        sections = parseIni(await IOUtils.readUTF8(iniPath));
-      } catch (e) {
-        console.error(e);
-        continue;
+      let sections = [];
+      if (await IOUtils.exists(iniPath)) {
+        try {
+          sections = parseIni(await IOUtils.readUTF8(iniPath));
+        } catch (e) {
+          console.error(e);
+        }
       }
       let installDefaults = new Set();
       for (let section of sections) {
         if (section.name.startsWith("Install") && section.values.Default) {
-          installDefaults.add(section.values.Default.toLowerCase());
+          try {
+            installDefaults.add(
+              firefoxProfilePathKey(
+                joinFirefoxProfilePath(root, section.values.Default, true)
+              )
+            );
+          } catch (e) {
+            // Ignore a malformed Install default; Profile entries still load.
+          }
         }
       }
       let entries = [];
@@ -519,43 +591,102 @@ export class FirefoxImportMigrator extends MigratorBase {
         if (!section.name.startsWith("Profile") || !section.values.Path) {
           continue;
         }
-        let isRelative = section.values.IsRelative != "0";
-        let dirPath = isRelative
-          ? PathUtils.join(root, section.values.Path)
-          : section.values.Path;
-        let dir = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
         try {
-          dir.initWithPath(dirPath);
+          let isRelative = section.values.IsRelative != "0";
+          let dirPath = joinFirefoxProfilePath(
+            root,
+            section.values.Path,
+            isRelative
+          );
+          let dir = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+          try {
+            dir.initWithPath(dirPath);
+          } catch (e) {
+            continue;
+          }
+          if (
+            !dir.exists() ||
+            !dir.isReadable() ||
+            (currentProfileDir && dir.equals(currentProfileDir))
+          ) {
+            continue;
+          }
+          let key = firefoxProfilePathKey(dirPath);
+          if (allProfiles.has(key)) {
+            continue;
+          }
+          let isInstallDefault = installDefaults.has(key);
+          let isDefault = section.values.Default == "1";
+          let name =
+            section.values.Name || PathUtils.filename(dirPath) || "default";
+          entries.push({
+            key,
+            dirPath,
+            name,
+            isInstallDefault,
+            isDefault,
+            order: entries.length,
+          });
         } catch (e) {
+          // One malformed or unavailable profile must not hide the others.
           continue;
         }
-        if (
-          !dir.exists() ||
-          !dir.isReadable() ||
-          (currentProfileDir && dir.equals(currentProfileDir))
-        ) {
-          continue;
-        }
-        let key =
-          AppConstants.platform == "win" ? dirPath.toLowerCase() : dirPath;
-        if (allProfiles.has(key)) {
-          continue;
-        }
-        let isDefault =
-          installDefaults.has(section.values.Path.toLowerCase()) ||
-          section.values.Default == "1";
-        let name =
-          section.values.Name || PathUtils.filename(dirPath) || "default";
-        entries.push({ key, dirPath, name, isDefault, order: entries.length });
       }
+      // If profiles.ini is missing or every entry failed, scan the standard
+      // Profiles folder so an existing Firefox profile can still be imported.
+      if (!entries.length) {
+        let profilesDir = PathUtils.join(root, "Profiles");
+        try {
+          if (await IOUtils.exists(profilesDir)) {
+            for (let childPath of await IOUtils.getChildren(profilesDir)) {
+              try {
+                let info = await IOUtils.stat(childPath);
+                if (info.type != "directory") {
+                  continue;
+                }
+                let hasData =
+                  (await IOUtils.exists(
+                    PathUtils.join(childPath, "places.sqlite")
+                  )) ||
+                  (await IOUtils.exists(PathUtils.join(childPath, "prefs.js")));
+                if (!hasData) {
+                  continue;
+                }
+                let dir =
+                  Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+                dir.initWithPath(childPath);
+                if (currentProfileDir && dir.equals(currentProfileDir)) {
+                  continue;
+                }
+                let key = firefoxProfilePathKey(childPath);
+                entries.push({
+                  key,
+                  dirPath: childPath,
+                  name: PathUtils.filename(childPath) || "default",
+                  isInstallDefault: installDefaults.has(key),
+                  isDefault: false,
+                  order: entries.length,
+                });
+              } catch (e) {
+                continue;
+              }
+            }
+          }
+        } catch (e) {
+          // No readable Profiles folder: return whatever was found.
+        }
+      }
+      // The Install section's Default is the profile Firefox used last; a
+      // legacy Profile section with Default=1 can point at an old empty
+      // profile, so rank the Install default first.
       entries.sort(
         (a, b) =>
-          Number(b.isDefault) - Number(a.isDefault) || a.order - b.order
+          Number(b.isInstallDefault) - Number(a.isInstallDefault) ||
+          Number(b.isDefault) - Number(a.isDefault) ||
+          a.order - b.order
       );
       for (let entry of entries) {
-        if (!allProfiles.has(entry.key)) {
-          allProfiles.set(entry.key, { id: entry.dirPath, name: entry.name });
-        }
+        this.addProfileEntry(allProfiles, entry);
       }
     }
     return allProfiles;

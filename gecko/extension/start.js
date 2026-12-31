@@ -245,15 +245,53 @@
     return card;
   }
 
+  var BOOKMARK_LIMIT = 12;
+  var RECENT_KEY = 'veilfinch.start.recentBookmarks';
+  var recentBookmarks = [];
+
+  function loadRecentBookmarks() {
+    try {
+      var parsed = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      if (Array.isArray(parsed)) recentBookmarks = parsed.slice(0, BOOKMARK_LIMIT);
+    } catch (error) {
+      recentBookmarks = [];
+    }
+  }
+
+  function saveRecentBookmarks() {
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recentBookmarks.slice(0, BOOKMARK_LIMIT)));
+    } catch (error) {}
+  }
+
+  function rememberBookmark(id, node) {
+    if (!node || !node.url || !/^https?:/i.test(node.url)) return;
+    var item = { id: node.id || id || '', url: node.url, title: node.title || '' };
+    recentBookmarks = recentBookmarks.filter(function (b) {
+      return b.id !== item.id && b.url !== item.url;
+    });
+    recentBookmarks.unshift(item);
+    if (recentBookmarks.length > BOOKMARK_LIMIT) recentBookmarks.length = BOOKMARK_LIMIT;
+    saveRecentBookmarks();
+  }
+
+  function forgetBookmark(id) {
+    var before = recentBookmarks.length;
+    recentBookmarks = recentBookmarks.filter(function (b) {
+      return b.id !== id;
+    });
+    if (recentBookmarks.length !== before) saveRecentBookmarks();
+  }
+
   function collectBookmarks(nodes, out) {
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
       if (node.url && /^https?:/i.test(node.url)) {
         out.push(node);
-      } else if (node.children && out.length < 8) {
+      } else if (node.children) {
         collectBookmarks(node.children, out);
       }
-      if (out.length >= 8) return;
+      if (out.length >= 500) return;
     }
   }
 
@@ -290,16 +328,50 @@
       function (tree) {
         var roots = orderedRoots(tree);
         var found = [];
-        for (var i = 0; i < roots.length && found.length < 8; i++) {
+        for (var i = 0; i < roots.length; i++) {
           collectBookmarks(roots[i].children || [], found);
         }
         if (!found.length) {
           showEmpty();
           return;
         }
+        found.sort(function (a, b) {
+          return (Number(b.dateAdded) || 0) - (Number(a.dateAdded) || 0);
+        });
+        // Show newly created or imported bookmarks first, even when the HTML
+        // export carries old ADD_DATE values or the profile already has many
+        // bookmarks. Recent entries whose bookmark was deleted are skipped.
+        var ordered = [];
+        var seen = {};
+        function addBookmark(item) {
+          if (!item || !item.url) return;
+          var keys = ['url:' + item.url];
+          if (item.id) keys.push('id:' + item.id);
+          for (var k = 0; k < keys.length; k++) {
+            if (seen[keys[k]]) return;
+          }
+          for (var k2 = 0; k2 < keys.length; k2++) seen[keys[k2]] = true;
+          ordered.push(item);
+        }
+        for (var r = 0; r < recentBookmarks.length; r++) {
+          var recent = recentBookmarks[r];
+          var match = null;
+          for (var f = 0; f < found.length; f++) {
+            if ((recent.id && found[f].id === recent.id) || found[f].url === recent.url) {
+              match = found[f];
+              break;
+            }
+          }
+          if (match) addBookmark(match);
+        }
+        for (var n = 0; n < found.length; n++) addBookmark(found[n]);
+        if (!ordered.length) {
+          showEmpty();
+          return;
+        }
         bookmarksEl.textContent = '';
-        for (var j = 0; j < found.length && j < 8; j++) {
-          bookmarksEl.appendChild(makeCard(found[j], j));
+        for (var j = 0; j < ordered.length && j < BOOKMARK_LIMIT; j++) {
+          bookmarksEl.appendChild(makeCard(ordered[j], j));
         }
         noteEl.hidden = false;
       },
@@ -308,6 +380,40 @@
       }
     );
   }
+
+  /* ---------- Live bookmark updates (HTML import, add, change, move, remove) ---------- */
+  function watchBookmarkChanges() {
+    if (typeof browser === 'undefined' || !browser.bookmarks || !browser.bookmarks.onCreated) return;
+    var timer = null;
+    function schedule() {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(function () {
+        timer = null;
+        loadBookmarks();
+      }, 180);
+    }
+    function listen(name, handler) {
+      try {
+        var ev = browser.bookmarks[name];
+        if (ev && ev.addListener) ev.addListener(handler || schedule);
+      } catch (error) {}
+    }
+    listen('onCreated', function (id, node) {
+      rememberBookmark(id, node);
+      schedule();
+    });
+    listen('onRemoved', function (id) {
+      forgetBookmark(id);
+      schedule();
+    });
+    listen('onChanged');
+    listen('onMoved');
+    listen('onImportBegan');
+    listen('onImportEnded');
+    window.addEventListener('pageshow', schedule);
+  }
+  loadRecentBookmarks();
+  watchBookmarkChanges();
 
   if (manageBtn) {
     manageBtn.addEventListener('click', function () {

@@ -1,4 +1,4 @@
-VEILFINCH 0.4.4 — THIRD-PARTY NOTICES
+VEILFINCH 0.4.5 — THIRD-PARTY NOTICES
 ======================================
 
 This prototype bundles and builds on the following open-source software.

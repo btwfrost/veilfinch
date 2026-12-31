@@ -1,4 +1,4 @@
-VEILFINCH 0.4.4 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.5 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.4.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.5.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -177,7 +177,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.4 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.5 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -202,7 +202,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   (Settings > General > Import browser data in the old layout) opens
   Firefox's built-in migration wizard (Veilfinch's policies.json sets
   DisableProfileImport = false). Since 0.4.4 the wizard also lists Firefox. In the
-  end-to-end check (scripts\verify-import.mjs, 29/29 checks) the real wizard
+  end-to-end check (scripts\verify-import.mjs, 34/34 checks) the real wizard
   imported:
     * Chrome (Windows): bookmarks and history. Passwords are offered through
       Chrome's CSV export flow (not tested). Chrome cookies and open tabs are not
@@ -229,7 +229,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   streaming account were not measured.
   Widevine DRM is switched on and works in our tests:
   the engine downloaded the Widevine component on demand (version 4.10.3112.0) and
-  played an encrypted Shaka Player demo stream (license acquired, 6.78 s played).
+  played an encrypted Shaka Player demo stream (license acquired, 6.82 s, 164 frames; built 0.4.5 engine, CDM 4.10.3112.0).
 - Streaming sites such as Netflix: LibreWolf turns Resist Fingerprinting (RFP) on.
   RFP makes the browser report rounded screen sizes, a fake timezone and blocked
   APIs, and streaming sites then reject the session ("session expired", automatic
@@ -454,6 +454,46 @@ issue); the maintainer then follows docs\engine-updates.md. The check only tells
 the maintainer; it does not change your browser.
 
 
+UPGRADE NOTES (read first)
+--------------------------
+- From 0.4.3 or older: if Check for Updates does not finish (the 0.4.3 updater
+  can stop with a second helper), run the current Veilfinch-Setup once by hand.
+  Your Profiles folder, bookmarks and settings stay. Updates work on their own
+  after that.
+- Widevine: the 180 s wait and 120 s retry belong only to the test script
+  scripts\verify-drm-play.mjs. Normal startup does not wait for Widevine.
+- Netflix: the first start after 0.4.5 clears netflix.com cookies, site storage,
+  service workers and cached files once more. Sign in once after updating.
+- Firefox import: Settings > General > Import browser data > Firefox. Real
+  Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
+  imported from HTML appear on the start page at once and in the Library under
+  Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.5
+---------------------
+- Firefox import finds real Firefox profiles on Windows again. profiles.ini
+  paths with forward slashes (Path=Profiles/...) no longer fail in
+  PathUtils.join; each profile line is handled separately, the Install default
+  profile is first, and a Profiles folder scan is the fallback. Source database
+  copies include WAL/SHM sidecars whenever either exists.
+- Bookmarks imported from an HTML file appear on an already open start page:
+  start.js listens for bookmark add/change/move/remove/import events, shows up
+  to 12 bookmarks newest first and puts newly imported bookmarks first even with
+  old ADD_DATE values or existing bookmarks.
+- Private-window add-ons: the check now proves a real cookie-banner script
+  (/cookie/onetrust/) is blocked by "I still don't care about cookies" in a real
+  Private window (zero server hits). The permission checks stay too.
+- Update status: a terminal line written before the click is ignored; only a
+  write made after the helper starts is accepted. A stale active line (>30 s)
+  is still followed while another helper owns the update lock.
+- Setup test: scripts\verify-installer.mjs covers self-check, corrupt copy,
+  running engine, locked xul.dll, clean install, reinstall and a synthetic 0.4.3
+  folder upgrade that replaces the launcher/engine and keeps Profiles and
+  updates.
+- Netflix: the one-time cleanup flag version is 0.4.5 again, so stale
+  netflix.com data clears once after this update. Real account sign-in and
+  playback are still not tested here.
+
 WHAT THE LAUNCHER MANAGES
 -------------------------
 On every start Veilfinch.exe:
@@ -645,5 +685,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.4 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.5 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

@@ -84,6 +84,7 @@ const updateManifests = {};
 const updateDelay = {};
 let updateZipPath = null;
 let restartProbeVisits = 0;
+let idcacScriptHits = 0;
 let wvWaiters = [];
 function waitForWidevineResult(timeoutMs) {
   return new Promise((resolve) => {
@@ -168,6 +169,14 @@ const server = createServer((req, res) => {
     return html('<h1>Restart test page</h1>');
   }
   if (url.pathname === '/') return html('<h1>Veilfinch local test page</h1><p id="hello">ready</p>');
+  if (url.pathname === '/cookie/onetrust/vf-test.js') {
+    idcacScriptHits++;
+    res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('window.__vfIdcacScriptLoaded = true;');
+  }
+  if (url.pathname === '/idcac-test') {
+    return html('<h1>Cookie extension test</h1><script src="/cookie/onetrust/vf-test.js"></script><p id="done">page ready</p>');
+  }
   if (url.pathname === '/whoami') {
     // Shows the Cookie header the browser sent, so the check can prove that the
     // HttpOnly login cookie is still stored and sent to the site after a restart.
@@ -629,7 +638,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.4/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.5/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -693,12 +702,12 @@ try {
   let netflixRefreshFlag = null;
   for (let i = 0; i < 20; i++) {
     netflixRefreshFlag = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixRefresh"); return (r && r["veilfinch.start.netflixRefresh"]) || null; } catch (e) { return null; }');
-    if (netflixRefreshFlag === '0.4.2') break;
+    if (netflixRefreshFlag === '0.4.5') break;
     await sleep(250);
   }
   check(
     'Netflix refresh: background script ran at startup and saved its one-time flag',
-    netflixRefreshFlag === '0.4.2',
+    netflixRefreshFlag === '0.4.5',
     `flag=${JSON.stringify(netflixRefreshFlag)}`
   );
 
@@ -1058,7 +1067,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.4"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.5"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1097,7 +1106,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.4/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.5/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1134,8 +1143,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.4/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.4/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.5/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.5/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1948,7 +1957,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.4', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.5', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2000,7 +2009,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.4', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.5', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2169,7 +2178,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.4',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.5',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2275,7 +2284,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.4' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.5' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2295,7 +2304,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.4',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.5',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2810,6 +2819,40 @@ try {
           !!afterAllow && afterAllow.isPrivate === true && afterAllow.canAccess === true && afterAllow.listed === true,
           afterAllow ? `private=${afterAllow.isPrivate}, canAccessWindow=${afterAllow.canAccess}, listed=${afterAllow.listed}` : 'private window did not open'
         );
+        // Real behaviour check for the same user-installed cookie add-on in a real
+        // Private window: its webRequest rule must block a cookie-banner script
+        // (/cookie/onetrust/). If the add-on did not run in Private, the local
+        // server would receive the request and window.__vfIdcacScriptLoaded be set.
+        let idcacPrivate = null;
+        let idcacHitsBefore = 0;
+        {
+          idcacHitsBefore = idcacScriptHits;
+          const mainHandles = await wd('GET', `/session/${sess}/window/handles`);
+          await wd('POST', `/session/${sess}/moz/context`, { context: 'chrome' });
+          await wd('POST', `/session/${sess}/execute/async`, { script: 'const cb = arguments[arguments.length - 1]; OpenBrowserWindow({ private: true }); cb(true);', args: [] });
+          let handles = mainHandles;
+          for (let i = 0; i < 25 && handles.length <= mainHandles.length; i++) { await sleep(400); handles = await wd('GET', `/session/${sess}/window/handles`); }
+          if (handles.length > mainHandles.length) {
+            const privHandle = handles[handles.length - 1];
+            await wd('POST', `/session/${sess}/window`, { handle: privHandle });
+            await sleep(700);
+            await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+            try { await wd('POST', `/session/${sess}/url`, { url: `${BASE}/idcac-test` }); } catch {}
+            await sleep(1500);
+            let page = null;
+            try { page = await wd('POST', `/session/${sess}/execute/sync`, { script: 'return { loaded: window.__vfIdcacScriptLoaded === true, href: location.href };', args: [] }); } catch (e) { page = { error: String(e) }; }
+            idcacPrivate = { page, hits: idcacScriptHits - idcacHitsBefore };
+            await wd('DELETE', `/session/${sess}/window`);
+            await sleep(600);
+            const rest = await wd('GET', `/session/${sess}/window/handles`);
+            if (rest.length) await wd('POST', `/session/${sess}/window`, { handle: rest[0] });
+          }
+        }
+        check(
+          'User-installed cookie add-on actually blocks a cookie-banner script in a real Private window',
+          !!idcacPrivate && idcacPrivate.hits === 0 && idcacPrivate.page && /\/idcac-test/.test(String(idcacPrivate.page.href || '')) && idcacPrivate.page.loaded === false,
+          idcacPrivate ? `server hits=${idcacPrivate.hits}, script loaded=${idcacPrivate.page.loaded}, href=${String(idcacPrivate.page.href || '').replace(/^http:\/\/[^/]+/, '')}` : 'private window did not open'
+        );
       }
     } finally {
       if (sess) { try { await wd('DELETE', `/session/${sess}`); } catch {} await sleep(1200); sess = null; }
@@ -3113,14 +3156,14 @@ try {
         [server.address().port]
       );
       let flagAfter = null;
-      for (let attempt = 0; attempt < 3 && flagAfter !== '0.4.2'; attempt++) {
+      for (let attempt = 0; attempt < 3 && flagAfter !== '0.4.5'; attempt++) {
         try {
           await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
           await wd('POST', `/session/${sess}/url`, { url: nfHome });
           await sleep(1200);
           for (let i = 0; i < 20; i++) {
             flagAfter = await nfEval(`const r = await browser.storage.local.get(__a[0]); return (r && r[__a[0]]) || null;`, false, [NF_KEY]);
-            if (flagAfter === '0.4.2') break;
+            if (flagAfter === '0.4.5') break;
             await sleep(400);
           }
         } catch {
@@ -3139,7 +3182,7 @@ try {
       const nfResult = { prep: prep.status, seededPage, seededCookies, beforeReload, flagAfter, cookiesAfter, afterPage };
       check(
         'Netflix refresh (live): synthetic netflix.com cookie, localStorage item and IndexedDB entry are seeded, then removed by the one-time background cleanup after its flag is cleared and the browser starts again',
-        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && !!beforeReload && beforeReload.flagBefore === '0.4.2' && beforeReload.flagAfterRemove === null && flagAfter === '0.4.2' && cookiesAfter.length === 0 && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie === '' && afterPage.sawCookieHeader === '' && afterPage.ls === null && afterPage.db === false,
+        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && !!beforeReload && beforeReload.flagBefore === '0.4.5' && beforeReload.flagAfterRemove === null && flagAfter === '0.4.5' && cookiesAfter.length === 0 && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie === '' && afterPage.sawCookieHeader === '' && afterPage.ls === null && afterPage.db === false,
         JSON.stringify(nfResult).slice(0, 500)
       );
 

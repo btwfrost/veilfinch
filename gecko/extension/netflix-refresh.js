@@ -1,6 +1,6 @@
 'use strict';
 
-/* Veilfinch 0.4.2: refresh Netflix once after the update.
+/* Veilfinch 0.4.5: refresh Netflix once after the update.
  *
  * Netflix's help for "Something's not quite right. Please try that last step
  * again." says to clear Netflix cookies and site data. In December 2026 Netflix
@@ -11,7 +11,7 @@
  * is needed once. */
 (function () {
   var KEY = 'veilfinch.start.netflixRefresh';
-  var VERSION = '0.4.2';
+  var VERSION = '0.4.5';
   var HOSTS = ['netflix.com', 'www.netflix.com'];
   var running = false;
 

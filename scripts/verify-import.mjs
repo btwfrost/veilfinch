@@ -22,7 +22,7 @@
  * Usage: node scripts/verify-import.mjs
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -186,7 +186,8 @@ const chromeTime = (date = new Date()) => String((date.getTime() + 1164447360000
 const FIXTURE_LOGIN = { origin: 'https://old-login.example', formActionOrigin: 'https://old-login.example', username: 'olduser', password: 'oldpass-123' };
 
 async function buildFirefoxFixture() {
-  const dir = join(WORK, 'fixtures', 'firefox-profile');
+  const root = join(WORK, 'fixtures', 'firefox-root');
+  const dir = join(root, 'Profiles', 'amihkkvw.default-release');
   prepareProfile(dir);
   const sid = await startSession(dir);
   try {
@@ -215,6 +216,37 @@ async function buildFirefoxFixture() {
   } finally {
     await endSession(sid);
   }
+  // Mirror a real Windows Firefox profiles.ini: forward-slash relative paths,
+  // an empty legacy default profile plus the Install default that was used last.
+  mkdirSync(join(root, 'Profiles', 'osp6nqlj.default'), { recursive: true });
+  writeFileSync(
+    join(root, 'profiles.ini'),
+    [
+      '[Install308046B0AF4A39CB]',
+      'Default=Profiles/amihkkvw.default-release',
+      'Locked=1',
+      '',
+      '[Profile1]',
+      'Name=default',
+      'IsRelative=1',
+      'Path=Profiles/osp6nqlj.default',
+      'Default=1',
+      '',
+      '[Profile0]',
+      'Name=default-release',
+      'IsRelative=1',
+      'Path=Profiles/amihkkvw.default-release',
+      '',
+      '[Profile2]',
+      'Name=broken',
+      'IsRelative=1',
+      'Path=../not-allowed',
+      '',
+      '[General]',
+      'StartVersion=2',
+      '',
+    ].join('\r\n')
+  );
   return dir;
 }
 
@@ -299,12 +331,10 @@ async function runWizard(sessionId, wanted) {
        return m;
      };
      const { FirefoxImportMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxImportMigrator.sys.mjs", { global: "shared" });
-     FirefoxImportMigrator.prototype.getAllProfiles = async function () {
-       const m = new Map();
-       const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-       root.initWithPath(wanted.ffProfilePath);
-       m.set(wanted.ffProfilePath, { id: wanted.ffProfilePath, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
-       return m;
+     // Let the real profiles.ini parser run; point only its profile roots at
+     // the fixture so the user's real Firefox profiles are never read.
+     FirefoxImportMigrator.prototype.getProfileRoots = function () {
+       return [wanted.ffProfileRoot];
      };
      const errors = [];
      const addErr = (msg) => errors.push(msg);
@@ -463,6 +493,7 @@ try {
   await startGeckodriver();
   console.log('Building fixtures...');
   const ffFixture = await buildFirefoxFixture();
+  const ffRoot = join(WORK, 'fixtures', 'firefox-root');
   const chromeData = join(WORK, 'fixtures', 'chrome-userdata');
   writeChromiumProfile(chromeData, 'chrome_fixture_cookie', 'Chrome fixture bookmark', 'https://example.org/chrome-fixture-bookmark', 'https://example.org/chrome-fixture-history', 'Chrome fixture history page');
   const edgeData = join(WORK, 'fixtures', 'edge-userdata');
@@ -490,22 +521,20 @@ try {
            return m;
          };
          const { FirefoxImportMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxImportMigrator.sys.mjs");
-         FirefoxImportMigrator.prototype.getAllProfiles = async function () {
-           const m = new Map();
-           const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-           root.initWithPath(fixture);
-           m.set(fixture, { id: fixture, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
-           return m;
+         FirefoxImportMigrator.prototype.getProfileRoots = function () {
+           return [__a[3]];
          };
          const { MigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/MigrationUtils.sys.mjs");
          const ff = await MigrationUtils.getMigrator("veilfinch");
          const ffSelectable = await MigrationUtils.getMigrator("veilfinch-selectable-profile");
          const chrome = await MigrationUtils.getMigrator("chrome");
          const firefox = await MigrationUtils.getMigrator("firefox");
-         const firefoxResources = firefox ? await firefox.getMigrateData({ id: fixture, name: "Old Firefox (Veilfinch test fixture)" }) : 0;
+         const firefoxProfiles = firefox ? await firefox.getSourceProfiles() : [];
+         const first = firefoxProfiles[0] || null;
+         const firefoxResources = firefox && first ? await firefox.getMigrateData(first) : 0;
          const firefoxEnabled = Services.prefs.getBoolPref("browser.migrate.firefox.enabled", false);
-         return { ff: Boolean(ff), ffSelectable: Boolean(ffSelectable), chrome: Boolean(chrome), firefox: Boolean(firefox), firefoxEnabled, firefoxResources };`,
-        [ffFixture, chromeData, noSuchPath]
+         return { ff: Boolean(ff), ffSelectable: Boolean(ffSelectable), chrome: Boolean(chrome), firefox: Boolean(firefox), firefoxEnabled, firefoxResources, profiles: firefoxProfiles, firstId: first ? first.id : null };`,
+        [ffFixture, chromeData, noSuchPath, ffRoot]
       );
     } finally {
       await endSession(sid);
@@ -514,6 +543,7 @@ try {
     check('Normal Import browser data wizard: Firefox/LibreWolf (own app) profile is NOT an available source', avail.ff === false && avail.ffSelectable === false, `veilfinch=${avail.ff}, veilfinch-selectable-profile=${avail.ffSelectable}`);
     check('Normal Import browser data wizard: Chrome fixture IS an available source', avail.chrome === true, 'chrome=true');
     check('Normal Import browser data wizard: Mozilla Firefox fixture IS an available source (enabled, bookmarks/history/form data)', avail.firefox === true && avail.firefoxEnabled === true && (avail.firefoxResources & 0x2c) === 0x2c, `firefox=${avail.firefox}, enabled=${avail.firefoxEnabled}, resources=${avail.firefoxResources}`);
+    check('Firefox profiles.ini parser: forward-slash Windows paths, skips a broken entry, and picks the Install default profile first', avail.firstId === ffFixture && avail.profiles.some((p) => p.name === 'default'), `profiles=${avail.profiles.map((p) => p.name).join(', ')}; first=${avail.firstId}`);
   }
 
   /* ---------- 1. Firefox -> Veilfinch via startup migration (profile refresh path) ---------- */
@@ -564,6 +594,7 @@ try {
         dataPaths: { Chrome: chromeData, Edge: noSuchPath },
         noSuchPath,
         ffProfilePath: ffFixture,
+        ffProfileRoot: ffRoot,
         resources: ['BOOKMARKS', 'HISTORY'],
       });
     } finally {
@@ -612,6 +643,7 @@ try {
         dataPaths: { Chrome: noSuchPath, Edge: noSuchPath },
         noSuchPath,
         ffProfilePath: ffFixture,
+        ffProfileRoot: ffRoot,
         resources: ['BOOKMARKS', 'HISTORY', 'FORMDATA'],
       });
     } finally {
@@ -645,6 +677,94 @@ try {
     check('Firefox -> Veilfinch (Import browser data): saved login is NOT imported', loginCount === 0, `${loginCount} login(s) for ${FIXTURE_LOGIN.origin}`);
   }
 
+  /* ---------- 2b. Bookmarks from an HTML file, shown live on the start page ---------- */
+  {
+    const target = join(WORK, 'target-html-bookmarks');
+    prepareProfile(target);
+    const htmlPath = join(WORK, 'bookmarks-export.html');
+    writeFileSync(
+      htmlPath,
+      `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>
+    <DL><p>
+        <DT><A HREF="https://example.org/html-imported" ADD_DATE="1700000000">HTML Imported Bookmark</A>
+        <DT><H3>Imported Folder</H3>
+        <DL><p>
+            <DT><A HREF="https://example.org/html-nested" ADD_DATE="1700000001">HTML Nested Bookmark</A>
+        </DL><p>
+    </DL><p>
+</DL><p>
+`
+    );
+    const prefsText = readFileSync(join(target, 'prefs.js'), 'utf8');
+    const uuidMatch = /veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(prefsText);
+    const startUrl = uuidMatch ? `moz-extension://${uuidMatch[1]}/start.html` : 'about:newtab';
+    const sid = await startSession(target);
+    let imported;
+    let startSeen = null;
+    try {
+      // Seed more existing bookmarks than the start page shows, all newer than the
+      // HTML file's ADD_DATE values, to prove an import is still visible at once.
+      await chromeEval(
+        sid,
+        `const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+         for (let i = 0; i < 9; i++) {
+           await PlacesUtils.bookmarks.insert({ parentGuid: PlacesUtils.bookmarks.toolbarGuid, url: "https://example.org/existing-" + i, title: "Existing Bookmark " + i });
+         }
+         return true;`
+      );
+      await contentGoto(sid, startUrl, 1200);
+      imported = await chromeEval(
+        sid,
+        `const { BookmarksFileMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FileMigrators.sys.mjs");
+         const migrator = new BookmarksFileMigrator();
+         const result = await migrator.migrate(__a[0]);
+         const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+         const found = [];
+         for (const url of ["https://example.org/html-imported", "https://example.org/html-nested"]) {
+           await PlacesUtils.bookmarks.fetch({ url: new URL(url) }, b => { found.push({ url: b.url, title: b.title, parent: b.parentGuid }); });
+         }
+         return { enabled: migrator.enabled, result, found };`,
+        [htmlPath]
+      );
+      for (let i = 0; i < 30; i++) {
+        const text = await wd('POST', `/session/${sid}/execute/sync`, {
+          script: 'return document.getElementById("bookmarks") ? document.getElementById("bookmarks").innerText : "";',
+          args: [],
+        });
+        startSeen = text;
+        if (/HTML Imported Bookmark/.test(text) && /HTML Nested Bookmark/.test(text)) break;
+        await sleep(150);
+      }
+    } finally {
+      await endSession(sid);
+    }
+    let startReloadSeen = '';
+    try {
+      const sid2 = await startSession(target);
+      await contentGoto(sid2, startUrl, 1200);
+      for (let i = 0; i < 20; i++) {
+        startReloadSeen = await wd('POST', `/session/${sid2}/execute/sync`, {
+          script: 'return document.getElementById("bookmarks") ? document.getElementById("bookmarks").innerText : "";',
+          args: [],
+        });
+        if (/HTML Imported Bookmark/.test(startReloadSeen) && /HTML Nested Bookmark/.test(startReloadSeen)) break;
+        await sleep(150);
+      }
+      await endSession(sid2);
+    } catch (error) {
+      startReloadSeen = String((error && error.message) || error);
+    }
+    check('Bookmarks HTML import: migrator is enabled and reports imported bookmarks', imported.enabled === true && /2 bookmarks/.test(imported.result?.BOOKMARKS_FROM_FILE || ''), JSON.stringify(imported.result));
+    check('Bookmarks HTML import: both bookmarks are stored in Places', imported.found.length === 2 && imported.found.some((b) => b.title === 'HTML Imported Bookmark') && imported.found.some((b) => b.title === 'HTML Nested Bookmark'), imported.found.map((b) => b.title).join(', '));
+    check('Start page shows imported HTML bookmarks at once even with 9 existing bookmarks and older ADD_DATE values (no reload)', /HTML Imported Bookmark/.test(startSeen || '') && /HTML Nested Bookmark/.test(startSeen || '') && /Existing Bookmark 8/.test(startSeen || ''), String(startSeen || '').replace(/\s+/g, ' ').slice(0, 180));
+    check('Start page shows imported HTML bookmarks after reopening it', /HTML Imported Bookmark/.test(startReloadSeen || '') && /HTML Nested Bookmark/.test(startReloadSeen || ''), String(startReloadSeen || '').replace(/\s+/g, ' ').slice(0, 180));
+  }
+
   /* ---------- 3. Edge (Chromium) -> Veilfinch via the normal wizard ---------- */
   {
     const target = join(WORK, 'target-edge');
@@ -658,7 +778,8 @@ try {
         dataPaths: { Chrome: noSuchPath, Edge: edgeData },
         noSuchPath,
         ffProfilePath: ffFixture,
-        resources: ['BOOKMARKS', 'HISTORY'],
+        ffProfileRoot: ffRoot,
+        resources: ['BOOKMARKS', 'HISTORY', 'FORMDATA'],
       });
     } finally {
       await endSession(sid);

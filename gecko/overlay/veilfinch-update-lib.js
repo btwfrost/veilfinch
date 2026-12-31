@@ -11,9 +11,10 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.4.4";
+  const APP_VERSION = "0.4.5";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "0.4.5 fixes Firefox import, HTML bookmark import and update status. Settings > Import browser data now finds Firefox profiles again: real Windows Firefox profiles.ini files use forward-slash paths, which the new importer rejected. Bookmarks imported from an HTML file now appear on the start page at once, even with old ADD_DATE values and existing bookmarks. Private-window add-ons: the check now confirms a real cookie-banner script is blocked in a Private window. Check for Updates ignores a status left by an earlier check. Setup has a new upgrade test over a 0.4.3 folder. If Check for Updates on 0.4.3 gets stuck, run the 0.4.4 or newer Setup once by hand. The 180 s Widevine wait is only the separate test probe, not normal startup. This update clears netflix.com cookies and site data once more, so sign in to Netflix again once.",
     "0.4.4 fixes updates, Setup and Netflix. Updates no longer say 'already running': the active helper shows checking and download percent, and a second check follows it until the update is ready to install. Setup checks its own SHA-256 before extracting; a damaged Setup exits with code 3 and leaves your files untouched, and Setup stops cleanly if Veilfinch is running or a file is locked. Netflix sign-in and refresh errors from the bundled uBlock Origin blocking Netflix's log endpoints are fixed with a trusted-site rule (not tested with a real Netflix account). Any add-on you install can run in Private windows when Allow in Private Windows is on. Settings > Import browser data now lists Firefox (bookmarks, history and form history; not passwords, cookies or tabs). The Widevine download wait is longer and retries once.",
     "0.4.3 fixes Forget this site in Private windows: it now clears the Private window cookies and says that Private window site storage clears when the window closes (Firefox does not let extensions clear private localStorage or IndexedDB at once). A user-installed cookie extension works in Private windows once allowed; its button may sit in the Extensions (puzzle-piece) menu until pinned. verify-gecko now covers the Netflix one-time cleanup with a live seed-and-clean check (synthetic netflix.com cookie, localStorage and IndexedDB removed after the flag is cleared and the browser starts again).",
     "0.4.2 refreshes Netflix data once after the update. Cookies, stored data, service workers and cached files for netflix.com are cleared, so Netflix loads a fresh page and you sign in again once. This follows Netflix's help for the 'Something's not quite right' profile error and Netflix's 23 December 2026 profile-switch change. Not tested with a real Netflix account. 0.4.2 also fixes the side-menu update bar and adds a visible Check for Updates item, fixes the Settings update card, and changes the update restart so the browser waits for the restart helper, keeps cancelled closes open, and restores the last tabs.",
@@ -140,18 +141,6 @@ var VeilfinchUpdateLib = (function () {
     }
   }
 
-  // Last write time of status.txt in ms (0 when the file is missing).
-  async function statusModified() {
-    try {
-      const path = joinPath(resolveAppDir(), "updates", "status.txt");
-      if (!(await IOUtils.exists(path))) return 0;
-      const info = await IOUtils.stat(path);
-      return info.lastModified || 0;
-    } catch (e) {
-      return 0;
-    }
-  }
-
   async function readStatusSnapshot() {
     try {
       const path = joinPath(resolveAppDir(), "updates", "status.txt");
@@ -240,15 +229,6 @@ var VeilfinchUpdateLib = (function () {
     }
   }
 
-  async function waitForExit(proc, timeoutMs) {
-    const end = Date.now() + timeoutMs;
-    while (Date.now() < end) {
-      if (processExited(proc)) return true;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    return false;
-  }
-
   // Runs a real check through the launcher helper and follows updates\status.txt.
   // The helper owns the update mutex and writes "checking", then
   // "downloading:<version>:<percent>", then a final uptodate/pending/error line.
@@ -263,10 +243,26 @@ var VeilfinchUpdateLib = (function () {
     const CHECK_DEADLINE_MS = 15 * 60 * 1000;
     try {
       const appDir = await resolveAppDir();
+      // Remember what was on disk before the helper starts. A terminal line
+      // left by an earlier check (even one written 1.5 s before this click) must
+      // never be reported as the result of this check.
+      const before = await readStatusSnapshot();
       const startedAt = Date.now();
       const deadline = startedAt + CHECK_DEADLINE_MS;
+      const isActive = (info) =>
+        info.state === "checking" || info.state === "downloading";
+      // The pre-spawn snapshot marks every line that was already on disk. Any
+      // later write is a result of this click (including one written by another
+      // helper between the snapshot and spawnHelper).
+      const isAfterStart = (snapshot) =>
+        snapshot.raw !== null &&
+        (snapshot.mtime > before.mtime ||
+          (snapshot.mtime >= startedAt && snapshot.raw !== before.raw));
+      const beforeInfo = before.raw ? describeStatus(before.raw) : null;
+      const beforeActive = Boolean(beforeInfo && isActive(beforeInfo));
       const proc = spawnHelper(appDir, "--download-update");
       let helperExitedAt = 0;
+      let helperExitCode = null;
       let lastKey = "";
       const reportActive = (info) => {
         const key = info.state + "\n" + (info.percent ?? "") + "\n" + info.text;
@@ -276,55 +272,65 @@ var VeilfinchUpdateLib = (function () {
         }
       };
       while (Date.now() < deadline) {
-        const { raw, mtime } = await readStatusSnapshot();
+        const snap = await readStatusSnapshot();
         const exited = processExited(proc);
-        if (exited && !helperExitedAt) helperExitedAt = Date.now();
-        const fresh = raw !== null && mtime >= startedAt - 2000;
-        if (raw) {
-          const info = describeStatus(raw);
-          const active = info.state === "checking" || info.state === "downloading";
-          if (active) {
-            // Active work is either our helper or another helper that owns the
-            // mutex (our helper exits after 1.5 s in that case). Keep following it
-            // while the status is recently updated. A stale active line with no
-            // helper behind it must not leave the UI stuck.
-            if (mtime >= Date.now() - 30000) {
-              reportActive(info);
-            } else if (helperExitedAt && Date.now() - helperExitedAt >= 3000) {
-              break;
-            }
-          } else if (fresh) {
+        if (exited) {
+          if (!helperExitedAt) helperExitedAt = Date.now();
+          try {
+            helperExitCode = proc.exitValue;
+          } catch (e) {
+            helperExitCode = null;
+          }
+        }
+        const fresh = isAfterStart(snap);
+        const info = snap.raw ? describeStatus(snap.raw) : null;
+        if (info && fresh) {
+          if (isActive(info)) {
+            reportActive(info);
+          } else {
             lastKey = "";
             progress(info);
             return info;
           }
+        } else if (info && isActive(info) && snap.mtime >= Date.now() - 30000) {
+          // Recently updated active line: this helper or another helper that
+          // owns the update mutex is making progress.
+          reportActive(info);
         }
         if (helperExitedAt && Date.now() - helperExitedAt >= 3000) {
-          const { raw: latest, mtime: latestMtime } = await readStatusSnapshot();
-          if (latest) {
-            const info = describeStatus(latest);
-            const active = info.state === "checking" || info.state === "downloading";
-            if (active && latestMtime >= Date.now() - 30000) {
-              reportActive(info);
-            } else if (!active && latestMtime >= startedAt - 2000) {
-              progress(info);
-              return info;
-            } else {
-              break;
-            }
-          } else {
-            break;
+          const latest = await readStatusSnapshot();
+          const latestFresh = isAfterStart(latest);
+          const latestInfo = latest.raw ? describeStatus(latest.raw) : null;
+          if (latestInfo && latestFresh && !isActive(latestInfo)) {
+            lastKey = "";
+            progress(latestInfo);
+            return latestInfo;
           }
+          if (latestInfo && isActive(latestInfo)) {
+            if (latest.mtime >= Date.now() - 30000) {
+              reportActive(latestInfo);
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              continue;
+            }
+            if (beforeActive && helperExitCode === 0) {
+              // An active line was already on disk before our helper started and
+              // our helper exited after waiting 1.5 s for the mutex: another
+              // helper owns the update. A slow download can leave that line
+              // older than 30 s; keep following it until it changes or the
+              // overall deadline ends.
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              continue;
+            }
+          }
+          break;
         }
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
-      const { raw, mtime } = await readStatusSnapshot();
-      if (raw && mtime >= startedAt - 2000) {
-        const info = describeStatus(raw);
-        if (info.state !== "checking" && info.state !== "downloading") {
-          progress(info);
-          return info;
-        }
+      const latest = await readStatusSnapshot();
+      const latestInfo = latest.raw ? describeStatus(latest.raw) : null;
+      if (latestInfo && isAfterStart(latest) && !isActive(latestInfo)) {
+        progress(latestInfo);
+        return latestInfo;
       }
       const info = {
         state: "error",
