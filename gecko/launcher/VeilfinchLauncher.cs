@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.8.0")]
-[assembly: AssemblyVersion("0.4.8.0")]
-[assembly: AssemblyInformationalVersion("0.4.8 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.9.0")]
+[assembly: AssemblyVersion("0.4.9.0")]
+[assembly: AssemblyInformationalVersion("0.4.9 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.8";
+        internal const string AppVersion = "0.4.9";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -158,10 +158,13 @@ namespace Veilfinch
             // the Veilfinch start page and no LibreWolf first-run tabs. Existing profiles
             // from 0.3.7 or earlier run it once more to uninstall the old ClearURLs add-on
             // (only when no engine is running: the primer needs the profile to itself).
-            PrimeProfileIfNeeded(engineExe, engineDir, profileDir, engineRunning);
+            bool primed = PrimeProfileIfNeeded(engineExe, engineDir, profileDir, engineRunning);
             // The hidden primer is an engine process too: wait until every engine process
-            // has ended before the visible browser starts on the same profile.
-            WaitForNoEngine(engineDir, 10000);
+            // has ended before the visible browser starts on the same profile. 0.4.9: only
+            // when the primer actually ran. Without the primer this waited the full 10 s
+            // while the browser was already running, which made taskbar New tab, New window
+            // and New private window take 10 s before the request reached the browser.
+            if (primed) WaitForNoEngine(engineDir, 10000);
 
             SyncBrandingFiles(engineDir, profileDir);
             WriteUserJs(profileDir, engineDir);
@@ -1779,19 +1782,20 @@ namespace Veilfinch
         // as soon as the bundled add-ons are active. Runs on the first start, and once
         // more for old profiles that still have the bundled ClearURLs add-on (the primer
         // uninstalls it with the browser's AddonManager).
-        private static void PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool engineRunning)
+        // Returns true when the hidden primer ran (the caller then waits for it to end).
+        private static bool PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool engineRunning)
         {
             // Done only when the add-ons file exists AND prefs.js has the start-page UUID.
             // If a previous primer was killed part-way, the next start primes again.
             bool prepared = File.Exists(Path.Combine(profileDir, "extensions.json")) &&
                 ReadStartPageUuid(Path.Combine(profileDir, "prefs.js")) != null;
             bool legacyAddon = !engineRunning && ProfileHasLegacyClearUrls(profileDir);
-            if (prepared && !legacyAddon) return;
+            if (prepared && !legacyAddon) return false;
             // 0.4.7: never start the headless primer while a Veilfinch engine is running.
             // The primer attaches to that browser (same profile) and its quit closes it,
             // which is what made the browser open and close right after Restart to update.
             // A running browser prepares the profile itself; the next clean start primes.
-            if (engineRunning) return;
+            if (engineRunning) return false;
 
             try
             {
@@ -1831,6 +1835,7 @@ namespace Veilfinch
                 catch { }
                 try { File.WriteAllText(Path.Combine(profileDir, ".veilfinch-legacy-cleanup"), "done"); } catch { }
             }
+            return true;
         }
 
         // Copies the theme Veilfinch manages inside the profile (userChrome.css).

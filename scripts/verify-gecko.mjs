@@ -590,6 +590,14 @@ try {
     Boolean(brand) && brand.jump_list === true,
     brand ? `jumpListUsesLauncher=${brand.jump_list}` : 'scan failed'
   );
+  // 0.4.9: every app update changes the version of the bundled start extension, so Firefox
+  // upgrades it at startup. The old version's page-shutdown removed the extension's tab;
+  // when that was the only tab, the window and the browser closed (Restart to update).
+  check(
+    'Restart to update: engine keeps the start-page tab when the bundled extension is upgraded at startup (ext-browser.js reloads the last tab instead of removing it)',
+    Boolean(brand) && brand.last_tab_guard === true,
+    brand ? `lastTabGuard=${brand.last_tab_guard}` : 'scan failed'
+  );
   // 0.4.8: the engine's own default profile store (%APPDATA%\\veilfinch) is pointed at
   // the launcher's profile, so a start of veilfinch-engine.exe without -profile (for
   // example an old taskbar jump-list entry) opens the real profile, not an empty one.
@@ -610,13 +618,14 @@ try {
   } catch (error) {
     check('Engine default profile store (%APPDATA%\\veilfinch) points at the real profile; existing install hash is kept', false, String((error && error.message) || error).slice(0, 300));
   }
-  const refreshJsPath = join(ROOT, 'gecko', 'extension', 'netflix-refresh.js');
+  const resetJsPath = join(ROOT, 'gecko', 'extension', 'netflix-reset.js');
+  const resetJs = existsSync(resetJsPath) ? readFileSync(resetJsPath, 'utf8') : '';
   const extManifestEarly = JSON.parse(readFileSync(join(ROOT, 'gecko', 'extension', 'manifest.json'), 'utf8'));
-  const startExtText = ['start.js', 'popup.js', 'start.html', 'manifest.json'].map((f) => { try { return readFileSync(join(ROOT, 'gecko', 'extension', f), 'utf8'); } catch { return ''; } }).join('\n');
+  const startExtText = ['start.js', 'popup.js', 'start.html', 'manifest.json', 'netflix-reset.js'].map((f) => { try { return readFileSync(join(ROOT, 'gecko', 'extension', f), 'utf8'); } catch { return ''; } }).join('\n');
   check(
-    'Netflix cookies are never cleared automatically: Veilfinch Start has no background cleanup script and no startup cleanup flag',
-    !extManifestEarly.background && !existsSync(refreshJsPath) && !/veilfinch\.start\.netflixRefresh/.test(startExtText),
-    `background=${JSON.stringify(extManifestEarly.background || null)}, file=${existsSync(refreshJsPath)}, flagRef=${/veilfinch\.start\.netflixRefresh/.test(startExtText)}`
+    'Netflix data reset is one-time only: background script exists, mark is the fixed Q7111 (never the app version), no old version-keyed cleanup flag',
+    Array.isArray(extManifestEarly.background && extManifestEarly.background.scripts) && extManifestEarly.background.scripts.includes('netflix-reset.js') && /var MARK = 'Q7111'/.test(resetJs) && /veilfinch\.start\.netflixDataReset/.test(resetJs) && !/netflixRefresh/.test(startExtText) && !/0\.4\.\d/.test(resetJs),
+    `background=${JSON.stringify(extManifestEarly.background || null)}, file=${existsSync(resetJsPath)}, fixedMark=${/var MARK = 'Q7111'/.test(resetJs)}, versionKeyed=${/0\.4\.\d/.test(resetJs)}`
   );
   const startJsPath = join(ROOT, 'gecko', 'extension', 'start.js');
   const startJs = existsSync(startJsPath) ? readFileSync(startJsPath, 'utf8') : '';
@@ -664,7 +673,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.8/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.9/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -673,6 +682,12 @@ try {
     ''
   );
 
+  const privateJs = existsSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-private.js')) ? readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-private.js'), 'utf8') : '';
+  check(
+    'Private windows show no personal data: start page loads no bookmarks, hides the bookmarks section and welcome card; address-bar history/bookmark/open-tab/top-site/search suggestions are off while a Private window is active',
+    /bookmarksSection\.hidden = true/.test(startJs) && /welcomeEl\.hidden = true/.test(startJs) && /if \(!isPrivate\) \{\s*loadRecentBookmarks\(\)/.test(startJs) && /if \(!isPrivate\) \{\s*\/\/ Keep the bookmark cards current/.test(startJs) && /loadBookmarks\(\);\s*\}\s*\}\)\(\);\s*$/.test(startJs) && /body\.private #welcome,\s*body\.private \.bookmarks-section/.test(startCss) && /isWindowPrivate\(win\)/.test(privateJs) && /browser\.urlbar\.suggest\.history/.test(privateJs) && /browser\.urlbar\.suggest\.bookmark"/.test(privateJs) && /browser\.urlbar\.suggest\.openpage/.test(privateJs) && /browser\.urlbar\.suggest\.recentsearches/.test(privateJs) && /browser\.urlbar\.suggest\.topsites/.test(privateJs) && /getDefaultBranch\(""\)\.setBoolPref\(name, false\)/.test(privateJs),
+    ''
+  );
   // 0.4.0 start page additions: welcome card with three steps, "What you get" badges
   // and the Private window button; the Forget this site toolbar popup.
   const perksBlock = (/<ul class="perks"[\s\S]*?<\/ul>/.exec(startHtml) || [''])[0];
@@ -722,17 +737,19 @@ try {
     `privateClass=${startUi.privateMarked}, badgeHidden=${startUi.badgeHidden}`
   );
 
-  // 0.4.7: no startup Netflix cleanup. A fresh profile must not have the old cleanup flag.
-  let legacyNetflixFlag = 'not checked';
-  for (let i = 0; i < 6; i++) {
-    legacyNetflixFlag = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixRefresh"); return (r && r["veilfinch.start.netflixRefresh"]) || null; } catch (e) { return "error: " + e; }');
-    if (legacyNetflixFlag !== 'not checked') break;
+  // 0.4.9: one-time Netflix data reset. A fresh profile runs it once at startup and
+  // stores the fixed mark Q7111 (never the app version), so later starts and updates
+  // keep the Netflix session.
+  let netflixResetMark = 'not checked';
+  for (let i = 0; i < 24; i++) {
+    netflixResetMark = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixDataReset"); return (r && r["veilfinch.start.netflixDataReset"]) || null; } catch (e) { return "error: " + e; }');
+    if (netflixResetMark === 'Q7111') break;
     await sleep(250);
   }
   check(
-    'Netflix startup cleanup is gone: fresh profile has no cleanup flag and no background script runs',
-    legacyNetflixFlag === null,
-    `flag=${JSON.stringify(legacyNetflixFlag)}`
+    'One-time Netflix data reset ran on the fresh profile and wrote the fixed mark Q7111 (not an app version)',
+    netflixResetMark === 'Q7111',
+    `flag=${JSON.stringify(netflixResetMark)}`
   );
 
   // Welcome card (0.4.0): shown on the start page until the user hides it. "Got it" hides
@@ -1091,7 +1108,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.8"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.9"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1130,7 +1147,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.8/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.9/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1167,8 +1184,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.8/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.8/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.9/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.9/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1985,7 +2002,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.8', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.9', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2037,7 +2054,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.8', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.9', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2206,7 +2223,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.8',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.9',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2312,7 +2329,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.8' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.9' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2332,7 +2349,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.8',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.9',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -3031,14 +3048,16 @@ try {
     check('Generic user add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
-  /* 12d. Netflix data is never cleared automatically (0.4.7): seed a synthetic netflix.com
+  /* 12d. Netflix data is reset once, then kept (0.4.9): seed a synthetic netflix.com
    * cookie, a localStorage item and an IndexedDB database through a local HTTP proxy on the
-   * real netflix.com origin (no Netflix account, no real cookies), then close and start the
-   * browser again. Veilfinch must keep all three and must not write a cleanup flag. 12e then
-   * checks the bundled "Forget this site" popup in a real Private window: manual clear only. */
+   * real netflix.com origin (no Netflix account, no real cookies). A fresh profile runs the
+   * one-time reset and stores the fixed mark Q7111; a later start with the mark must keep
+   * all three. With the mark removed again (a profile from an earlier version), the next
+   * start must clear the seeded data once and write the mark back. 12e then checks the
+   * bundled "Forget this site" popup in a real Private window: manual clear only. */
   try {
     const nfProfile = mkdtempSync(join(tmpdir(), 'vf-verify-nf-'));
-    const NF_KEY = 'veilfinch.start.netflixRefresh';
+    const NF_KEY = 'veilfinch.start.netflixDataReset';
     const nfRead = (name) => { try { return readFileSync(join(nfProfile, name), 'utf8'); } catch { return ''; } };
     const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: nfProfile } });
     const nfUuid = (/veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(nfRead('prefs.js')) || [])[1];
@@ -3175,8 +3194,9 @@ try {
       } catch (error) {
         check('Forget this site (live, Private window) check ran', false, String((error && error.message) || error).slice(0, 300));
       }
-      // Close and start the browser again on the same profile. 0.4.7 has no automatic
-      // cleanup: the seeded cookie, localStorage item and IndexedDB entry must survive.
+      // Close and start the browser again on the same profile. The one-time mark Q7111
+      // is already stored, so the reset does not run again: the seeded cookie,
+      // localStorage item and IndexedDB entry must survive.
       await wd('DELETE', `/session/${sess}`);
       sess = null;
       await sleep(1200);
@@ -3219,9 +3239,66 @@ try {
       );
       const nfResult = { prep: prep.status, seededPage, seededCookies, beforeRestart, flagAfter, cookiesAfter, afterPage };
       check(
-        'Netflix data is kept across a browser restart (live): seeded netflix.com cookie, localStorage item and IndexedDB entry stay and no startup cleanup flag is written',
-        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && beforeRestart.legacyFlag === null && flagAfter === null && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => cookiesAfter.includes(n)) && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie.includes('vf_netflix_js=seedjs') && afterPage.sawCookieHeader.includes('vf_netflix_cookie=seed1') && afterPage.sawCookieHeader.includes('vf_netflix_js=seedjs') && afterPage.ls === 'seed-ls' && afterPage.db === true,
+        'Netflix data is kept across a browser restart (live): with the one-time mark Q7111 stored, the seeded netflix.com cookie, localStorage item and IndexedDB entry stay and the mark never changes with the version',
+        prep.status === 0 && !!seededPage && seededPage.host === 'netflix.com' && seededPage.ls === 'seed-ls' && seededPage.db === true && seededPage.cookie.includes('vf_netflix_js=seedjs') && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => seededCookies.includes(n)) && beforeRestart.legacyFlag === 'Q7111' && flagAfter === 'Q7111' && ['vf_netflix_cookie', 'vf_netflix_js'].every((n) => cookiesAfter.includes(n)) && !!afterPage && afterPage.host === 'netflix.com' && afterPage.cookie.includes('vf_netflix_js=seedjs') && afterPage.sawCookieHeader.includes('vf_netflix_cookie=seed1') && afterPage.sawCookieHeader.includes('vf_netflix_js=seedjs') && afterPage.ls === 'seed-ls' && afterPage.db === true,
         JSON.stringify(nfResult).slice(0, 500)
+      );
+
+      // 0.4.9: remove the one-time mark (as on a profile that still has old Netflix data
+      // from an earlier version) and start the browser again. The reset must clear the
+      // seeded netflix.com cookies, localStorage item and IndexedDB entry once and write
+      // the fixed mark Q7111 back.
+      await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      await wd('POST', `/session/${sess}/url`, { url: nfHome });
+      await sleep(900);
+      await nfEval(`return browser.storage.local.remove(__a[0]).then(() => true);`, false, [NF_KEY]);
+      await wd('DELETE', `/session/${sess}`);
+      sess = null;
+      await sleep(1200);
+      const third = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', nfProfile] } } } });
+      sess = third.sessionId;
+      await sleep(3500);
+      await wd('POST', `/session/${sess}/timeouts`, { pageLoad: 15000, script: 30000 });
+      await nfEval(
+        `Services.prefs.setBoolPref('network.stricttransportsecurity.preloadlist', false);
+         Services.prefs.setBoolPref('dom.security.https_first', false);
+         Services.prefs.setBoolPref('dom.security.https_only_mode', false);
+         Services.prefs.setBoolPref('dom.security.https_only_mode_ever_enabled', false);
+         Services.prefs.setIntPref('network.proxy.type', 1);
+         Services.prefs.setStringPref('network.proxy.http', '127.0.0.1');
+         Services.prefs.setIntPref('network.proxy.http_port', __a[0]);
+         Services.prefs.setStringPref('network.proxy.ssl', '127.0.0.1');
+         Services.prefs.setIntPref('network.proxy.ssl_port', __a[0]);
+         Services.prefs.setStringPref('network.proxy.no_proxies_on', 'localhost, 127.0.0.1, ::1');
+         return true;`,
+        true,
+        [server.address().port]
+      );
+      let cleared = null;
+      for (let i = 0; i < 40; i++) {
+        await sleep(400);
+        cleared = await nfEval("return { cookies: Array.from(Services.cookies.getCookiesFromHost('netflix.com', {})).map((c) => c.name).sort() };", true);
+        if (cleared.cookies.length === 0) break;
+      }
+      let thirdFlag = null;
+      try {
+        await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+        await wd('POST', `/session/${sess}/url`, { url: nfHome });
+        await sleep(1000);
+        thirdFlag = await nfEval(`const r = await browser.storage.local.get(__a[0]); return (r && r[__a[0]]) || null;`, false, [NF_KEY]);
+      } catch {}
+      await wd('POST', `/session/${sess}/moz/context`, { context: 'content' });
+      await wd('POST', `/session/${sess}/url`, { url: 'http://netflix.com/netflix-whoami' });
+      await sleep(1400);
+      const thirdPage = await nfEval(
+        `const dbs = indexedDB.databases ? await indexedDB.databases() : [];
+         const el = document.getElementById('cookie');
+         return { host: location.hostname, cookie: document.cookie, sawCookieHeader: el ? el.textContent : '', ls: localStorage.getItem('vf_netflix_seed'), db: dbs.some((d) => d.name === 'vf-netflix-seed') };`
+      );
+      check(
+        'One-time Netflix data reset (live): with the mark missing, the next start clears the saved netflix.com cookies, localStorage item and IndexedDB entry once and writes the fixed mark Q7111 back',
+        !!cleared && cleared.cookies.length === 0 && thirdFlag === 'Q7111' && !!thirdPage && thirdPage.host === 'netflix.com' && !thirdPage.cookie.includes('vf_netflix_js') && !thirdPage.sawCookieHeader.includes('vf_netflix_cookie') && thirdPage.ls === null && thirdPage.db === false,
+        JSON.stringify({ cleared, thirdFlag, thirdPage }).slice(0, 500)
       );
 
     } finally {

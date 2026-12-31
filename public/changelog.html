@@ -46,6 +46,17 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-9">
+        <h2>0.4.9</h2>
+        <p class="meta">31 December 2026 · Restart to update stays open, fast New tab / New window / New private window, Private windows hide your data, Netflix reset once</p>
+        <ul>
+          <li><b>Restart to update no longer closes the browser:</b> every release changes the version of the bundled start extension, so Firefox upgrades it at startup. While the old version shut down, Firefox's page-shutdown handler removed the extension's tab. When that was the only tab in the new window, the window closed and the browser quit. The engine is now patched to keep the tab and reload the start page instead. Checked with a 0.4.7 profile opened by the 0.4.9 engine.</li>
+          <li><b>New tab, New window and New private window open quickly again:</b> the launcher waited 10 seconds for an engine that was already running before it forwarded the request. It now waits only when the hidden profile primer really ran.</li>
+          <li><b>Private windows are private again:</b> the Private start page showed your bookmark cards and the welcome card. It now loads no bookmarks and hides them. The address bar no longer offers history, bookmarks, open tabs, top sites or earlier searches from normal windows while a Private window is active; a normal window gets them back.</li>
+          <li><b>Netflix:</b> error Q7111, "Something's not quite right" and the sign-out on refresh come from broken <code>netflix.com</code> data saved on the device (Netflix's own help says to clear it). 0.4.9 clears that data <b>once</b> per profile with a fixed mark, so you sign in once after this update and later updates never clear it again. <code>netflix.com</code> stays trusted for uBlock Origin. Real Netflix sign-in, refresh and playback are not tested here (no account is used).</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-8">
         <h2>0.4.8</h2>
         <p class="meta">31 December 2026 · One profile for every window: New tab from the taskbar, Private-window add-ons, Netflix session</p>

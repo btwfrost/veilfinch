@@ -1,4 +1,4 @@
-VEILFINCH 0.4.8 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.9 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.8.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.9.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -174,7 +174,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.8 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.9 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -307,12 +307,14 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   path on 23 December 2026 (the old path returns 404). Versions 0.4.2 to 0.4.5
   cleared netflix.com cookies, site storage, service workers, plugin data and
   the HTTP cache once after an update (the HTTP cache step cleared all sites
-  because Firefox cannot limit it to one host). 0.4.7 removed that automatic
-  cleanup, so your Netflix session stays across updates. If the error still
-  appears, clear Netflix by hand with "Forget this site" or Settings > Privacy
-  & Security, then sign in once and pick your profile. Profile selection and
-  playback with a real Netflix account are still unverified (no test account in
-  this build).
+  because Firefox cannot limit it to one host). 0.4.6 and 0.4.7 removed that
+  version-keyed cleanup because it signed everyone out after every update.
+  0.4.9 clears the old netflix.com data ONE time per profile with a fixed mark
+  (Q7111, the Netflix error code) instead of the app version: after updating
+  to 0.4.9 sign in once, and later updates never clear it again. If the error
+  still appears, clear Netflix by hand with "Forget this site" or Settings >
+  Privacy & Security. Profile selection and playback with a real Netflix
+  account are still unverified (no test account in this build).
   Since 0.4.4 the uBlock Origin policy adds netflix.com to
   trustedSiteDirectives, so uBlock no longer blocks logs.netflix.com or
   netflix.com/log/ during sign-in. The installed policy and a live request to
@@ -467,16 +469,46 @@ UPGRADE NOTES (read first)
   recent pages), which looked like a fresh account with no bookmarks, logins,
   add-ons or Netflix session. 0.4.8 fixes this. The old empty folder under
   %APPDATA%\veilfinch is left on disk but no longer used.
-- Netflix: 0.4.7 stops the automatic Netflix cleanup. Veilfinch Start no longer
-  has a background script that deletes netflix.com cookies, site data or cache
-  after an update. If 0.4.5 already signed you out once, sign in one last time;
-  later updates keep your session. netflix.com stays a trusted site for uBlock
-  Origin. Real account sign-in and playback are still not tested here (no
-  account is used).
+- Netflix: 0.4.9 clears the netflix.com cookies, site storage, service worker
+  and cached files ONE time per profile (fixed mark Q7111, not the app
+  version), following Netflix's own help for the "Something's not quite
+  right" / Q7111 session error: the error happens when data stored on the
+  device is broken. Sign in once after updating to 0.4.9. Later starts and
+  updates never clear it again, so the session stays (verified with synthetic
+  netflix.com data: kept with the mark, cleared once without it). netflix.com
+  stays a trusted site for uBlock Origin. Real account sign-in and playback
+  are still not tested here (no account is used).
 - Firefox import: Settings > General > Import browser data > Firefox. Real
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.9
+---------------------
+- Restart to update keeps the browser open. Every release bumps the version of
+  the bundled start extension, so Firefox upgrades it at startup while the
+  start page is open. During the old version's shutdown Firefox's
+  page-shutdown handler removed the extension's tab. When that was the only
+  tab in the window the window closed and the browser quit. gecko_tools.py now
+  patches chrome/browser/content/browser/parent/ext-browser.js: when the
+  extension's tab is the only tab in the window it is reloaded, not removed.
+  Checked with a 0.4.8 profile opened by the 0.4.9 engine: the window stays.
+- New tab, New window and New private window open quickly again. The launcher
+  ran the 10-second WaitForNoEngine after PrimeProfileIfNeeded on every start,
+  also when the browser was already running and the primer had not run at all.
+  It now waits only when the primer actually ran.
+- Private windows are private again. The start page showed your bookmark cards
+  (and the recently used bookmarks) and the welcome card in Private windows,
+  and the address bar offered history, bookmarks, open tabs, top sites and
+  earlier searches from normal windows. Now the Private start page loads no
+  bookmarks, hides the bookmarks section and the welcome card, and
+  veilfinch-private.js switches those address-bar suggestions off (default
+  branch) while a Private window is the active window; a normal window gets
+  the normal values back when it is activated.
+- Netflix: one-time data reset (see above). The error Q7111 / sign-out loop on
+  refresh comes from broken data stored on the device for netflix.com; 0.4.9
+  clears it once per profile and never again on later updates.
+- Not tested here: real Netflix sign-in, refresh and playback (no account).
 
 WHAT IS NEW IN 0.4.8
 ---------------------
@@ -724,5 +756,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.8 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.9 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

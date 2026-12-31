@@ -126,6 +126,17 @@
   if (isPrivate) {
     document.body.classList.add('private');
     if (privateBadge) privateBadge.hidden = false;
+    // 0.4.9: a Private window shows no personal data. No welcome card, no
+    // bookmark cards and no recently used bookmarks; the bookmarks are not even
+    // read. veilfinch-private.js also switches the address-bar suggestions off
+    // while a Private window is active.
+    if (welcomeEl) welcomeEl.hidden = true;
+    var bookmarksSection = document.querySelector('.bookmarks-section');
+    if (bookmarksSection) bookmarksSection.hidden = true;
+    var taglineEl = document.getElementById('tagline');
+    if (taglineEl) {
+      taglineEl.textContent = 'Search the web. This Private window keeps no history, bookmarks or cookies.';
+    }
   }
 
   /* ---------- Welcome card (three quick steps, shown until dismissed) ---------- */
@@ -179,9 +190,11 @@
   }
 
   if (welcomeEl) {
-    loadFlag(WELCOME_KEY).then(function (done) {
-      if (done !== 'done') welcomeEl.hidden = false;
-    });
+    if (!isPrivate) {
+      loadFlag(WELCOME_KEY).then(function (done) {
+        if (done !== 'done') welcomeEl.hidden = false;
+      });
+    }
     var doneBtn = document.getElementById('welcome-done');
     if (doneBtn) {
       doneBtn.addEventListener('click', function () {
@@ -412,8 +425,10 @@
     listen('onImportEnded');
     window.addEventListener('pageshow', schedule);
   }
-  loadRecentBookmarks();
-  watchBookmarkChanges();
+  if (!isPrivate) {
+    loadRecentBookmarks();
+    watchBookmarkChanges();
+  }
 
   if (manageBtn) {
     manageBtn.addEventListener('click', function () {
@@ -435,22 +450,24 @@
     }
   });
 
-  // Keep the bookmark cards current while this tab stays open: bookmark changes made
-  // in other tabs (Ctrl+D, Manage bookmarks) refresh the card list right away.
-  if (typeof browser !== 'undefined' && browser.bookmarks && browser.bookmarks.onCreated) {
-    var refresh = function () {
-      loadBookmarks();
-    };
-    browser.bookmarks.onCreated.addListener(refresh);
-    browser.bookmarks.onRemoved.addListener(refresh);
-    browser.bookmarks.onChanged.addListener(refresh);
-    browser.bookmarks.onMoved.addListener(refresh);
+  if (!isPrivate) {
+    // Keep the bookmark cards current while this tab stays open: bookmark changes made
+    // in other tabs (Ctrl+D, Manage bookmarks) refresh the card list right away.
+    if (typeof browser !== 'undefined' && browser.bookmarks && browser.bookmarks.onCreated) {
+      var refresh = function () {
+        loadBookmarks();
+      };
+      browser.bookmarks.onCreated.addListener(refresh);
+      browser.bookmarks.onRemoved.addListener(refresh);
+      browser.bookmarks.onChanged.addListener(refresh);
+      browser.bookmarks.onMoved.addListener(refresh);
+    }
+
+    // A restored back/forward page can show stale cards; reload them on pageshow.
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) loadBookmarks();
+    });
+
+    loadBookmarks();
   }
-
-  // A restored back/forward page can show stale cards; reload them on pageshow.
-  window.addEventListener('pageshow', function (event) {
-    if (event.persisted) loadBookmarks();
-  });
-
-  loadBookmarks();
 })();

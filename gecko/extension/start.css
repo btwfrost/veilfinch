@@ -587,3 +587,9 @@ footer {
     transition: none !important;
   }
 }
+
+/* 0.4.9: a Private window shows no welcome card and no bookmark cards. */
+body.private #welcome,
+body.private .bookmarks-section {
+  display: none !important;
+}

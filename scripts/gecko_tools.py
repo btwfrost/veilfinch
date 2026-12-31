@@ -301,6 +301,34 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             )
             stats["replaced"].append(name)
             return new
+        if name == "chrome/browser/content/browser/parent/ext-browser.js":
+            # Veilfinch 0.4.9: every app update bumps the bundled start extension's
+            # version, so Firefox upgrades it at startup while the start page is
+            # open. During the old version's shutdown the extensions' page-shutdown
+            # handler removes the extension's tab (gBrowser.removeTab). When that tab
+            # is the only tab in the window (the window that "Restart to update" just
+            # opened), removing it closes the window and the browser quits. Keep the
+            # tab and let Firefox reload it with the new extension version instead.
+            if data.count(b"gBrowser.removeTab(nativeTab);") != 1:
+                raise ValueError("patch-omni: ext-browser.js page-shutdown block not found or not unique")
+            new = _replace_once(
+                data,
+                b"    if (nativeTab) {\n      gBrowser.removeTab(nativeTab);\n    }\n",
+                b"    if (nativeTab) {\n"
+                b"      // Veilfinch: when an extension is updated at startup while its page is the\n"
+                b"      // only tab in the window (the bundled start page after an app update), the\n"
+                b"      // stock removeTab() closes the window and quits the browser. Keep the tab\n"
+                b"      // open; Firefox reloads it with the new extension version.\n"
+                b"      if (gBrowser.tabs.length == 1) {\n"
+                b"        try { gBrowser.reloadTab(nativeTab); } catch (e) {}\n"
+                b"      } else {\n"
+                b"        gBrowser.removeTab(nativeTab);\n"
+                b"      }\n"
+                b"    }\n",
+                "ext-browser.js page-shutdown last-tab guard",
+            )
+            stats["replaced"].append(name)
+            return new
         if name == "chrome/browser/content/browser/browser.xhtml":
             # Help menu item (also cloned into the app menu Help subview), the update
             # stylesheet and the browser-window update script.
@@ -527,7 +555,7 @@ def brand_scan(engine_dir):
     toolkit_jar = os.path.join(engine_dir, "omni.ja")
     out = {"librewolf_ui": [], "firefox_ui": [], "assets": {}, "app_constants": False,
            "about_dialog": False, "about_page": False, "theme_css": False,
-           "update_ui": False, "open_ui": False, "jump_list": False}
+           "update_ui": False, "open_ui": False, "jump_list": False, "last_tab_guard": False}
     for path in (browser_jar, toolkit_jar):
         z = zipfile.ZipFile(path)
         for n in z.namelist():
@@ -589,6 +617,11 @@ def brand_scan(engine_dir):
         "modules/WindowsJumpLists.sys.mjs" in names
         and b"vfLauncher" in bz.read("modules/WindowsJumpLists.sys.mjs")
     )
+    ext_browser = "chrome/browser/content/browser/parent/ext-browser.js"
+    out["last_tab_guard"] = False
+    if ext_browser in names:
+        t = bz.read(ext_browser)
+        out["last_tab_guard"] = b"gBrowser.tabs.length == 1" in t and b"gBrowser.reloadTab(nativeTab)" in t
     return out
 
 

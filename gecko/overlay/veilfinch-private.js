@@ -1,4 +1,4 @@
-/* Veilfinch 0.4.7 - run every add-on installed in a normal window in Private
+/* Veilfinch 0.4.9 - run every add-on installed in a normal window in Private
  * windows too (like Firefox's "Run in Private Windows" switch, but on by
  * default). Firefox keeps that permission off for new add-ons until the user
  * ticks it, and an add-on installed in a Private window gets no checkbox at
@@ -141,10 +141,104 @@
     },
   });
 
+  /* 0.4.9: Private windows do not offer personal suggestions in the address bar.
+   * A Private window must not show history, bookmarks, open tabs, top sites or
+   * earlier searches from normal windows. Firefox keeps those suggestions on in
+   * Private windows and saves the switches as global prefs, so Veilfinch turns
+   * them off on the default branch while a Private window is the active window
+   * and puts the normal values back when a normal window is active. Prefs the
+   * user set by hand are saved and restored as well. */
+  const SUGGEST_PREFS = [
+    "browser.urlbar.suggest.history",
+    "browser.urlbar.suggest.bookmark",
+    "browser.urlbar.suggest.openpage",
+    "browser.urlbar.suggest.recentsearches",
+    "browser.urlbar.suggest.topsites",
+  ];
+  const SUGGEST_DEFAULTS_PREF = "veilfinch.private.urlbar.defaults";
+  const SUGGEST_USER_PREF = "veilfinch.private.urlbar.user";
+
+  function readMap(name) {
+    try {
+      const value = JSON.parse(Services.prefs.getStringPref(name, "{}"));
+      return value && typeof value === "object" ? value : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeMap(name, map) {
+    Services.prefs.setStringPref(name, JSON.stringify(map));
+  }
+
+  function applyPrivateSuggestions() {
+    const defaults = readMap(SUGGEST_DEFAULTS_PREF);
+    const saved = readMap(SUGGEST_USER_PREF);
+    for (const name of SUGGEST_PREFS) {
+      if (!(name in defaults)) {
+        defaults[name] = Services.prefs.getDefaultBranch("").getBoolPref(name, true);
+      }
+      if (Services.prefs.prefHasUserValue(name) && !(name in saved)) {
+        saved[name] = Services.prefs.getBoolPref(name);
+      }
+    }
+    writeMap(SUGGEST_DEFAULTS_PREF, defaults);
+    writeMap(SUGGEST_USER_PREF, saved);
+    for (const name of SUGGEST_PREFS) {
+      Services.prefs.getDefaultBranch("").setBoolPref(name, false);
+      if (Services.prefs.prefHasUserValue(name)) {
+        Services.prefs.clearUserPref(name);
+      }
+    }
+  }
+
+  function restoreNormalSuggestions() {
+    const defaults = readMap(SUGGEST_DEFAULTS_PREF);
+    const saved = readMap(SUGGEST_USER_PREF);
+    for (const name of SUGGEST_PREFS) {
+      if (name in defaults) {
+        Services.prefs.getDefaultBranch("").setBoolPref(name, !!defaults[name]);
+      }
+      if (name in saved) {
+        Services.prefs.setBoolPref(name, !!saved[name]);
+      }
+    }
+    if (Object.keys(saved).length) {
+      Services.prefs.setStringPref(SUGGEST_USER_PREF, "{}");
+    }
+  }
+
+  function syncSuggestionsForWindow(win) {
+    try {
+      if (PrivateBrowsingUtils.isWindowPrivate(win)) {
+        applyPrivateSuggestions();
+      } else {
+        restoreNormalSuggestions();
+      }
+    } catch (e) {
+      Cu.reportError(e);
+    }
+  }
+
+  window.addEventListener("activate", () => syncSuggestionsForWindow(window));
+  if (document.hasFocus()) {
+    syncSuggestionsForWindow(window);
+  }
+
+  // A newly opened Private window gets the switches right away, even when the
+  // window manager does not give it focus at once.
+  function armSuggestions() {
+    if (PrivateBrowsingUtils.isWindowPrivate(window)) {
+      applyPrivateSuggestions();
+    } else if (Object.keys(readMap(SUGGEST_USER_PREF)).length) {
+      restoreNormalSuggestions();
+    }
+  }
+
   // At most one sweep per browser start, after the window is usable.
   function arm() {
     if (typeof gBrowserInit !== "undefined" && gBrowserInit.delayedStartupFinished) {
-      setTimeout(debouncedSweep, 1500);
+      setTimeout(() => { debouncedSweep(); armSuggestions(); }, 1500);
       return;
     }
     const obs = subject => {
@@ -152,7 +246,7 @@
         return;
       }
       Services.obs.removeObserver(obs, "browser-delayed-startup-finished");
-      setTimeout(debouncedSweep, 1500);
+      setTimeout(() => { debouncedSweep(); armSuggestions(); }, 1500);
     };
     try {
       Services.obs.addObserver(obs, "browser-delayed-startup-finished");

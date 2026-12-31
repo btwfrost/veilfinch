@@ -18,14 +18,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.8) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.9) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `5b1baf5643b42c3a64bca1659ed4d44c565e994f4a57aa58289f696595be82f0` |
-| `Veilfinch-Portable.zip` | `c35271455a2d8a233e82e102a6b3058eaddcba2df3bb2be164eff9fea2f8d921` |
-| `Veilfinch-Update.zip` | `8e11c0e067ec8de6449be4d21dd68ab78390157de8f7e64975765d74a84a296e` |
+| `Veilfinch-Setup.exe` | `989e436140fe03c25dec3f4b9589dcf9b022baea25c1008958394aff1992f02b` |
+| `Veilfinch-Portable.zip` | `bdf9365dd6dfb749d0b49ee717fc86ec632f053d6b316b2981df6ed60accf429` |
+| `Veilfinch-Update.zip` | `dc36dc7071abe95b1718558f1d331b79a60a02f8b96041033d6eaee7468ade74` |
 
 ## Upgrade notes (read first)
 
@@ -39,11 +39,15 @@ these SHA-256 checksums:
   separate test script `scripts/verify-drm-play.mjs`. Normal Veilfinch startup
   does not wait for Widevine. If a stream needs the CDM, Firefox downloads it
   in the background as usual.
-- **Netflix after 0.4.6:** Veilfinch no longer clears `netflix.com` cookies,
-  site data or cache on update or startup. Profiles that already ran 0.4.5 had
-  one cleanup at that update; sign in once if needed. Later updates keep the
-  session. `netflix.com` stays a trusted site for uBlock Origin. Real account
-  sign-in, refresh and playback are still not tested here (no account is used).
+- **Netflix in 0.4.9 (one-time data reset):** Netflix error Q7111 and the
+  `/browse` to `/login` loop on refresh come from broken `netflix.com` data
+  saved on the device; Netflix's own help says to clear the browser data.
+  0.4.9 clears the `netflix.com` cookies, site storage, service worker and
+  cached files **once per profile**, then writes a fixed mark (`Q7111`, never
+  the app version) so later starts and updates keep the session. Sign in once
+  after updating to 0.4.9. `netflix.com` stays a trusted site for uBlock
+  Origin. Real account sign-in, refresh and playback are still not tested here
+  (no account is used).
 - **Firefox bookmarks import:** open **Settings > General > Import browser
   data**, choose **Firefox** and pick your Firefox profile. 0.4.5 fixes profile
   discovery for real Windows `profiles.ini` files. The wizard merges bookmarks,
@@ -67,6 +71,48 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.9
+
+- **Restart to update keeps the browser open.** Every release changes the
+  version of the bundled start extension, so Firefox upgrades it at startup
+  while the start page is open. In `ext-browser.js` the `page-shutdown` handler
+  for the old extension version called `gBrowser.removeTab(nativeTab)` on the
+  extension's page. When that page was the only tab in the window (the window
+  "Restart to update" just opened), `#closeWindowForLastTabs` closed the window
+  and the browser quit. `gecko_tools.py` now patches
+  `chrome/browser/content/browser/parent/ext-browser.js`: when the extension
+  tab is the only tab it calls `gBrowser.reloadTab(nativeTab)` instead of
+  removing it. Verified with a 0.4.7-created profile opened by the patched
+  0.4.9 engine: Firefox upgrades the extension, reloads the start page and the
+  engine stays alive.
+- **New tab, New window and New private window are fast again.** In `Run()`
+  the launcher called `WaitForNoEngine(engineDir, 10000)` after
+  `PrimeProfileIfNeeded` on every start. With the browser already running the
+  primer does nothing, so the launcher waited the full 10 s before forwarding
+  the request. `PrimeProfileIfNeeded` now returns whether the primer ran and
+  the wait only happens then.
+- **Private windows show no personal data.** `start.js` no longer loads
+  bookmarks (cards, recently used bookmarks, bookmark listeners) in a Private
+  window: the bookmarks section and the welcome card are hidden, the section
+  is skipped on the start page, and the tagline says the Private window keeps
+  no history, bookmarks or cookies. `veilfinch-private.js` turns the address
+  bar history, bookmark, open-tab, recent-search and top-site suggestions off
+  on the default branch while a Private window is active (handling the window
+  `activate` event and private window startup); a normal window restores the
+  normal values (and any user-set prefs) when it is activated.
+- **Netflix one-time data reset.** `gecko/extension/netflix-reset.js`
+  (background script of Veilfinch Start) clears `netflix.com` cookies,
+  localStorage, IndexedDB, service worker, plugin data and the HTTP cache when
+  the profile has no reset mark, then stores the fixed mark `Q7111` in
+  extension storage. The mark is not the app version, so this never runs again
+  on later updates. `verify-gecko.mjs` checks the fixed mark, that data seeded
+  with the mark present survives a restart, and that data is cleared once
+  when the mark is missing.
+- **Checks:** `verify-gecko.mjs` checks the ext-browser.js patch in the built
+  engine, the start-page/Private static rules, the one-time reset mark and the
+  live reset/keep flows. Real Netflix sign-in, refresh and playback are still
+  not tested here (no account is used).
 
 ## What is new in 0.4.8
 
@@ -1085,7 +1131,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.8.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.9.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
