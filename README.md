@@ -1,4 +1,4 @@
-# Veilfinch 0.3 — Firefox-engine prototype
+# Veilfinch 0.4 — Firefox-engine prototype
 
 **Normal browsing that remembers what you expect. Private windows that keep nothing. uBlock Origin in both.**
 
@@ -18,14 +18,70 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.3) were published on 31 December 2026 with
+The latest release assets (Veilfinch 0.4.4) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `d973b37438c8edf7686d15e503cbedda547bdeadff9bcc0f06eaba6b2f768f64` |
-| `Veilfinch-Portable.zip` | `58250a7c6b28f90f28a5e43a92ee2df5f799beb30bc6912537d290e17f883ca7` |
-| `Veilfinch-Update.zip` | `22836f85d19a1ce9aec182ed6b18a3fcb410922719c7539b8bad3964ff141bed` |
+| `Veilfinch-Setup.exe` | `71dbe92400d42d4cfb7207fc59ea02b05ea74e7929813d422ae8a6ab10c12226` |
+| `Veilfinch-Portable.zip` | `b6b4e67060520273cfba4ebc5cf4a7241dadaca249e0cdc173504c3137d6270c` |
+| `Veilfinch-Update.zip` | `874402be3b0210f80bae81b206ec55521cd1df72fa233005fa4961062d2a0551` |
+
+## What is new in 0.4.4
+
+- **Updates no longer stop at "already running".** The update helper used one
+  exclusive lock that stayed held for the whole check and download, so a second
+  check (from Settings, the menu, or the automatic 6-hour check) showed
+  "already running" and did nothing. The helper now waits 1.5 s for the lock,
+  the active helper writes `checking`, then `downloading:<version>:<percent>`,
+  then the final status, and the other check follows that status for up to 15
+  minutes in Settings and the update dialog. Errors are shown as errors, never
+  as a stale "already running" message. Checked with the built helper against a
+  local slow download (status 0% → 37% → 71% → pending) and with the update
+  dialog/UI against the live feed.
+- **Installer integrity check fixed.** The payload SHA-256 is embedded in the
+  Setup `.exe` and checked before any file is extracted. A damaged Setup now
+  exits with code 3 and leaves the target folder untouched (exit 1 is used for
+  other failures). Setup also rejects unsafe ZIP paths, checks for running
+  Veilfinch processes from the target folder and locked files before copying,
+  and supports `--self-check`. Checked on the built 0.4.4 Setup: valid
+  `--self-check` exits 0; a copy with one changed payload byte exits 3 and
+  writes nothing; a running engine or locked `engine/xul.dll` in the target
+  makes Setup exit 1 without changing files; a clean install and a reinstall
+  that keeps `Profiles` and `updates` both exit 0.
+- **Any user-installed add-on can run in Private windows.** A user-installed
+  extension now installs as a normal (non-temporary) add-on and is not marked
+  Private-window allowed by default. When you enable the add-on's **Allow in
+  Private Windows** option in Add-ons Manager, its content scripts run in real
+  Private windows, the same as the bundled cookie extension. verify-gecko
+  installs a synthetic unsigned add-on, clicks Allow in Private Windows, and
+  checks that its script runs in a Private window.
+- **Netflix sign-in error and refresh logout.** The bundled uBlock Origin was
+  blocking Netflix's logging endpoints (`logs.netflix.com` and
+  `netflix.com/log/`), so Netflix reported "Something went wrong" at sign-in
+  and dropped the session on refresh. The uBlock policy now adds
+  `trustedSiteDirectives: ["netflix.com"]`; verify-gecko checks the installed
+  `policies.json`, the live `Services.policies` value and that a request to
+  `logs.netflix.com` returns HTTP 200. **Not tested with a real Netflix
+  account** (none is used here): sign-in and playback with a real account still
+  need a manual check.
+- **Firefox import in Settings.** The migration wizard now lists **Firefox**
+  next to Chrome and Edge. A new in-session `FirefoxImportMigrator` merges
+  bookmarks, history and form history from Mozilla Firefox profiles; it does
+  not copy Firefox cookies, saved passwords or open tabs. `verify-import.mjs`
+  passes 29/29 checks, including the real wizard window importing a Firefox
+  fixture and keeping existing Veilfinch data. Firefox saved passwords are not
+  imported.
+- **Widevine setup waits longer.** The direct Widevine probe now waits 180 s on
+  the first attempt and retries once for 120 s on the same profile; when the
+  CDM was already downloaded by the first attempt, the retry returns quickly.
+  Run `scripts/verify-drm-play.mjs` on a machine with internet to check demo
+  playback.
+- **Engine update check and primer timing.** `scripts/check-engine-updates.mjs`
+  retries transient HTTP 403/429/5xx responses and falls back from
+  `librewolf.dev` to Codeberg's Gitea API; the live check now exits 0 with
+  `ENGINE CURRENT`. The primer check now compares `prefs.js` content and
+  modification time between two `--prepare-only` runs and allows up to 30 s.
 
 ## What is new in 0.4.3
 
@@ -782,20 +838,23 @@ these SHA-256 checksums:
 - **Import from other browsers**: Settings > General > Import browser data opens
   Firefox's built-in migration wizard (policy `DisableProfileImport: false`). What
   is offered depends on Firefox's migrator for each browser:
-  - The wizard does **not** offer Firefox or LibreWolf profiles: Firefox's own
-    profile migrator only runs during a Firefox profile refresh, and Veilfinch
-    has no profile-refresh screen.
+  - Firefox: bookmarks, history and form history, merged into existing Veilfinch
+    data by the in-session `FirefoxImportMigrator` (`key="firefox"`). It reads
+    Mozilla Firefox profiles from the standard Firefox locations. Cookies,
+    saved passwords and open tabs are **not** imported. LibreWolf is not listed
+    separately.
   - Chrome (Windows): bookmarks, history, and passwords through Chrome's CSV
     export flow. Cookies and open tabs are not offered; form data, payment
     methods and matched add-ons only appear when the profile has them.
   - Edge: favorites (bookmarks) and history. Cookies and open tabs are not
     offered.
   - Other Chromium browsers use the same engine code, but were not tested.
-  End-to-end result (`scripts/verify-import.mjs`, 18/18 checks): bookmarks and
-  history came across from a Chrome fixture, favorites and history from an Edge
-  fixture. Firefox's startup-migration path (profile refresh, not exposed in
-  Veilfinch's UI) copied bookmarks, history, saved passwords, form data and
-  cookies; it does not copy open tabs unless `MOZ_RESET_PROFILE_SESSION=1`.
+  End-to-end result (`scripts/verify-import.mjs`, 29/29 checks): the normal
+  wizard imported bookmarks and history from a Chrome fixture, favorites and
+  history from an Edge fixture, and bookmarks, history and form history from a
+  Firefox fixture into fresh profiles while keeping existing data. The wizard
+  offered no cookies or saved logins. Verified with synthetic fixtures in
+  `%TEMP%`; your real browser profiles are not read by the test.
 - **Branding**: "LibreWolf" is replaced by "Veilfinch" in the en-US user-interface
   text of both `browser/omni.ja` and the toolkit `omni.ja` (Settings, About
   dialog, error pages, titles, app strings), alongside the existing icons, start
@@ -850,7 +909,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.3.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.4.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -917,13 +976,15 @@ Ctrl+Shift+Delete.
   frames, 2560x1090) with a license on the installed 0.3.6 build. WebDriver
   automation cannot test the download because geckodriver forces
   `media.gmp-manager.updateEnabled=false` (stock Firefox fails the same way).
-- Import browser data, end to end (`scripts/verify-import.mjs`, 18/18 checks):
-  the real wizard window imported a Chrome fixture's bookmark and history page
-  and an Edge fixture's favorite and history page into fresh profiles (checked
-  in `places.sqlite`). The wizard offered Bookmarks/Passwords/History for Chrome
-  and Favorites/History for Edge, never cookies or open tabs. A Firefox fixture
-  imported through the startup-migration path (not exposed in Veilfinch's UI)
-  copied bookmarks, history, saved logins, form data and cookies.
+- Import browser data, end to end (`scripts/verify-import.mjs`, 29/29 checks):
+  the real wizard window imported a Chrome fixture's bookmark and history page,
+  an Edge fixture's favorite and history page, and a Firefox fixture's
+  bookmarks, history and form history into fresh profiles (checked in
+  `places.sqlite` and `formhistory.sqlite`). The wizard offered
+  Bookmarks/Passwords/History for Chrome, Favorites/History for Edge, and
+  Bookmarks/History/Form data for Firefox, never cookies or saved logins. The
+  Firefox fixture's existing Veilfinch data stayed in place (merge, not
+  replace).
 - uBlock Origin scored 100/100 on adblock-tester.com; no bundled add-on rewrites
   links (a link with `jbv=80057281` and `keep=1` keeps both, so Netflix's
   episode/season parameter survives). On live netflix.com, uBlock Origin's
@@ -992,10 +1053,10 @@ Ctrl+Shift+Delete.
   speed claim. Details: `docs/benchmark.md`.
 - Import limits: Chrome passwords need the CSV export flow (not tested);
   Chrome form data, payment methods and matched add-ons were not tested (absent
-  from the fixture); other Chromium browsers and the HTML bookmarks file were not
-  tested; cookies and open tabs are never imported by the wizard; Firefox and
-  LibreWolf profiles are not offered in the wizard, and Veilfinch has no
-  profile-refresh screen.
+  from the fixture); Firefox saved passwords, form autofill, cookies and open
+  tabs are not imported; other Chromium browsers, LibreWolf and the HTML
+  bookmarks file were not tested; cookies and open tabs are never imported by
+  the wizard.
 - Chrome extensions do not run (Firefox engine).
 - No VPN/relay; your IP is visible to sites. No Veilfinch account or sync.
 - No Safe Browsing lookups (LibreWolf base): phishing warnings are off.
@@ -1028,14 +1089,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.4.3",
+  "version": "0.4.4",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.4.3). The manifest must
+- The launcher compares `version` with its own version (0.4.4). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1167,7 +1228,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.3.exe`) and packs `Veilfinch-Portable-0.4.3.zip` into
+`Veilfinch-Setup-0.4.4.exe`) and packs `Veilfinch-Portable-0.4.4.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
@@ -1175,9 +1236,9 @@ published) before building the site: the site links to GitHub Releases.
 Checks:
 
 ```bash
-node scripts/verify-gecko.mjs            # 115 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper + lock/restart + late-helper/marker guard + legacy ClearURLs profile cleanup (once, user-installed copy stays) + stale XPI cleanup + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window)
+node scripts/verify-gecko.mjs            # 159 checks (branding, themes, engine check, DRM, WebGL, updater + TLS/resume/helper/progress + lock/restart + late-helper/marker guard + legacy ClearURLs profile cleanup (once, user-installed copy stays) + stale XPI cleanup + stale-pending + checksum/zip-slip/redirect/user-name guards, update UI with and without pending.sha256, login state, cleanup + pins, Private window)
 node scripts/verify-drm-play.mjs         # Widevine demo stream playback (needs internet)
-node scripts/verify-import.mjs           # 18 checks (import wizard end to end)
+node scripts/verify-import.mjs           # 29 checks (import wizard end to end: Chrome, Edge, Firefox)
 node scripts/check-engine-updates.mjs    # engine vs latest LibreWolf/Firefox security (exit 1 = update due)
 node scripts/benchmark.mjs               # headless benchmark against stock Firefox
 node scripts/verify-site.mjs http://127.0.0.1:5179   # against `npm run dev` or preview

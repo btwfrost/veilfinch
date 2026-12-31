@@ -1,4 +1,4 @@
-VEILFINCH 0.4.3 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.4 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,12 +21,16 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.3.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.4.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
 profile stays in that folder and is kept when you run the installer again. No
-administrator rights are needed.
+administrator rights are needed. Setup checks the SHA-256 of its own payload
+before it extracts anything: a damaged Setup stops with exit code 3 and changes
+nothing. It also stops before copying if Veilfinch is running from the target
+folder or a file there is locked (exit code 1). `Veilfinch-Setup.exe
+--self-check` verifies the payload without installing.
 
 Portable ZIP: extract the whole folder to a place you can write to (Documents or
 Desktop, not Program Files) and run Veilfinch.exe. The profile is in
@@ -90,6 +94,10 @@ Private windows (Ctrl+Shift+P, or menu > New private window):
     once; Firefox does not let extensions clear private localStorage or
     IndexedDB before the window closes, so the popup says the storage clears
     when you close the window.
+  - Checked in 0.4.4: any user-installed add-on works this way. verify-gecko
+    installs a synthetic unsigned add-on, allows it in Private windows, and
+    confirms that its content script runs in a real Private window. Before
+    0.4.4 only the bundled cookie extension was tested there.
 
 "Clear history and data when Veilfinch closes" and LibreWolf's old clear-on-shutdown
 defaults are switched off on every start (also in profiles made by older builds),
@@ -124,7 +132,7 @@ THEMES AND START PAGE
   quick links, your latest 8 bookmarks (updated live), a small theme button, a Private window
   button and a "What you get" strip (uBlock Origin on, Encrypted DNS (Quad9), No tracking,
   no telemetry, Private window keeps nothing). On first start it shows a welcome card with
-  three steps: bring your bookmarks (Chrome or Edge import), make Veilfinch your default
+  three steps: bring your bookmarks (Chrome, Edge or Firefox import), make Veilfinch your default
   browser, try a Private window. "Got it, hide this" hides the card for good. The toolbar
   button "Forget this site" clears cookies, site storage and cache for the site in the
   active tab only (other sites stay signed in; history, downloads and saved passwords are
@@ -169,7 +177,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.3 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.4 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -193,20 +201,19 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
 - Import from other browsers: Settings > Account and sync > Import browser data
   (Settings > General > Import browser data in the old layout) opens
   Firefox's built-in migration wizard (Veilfinch's policies.json sets
-  DisableProfileImport = false). In the 0.3 end-to-end check
-  (scripts\verify-import.mjs, 18/18 checks) the real wizard imported:
+  DisableProfileImport = false). Since 0.4.4 the wizard also lists Firefox. In the
+  end-to-end check (scripts\verify-import.mjs, 29/29 checks) the real wizard
+  imported:
     * Chrome (Windows): bookmarks and history. Passwords are offered through
       Chrome's CSV export flow (not tested). Chrome cookies and open tabs are not
       offered; form data, payment methods and matched add-ons only appear when the
       profile has them.
     * Edge: favorites (bookmarks) and history. Cookies and open tabs are not
       offered.
+    * Firefox: bookmarks, history and form history, merged into existing
+      Veilfinch data. Cookies, saved passwords and open tabs are NOT imported.
     * Other Chromium browsers use the same engine code but were not tested.
-  Firefox and LibreWolf profiles are NOT offered in this wizard: Firefox's own
-  profile migrator only runs during a profile refresh, and Veilfinch has no
-  profile-refresh screen. (In the test, that startup-migration path copied
-  bookmarks, history, saved passwords, form data and cookies, and did not copy
-  open tabs.)
+      LibreWolf is not listed separately by the wizard.
   Chrome extensions do not run on the Firefox engine.
 - Video: MP4 (H.264/AAC) and WebM (VP9/Opus) play with hardware acceleration;
   AV1 codec support is reported (no AV1 file was played in the check). YouTube
@@ -306,6 +313,11 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   sites because Firefox cannot limit it to one host. Sign in to Netflix again
   once and pick your profile. Profile selection and playback with a real
   Netflix account are still unverified (no test account in this build).
+  Since 0.4.4 the uBlock Origin policy adds netflix.com to
+  trustedSiteDirectives, so uBlock no longer blocks logs.netflix.com or
+  netflix.com/log/ during sign-in. The installed policy and a live request to
+  logs.netflix.com (HTTP 200) are checked; sign-in with a real account is not
+  tested here.
   The sign-outs seen on the test PC on 30 December 04:27-04:29 UTC
   happened while the old 0.3.4 updater was trying to replace locked engine files
   during a running session (updates\apply.log shows the locked xul.dll failures)
@@ -400,9 +412,12 @@ Updates in the browser window (since 0.3.4):
     pane is turned on, the section appears there instead.)
   - The first launch after setup opens Veilfinch by itself (the installer shows a
     short message, then starts it).
-  - Since 0.3.5 only one update helper runs per app folder: a click on Check for
-    Updates waits for a start-up check that is still running and then shows the
-    real result (or the ready update) instead of an old line, and a pending
+  - One update helper runs per app folder. Since 0.4.4 a second helper waits
+    only 1.5 seconds for the lock, then exits quietly instead of saying
+    "already running". The active helper writes checking, then
+    downloading:<version>:<percent>, then the final status. Check for Updates
+    in Settings and the update dialog poll that status and follow an active
+    download for up to 15 minutes, showing the download percent. A pending
     update that is not newer than the installed version is dropped, never
     applied.
 Safer applying: the launcher no longer applies an update in a start that finds
@@ -613,7 +628,7 @@ launch (no WebDriver): the CDM downloads and the key
 system is granted. The updater hardening is tested too (tampered pending zip,
 zip-slip archive, redirects to plain http, manifest URL with a user name). Import
 is tested separately by scripts\verify-import.mjs (real
-wizard against synthetic Chrome and Edge profiles) and speed by
+wizard against synthetic Chrome, Edge and Firefox profiles) and speed by
 scripts\benchmark.mjs; results are in the project README.md.
 
 
@@ -630,5 +645,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.3 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.4 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

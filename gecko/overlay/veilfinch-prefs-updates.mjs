@@ -25,7 +25,7 @@ class VeilfinchUpdatesCard extends MozLitElement {
     // Preferences runs in its own browser context, not the browser chrome window.
     this.lib = window.VeilfinchUpdateLib ||
       Services.wm.getMostRecentWindow("navigator:browser")?.VeilfinchUpdateLib || null;
-    this.version = this.lib ? this.lib.APP_VERSION : "0.4.3";
+    this.version = this.lib ? this.lib.APP_VERSION : "0.4.4";
     this.notes = this.lib ? this.lib.WHATS_NEW : [];
     this.statusText = IDLE_TEXT;
     this.statusState = "idle";
@@ -74,12 +74,10 @@ class VeilfinchUpdatesCard extends MozLitElement {
     this.statusState = "checking";
     this.statusText = "Checking for updates\u2026";
     const info = await this.lib.checkForUpdates((progress) => {
-      if (progress === "checking") {
-        this.statusState = "checking";
-        this.statusText = "Checking for updates\u2026";
-      } else if (progress === "downloading") {
-        this.statusState = "checking";
-        this.statusText = "Downloading the update\u2026";
+      if (progress && typeof progress === "object" && progress.text) {
+        this.statusState =
+          progress.state === "downloading" ? "checking" : progress.state || "checking";
+        this.statusText = progress.text;
       }
     });
     this.busy = false;

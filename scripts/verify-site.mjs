@@ -185,7 +185,7 @@ try {
   check('Comparison mentions Firefox add-on support and the Chrome limit', /Runs Firefox add-ons/i.test(compareText) && /Chrome extensions only/i.test(compareText));
   const openFaqText = await faq.innerText();
   check('FAQ answers name the Firefox engine', /Firefox 162 engine/i.test(openFaqText));
-  check('FAQ has questions for normal vs Private windows, imports and updates', /difference between normal and Private windows/i.test(openFaqText) && /import my bookmarks and history from Chrome or Edge/i.test(openFaqText) && /How do updates work/i.test(openFaqText), '');
+  check('FAQ has questions for normal vs Private windows, imports and updates', /difference between normal and Private windows/i.test(openFaqText) && /import my bookmarks and history from Chrome, Edge or Firefox/i.test(openFaqText) && /How do updates work/i.test(openFaqText), '');
   await faqButtons.nth(1).click();
   await sleep(150);
   const privateFaq = await faq.locator('.faq-item.is-open .faq-answer').innerText();
@@ -247,7 +247,7 @@ try {
   /* ---------------- Legal pages, update feed and current copy ---------------- */
   const bodyText = await page.locator('body').innerText();
   check('Page copy no longer says history is cleared on close', !/history (is )?cleared (on|on every) close|clear(s)? itself/i.test(bodyText), '');
-  check('Page copy covers import from Chrome and Edge', /Import browser data/i.test(bodyText) && /Chrome and Edge/i.test(bodyText), '');
+  check('Page copy covers import from Chrome, Edge and Firefox', /Import browser data/i.test(bodyText) && /Chrome[^\n]*Edge[^\n]*Firefox/i.test(bodyText), '');
   check('Page copy covers Restart to update', /Restart to update/i.test(bodyText), '');
   check('Page copy is honest that paid streaming services were not tested with an account', /Netflix/.test(bodyText) && /Widevine/i.test(bodyText) && /(did not test|were not tested|no account)/i.test(bodyText), '');
   check('Page copy reports the small benchmark and does not claim a speed win', /benchmark against Firefox/i.test(bodyText) && /do not claim it is faster/i.test(bodyText), '');
@@ -259,16 +259,16 @@ try {
   check('Footer links to the open-source GitHub repository', (await page.locator('a[href="https://github.com/btwfrost/veilfinch"]').count()) >= 1, '');
   const switchText = await page.locator('#switch').innerText();
   check(
-    'Switch section: three steps from Chrome or Edge (installer, import, default) and a Scoop command',
-    /Switch from Chrome or Edge/i.test(switchText) && /Run the installer/i.test(switchText) && /Import browser data/i.test(switchText) && /Make it your default/i.test(switchText) && /scoop bucket add veilfinch https:\/\/github\.com\/btwfrost\/veilfinch/i.test(switchText) && /scoop install veilfinch/i.test(switchText),
+    'Switch section: three steps from Chrome, Edge or Firefox (installer, import, default) and a Scoop command',
+    /Switch from Chrome, Edge or Firefox/i.test(switchText) && /Run the installer/i.test(switchText) && /Import browser data/i.test(switchText) && /Make it your default/i.test(switchText) && /scoop bucket add veilfinch https:\/\/github\.com\/btwfrost\/veilfinch/i.test(switchText) && /scoop install veilfinch/i.test(switchText),
     ''
   );
   const clLink = await page.locator('a[href="/changelog.html"]').count();
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave] of [
@@ -287,8 +287,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.3',
-    feedRes.ok() && feed && feed.version === '0.4.3' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.4',
+    feedRes.ok() && feed && feed.version === '0.4.4' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -299,15 +299,15 @@ try {
     wingetInstaller = readFileSync(join(repoRoot, 'packaging', 'winget', 'Veilfinch.Veilfinch.installer.yaml'), 'utf8');
   } catch {}
   const bucketPortable = bucket && bucket.architecture && bucket.architecture['64bit'];
-  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.3\/Veilfinch-Portable\.zip$/;
+  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.4\/Veilfinch-Portable\.zip$/;
   const autoUrl = bucket && bucket.autoupdate && bucket.autoupdate.architecture && bucket.autoupdate.architecture['64bit'];
   const wingetHash = (/InstallerSha256:\s*([0-9A-F]{64})/.exec(wingetInstaller) || [])[1];
   check(
-    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.3 with matching hashes',
-    Boolean(bucket) && bucket.version === '0.4.3' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
+    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.4 with matching hashes',
+    Boolean(bucket) && bucket.version === '0.4.4' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
       Boolean(autoUrl) && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v\$version\/Veilfinch-Portable\.zip$/.test(autoUrl.url || '') &&
       /^[0-9a-f]{64}$/.test((bucketPortable && bucketPortable.hash) || '') &&
-      wingetInstaller.includes('PackageVersion: 0.4.3') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.3/Veilfinch-Portable.zip') &&
+      wingetInstaller.includes('PackageVersion: 0.4.4') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.4/Veilfinch-Portable.zip') &&
       wingetHash === String(bucketPortable.hash || '').toUpperCase(),
     bucket ? `bucket ${bucket.version} ${bucketPortable && bucketPortable.url}, winget sha ${String(wingetHash || '').slice(0, 12) || 'missing'}…` : 'metadata unreadable',
   );

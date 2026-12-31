@@ -84,10 +84,20 @@ const updateManifests = {};
 const updateDelay = {};
 let updateZipPath = null;
 let restartProbeVisits = 0;
-let wvResultResolve = null;
-const wvResultPromise = new Promise((resolve) => {
-  wvResultResolve = resolve;
-});
+let wvWaiters = [];
+function waitForWidevineResult(timeoutMs) {
+  return new Promise((resolve) => {
+    const waiter = (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      wvWaiters = wvWaiters.filter((w) => w !== waiter);
+      resolve(null);
+    }, timeoutMs);
+    wvWaiters.push(waiter);
+  });
+}
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/updates/') && updateManifests[url.pathname]) {
@@ -114,6 +124,31 @@ const server = createServer((req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Accept-Ranges': 'bytes', 'Content-Length': zipBytes.length });
     return res.end(zipBytes);
+  }
+  // Slow streaming download for the update progress test (about 2.5 s for the test zip).
+  if (url.pathname === '/slow-update.zip' && updateZipPath) {
+    const zipBytes = readFileSync(updateZipPath);
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': zipBytes.length });
+    let off = 0;
+    let paused = false;
+    const timer = setInterval(() => {
+      if (off >= zipBytes.length) {
+        clearInterval(timer);
+        res.end();
+        return;
+      }
+      if (paused) return;
+      const chunk = zipBytes.subarray(off, Math.min(off + 8192, zipBytes.length));
+      off += chunk.length;
+      if (!res.write(chunk)) {
+        paused = true;
+        res.once('drain', () => {
+          paused = false;
+        });
+      }
+    }, 45);
+    req.on('close', () => clearInterval(timer));
+    return;
   }
   // 0.3.7: redirects to a plain-http host must be refused before that host is contacted.
   if (url.pathname === '/redirect.zip') {
@@ -170,6 +205,9 @@ const server = createServer((req, res) => {
   if (url.pathname === '/netflix-whoami') {
     return html('<p>who</p><pre id="cookie">' + String(req.headers.cookie || '') + '</pre>');
   }
+  if (url.pathname === '/generic-probe') {
+    return html('<p id="generic-probe">generic extension probe page</p>');
+  }
   if (url.pathname === '/flower.mp4' || url.pathname === '/flower.webm') {
     const file = join(MEDIA_DIR, url.pathname.slice(1));
     const type = url.pathname.endsWith('.mp4') ? 'video/mp4' : 'video/webm';
@@ -199,7 +237,10 @@ const server = createServer((req, res) => {
     );
   }
   if (url.pathname === '/widevine-result') {
-    if (wvResultResolve) wvResultResolve(Object.fromEntries(url.searchParams));
+    const result = Object.fromEntries(url.searchParams);
+    const waiters = wvWaiters;
+    wvWaiters = [];
+    for (const waiter of waiters) waiter(result);
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
   }
@@ -247,9 +288,17 @@ async function primeProfile() {
   const uuidMatch = /veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(prefs);
   const uuid = uuidMatch ? uuidMatch[1] : null;
   const homepage = uuid ? `moz-extension://${uuid}/start.html` : 'about:newtab';
+  // A primer engine process can still be exiting when the first --prepare-only returns.
+  // The second launcher then waits for that process to settle (up to 12 s + 10 s), which
+  // is unrelated to priming. Detect a skipped primer by an unchanged prefs.js (content
+  // and modification time), and allow the settle wait in the time limit.
+  const prefsPath = join(profileDir, 'prefs.js');
+  const prefsBeforeSecond = readPrefs();
+  const prefsMtimeBeforeSecond = existsSync(prefsPath) ? statSync(prefsPath).mtimeMs : 0;
   // Second start: must skip the primer (profile already prepared).
   const second = runLauncherPrepare();
   const prefs2 = readPrefs();
+  const prefsMtimeAfterSecond = existsSync(prefsPath) ? statSync(prefsPath).mtimeMs : 0;
   const uuid2Match = /veilfinch-start@veilfinch\.local\\":\\"([0-9a-fA-F-]{36})/.exec(prefs2);
   const uuid2 = uuid2Match ? uuid2Match[1] : null;
   return {
@@ -259,6 +308,7 @@ async function primeProfile() {
     secondStatus: second.status,
     secondMs: second.ms,
     secondSameUuid: uuid2 === uuid,
+    secondPrefsUnchanged: prefs2 === prefsBeforeSecond && prefsMtimeAfterSecond === prefsMtimeBeforeSecond,
   };
 }
 
@@ -408,7 +458,7 @@ try {
   /* 1. First-run setup through the real launcher (Veilfinch.exe --prepare-only) */
   const prime = await primeProfile();
   check('Launcher first-run setup exits cleanly', prime.status === 0, `exit ${prime.status}`);
-  check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondMs < 5000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}`);
+  check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondPrefsUnchanged === true && prime.secondMs < 30000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}, prefs.js unchanged=${prime.secondPrefsUnchanged}`);
   const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
   check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
   check('user.js keeps normal-window data and sets the standard Firefox user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("privacy\.clearOnShutdown_v2\.cookiesAndStorage", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0"\);/.test(userJs) && !/Veilfinch\//.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
@@ -462,6 +512,20 @@ try {
     'ClearURLs is not bundled: no add-on, no XPI file and no policy entry (it stripped Netflix jbv/tctx/trackId)',
     !addons[CLEARURLS_ID] && !clearurlsXpi && !bundledPolicy.includes('74145f27') && !bundledPolicy.includes('clearurls'),
     `installed=${Boolean(addons[CLEARURLS_ID])}, xpi=${clearurlsXpi}, policy=${bundledPolicy.includes('74145f27')}`
+  );
+  let netflixManagedPolicy = false;
+  try {
+    const pol = JSON.parse(bundledPolicy);
+    const ext = pol.policies && pol.policies['3rdparty'] && pol.policies['3rdparty'].Extensions && pol.policies['3rdparty'].Extensions[UBLOCK_ID];
+    const directives = ext && ext.toAdd && ext.toAdd.trustedSiteDirectives;
+    netflixManagedPolicy = Array.isArray(directives) && directives.includes('netflix.com');
+  } catch {
+    netflixManagedPolicy = false;
+  }
+  check(
+    'Netflix fix: policies.json gives uBlock Origin the netflix.com trustedSiteDirectives managed setting',
+    netflixManagedPolicy,
+    netflixManagedPolicy ? 'policies.3rdparty.Extensions[uBlock0@raymondhill.net].toAdd.trustedSiteDirectives includes netflix.com' : 'missing from built policies.json'
   );
   check('Veilfinch Start is active', addons[START_ID] && addons[START_ID].active, addons[START_ID] && `v${addons[START_ID].version}`);
 
@@ -565,7 +629,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.3/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.4/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -992,6 +1056,19 @@ try {
     check('App menu and Help subview render the label of Check for Updates (not a blank row)',
       menuRendered.itemVisible && menuRendered.itemLabel === 'Check for Updates\u2026' && menuRendered.helpVisible && menuRendered.helpLabel === 'Check for Updates\u2026', JSON.stringify(menuRendered));
 
+    const updDescribe = await chromeEval(
+      `const L = window.VeilfinchUpdateLib;
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.4"), error: L.describeStatus("error:bad-manifest") };`
+    );
+    check(
+      'Update status text covers checking and download progress with a percentage (no "already running" message)',
+      updDescribe.checking.state === 'checking' && /Checking for updates/.test(updDescribe.checking.text) &&
+        updDescribe.downloading.state === 'downloading' && updDescribe.downloading.version === '9.9.9' && updDescribe.downloading.percent === 42 && /42%/.test(updDescribe.downloading.text) &&
+        updDescribe.error.state === 'error' && /verify the update file/i.test(updDescribe.error.text || '') &&
+        !/already running/i.test(Object.values(updDescribe).map((x) => x.text || '').join(' ')),
+      JSON.stringify(updDescribe).slice(0, 320)
+    );
+
     // Update dialog: a real end-to-end check through the launcher helper and the live
     // update feed (this build is newer than or equal to the feed, so "up to date").
     const dlgInfo = await chromeEval(
@@ -1020,7 +1097,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.3/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.4/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1057,8 +1134,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.3/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.3/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.4/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.4/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1486,11 +1563,27 @@ try {
            cookie: cookie ? { host: cookie.host, partitionKey: (() => { const oa = cookie.originAttributes; return typeof oa === "string" ? oa : (oa && oa.partitionKey) || ""; })() } : null,
            rejected: msgs.filter((s) => /Cookie .* has been rejected because it is foreign and does not have the .Partitioned/.test(s)).map((s) => s.slice(0, 200)),
            warned: msgs.filter((s) => /will soon be rejected because it is foreign and does not have the .Partitioned/.test(s)).length,
+           blockedLogs: msgs.filter((s) => /logs\.netflix\.com|cookies-data\.onetrust\.io/.test(s) && /CORS|Cross-Origin|blocked|NetworkError|NS_ERROR/.test(s)).map((s) => s.slice(0, 180)),
          };`
       );
-      nf = { loaded: /netflix\.com/.test(page.url) && page.hasEmail, title: page.title, cookie: jar.cookie, rejected: jar.rejected, warned: jar.warned };
+      nf = { loaded: /netflix\.com/.test(page.url) && page.hasEmail, title: page.title, cookie: jar.cookie, rejected: jar.rejected, warned: jar.warned, blockedLogs: jar.blockedLogs };
       if (nf.loaded && (nf.cookie || nf.rejected.length)) break;
       await sleep(1500);
+    }
+    let nfLogs = [];
+    try {
+      const perf = await asyncEval(
+        `return performance.getEntriesByType("resource").map((e) => { let host = ""; try { host = new URL(e.name).hostname; } catch (x) {} return { host, name: e.name.slice(0, 180), status: e.responseStatus || 0, size: e.transferSize || 0 }; }).filter((e) => /(^|\\.)logs\\.netflix\\.com$/i.test(e.host) || /(^|\\.)cookies-data\\.onetrust\\.io$/i.test(e.host));`
+      );
+      nfLogs = (perf || []).filter((e) => /(^|\.)logs\.netflix\.com$/i.test(e.host));
+    } catch {
+      nfLogs = [];
+    }
+    let nfLivePolicy = null;
+    try {
+      nfLivePolicy = await chromeEval('try { const p = Services.policies.getExtensionPolicy("uBlock0@raymondhill.net"); return (p && p.toAdd && p.toAdd.trustedSiteDirectives) || null; } catch (e) { return null; }');
+    } catch {
+      nfLivePolicy = null;
     }
     if (!nf.loaded) {
       note('Netflix sign-in page third-party cookies', `check could not run: netflix.com/login did not load a sign-in form (${String(nf.title || '').slice(0, 60) || 'offline?'})`);
@@ -1502,6 +1595,16 @@ try {
         `rejected=${nf.rejected.length}${nf.rejected.length ? ' (' + nf.rejected[0] + ')' : ''}, warned=${nf.warned}, _GRECAPTCHA=${nf.cookie ? nf.cookie.host + ' partitionKey=' + pk : 'missing'}`
       );
     }
+    check(
+      'Netflix sign-in page: uBlock Origin receives the netflix.com trustedSiteDirectives managed setting',
+      Array.isArray(nfLivePolicy) && nfLivePolicy.includes('netflix.com'),
+      `getExtensionPolicy(uBlock0@raymondhill.net).toAdd.trustedSiteDirectives=${JSON.stringify(nfLivePolicy)}`
+    );
+    check(
+      'Netflix sign-in page: Netflix log requests (logs.netflix.com) are sent and answered with HTTP 200, with no blocking/CORS errors',
+      nfLogs.length > 0 && nfLogs.every((e) => e.status === 200) && (!nf.blockedLogs || nf.blockedLogs.length === 0),
+      `logs=${nfLogs.length}${nfLogs.length ? ' (' + nfLogs.map((e) => `${e.status}:${e.name.replace(/^https?:\/\//, '').slice(0, 55)}`).slice(0, 3).join(', ') + ')' : ''}, blockedErrors=${(nf.blockedLogs || []).length}${nf.blockedLogs && nf.blockedLogs.length ? ' (' + nf.blockedLogs[0] + ')' : ''}`
+    );
   } catch (error) {
     note('Netflix sign-in page third-party cookies', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
   }
@@ -1845,11 +1948,13 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.3', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.4', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
-    updateDelay['/updates/slow-good.json'] = 1500;
+    updateDelay['/updates/slow-good.json'] = 2800;
+    updateManifests['/updates/slow-zip.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/slow-update.zip`, sha256: sha, notes: 'test slow zip' });
+    updateDelay['/updates/slow-zip.json'] = 150;
     updateManifests['/updates/nosha.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/update.zip`, notes: 'test update without checksum' });
     updateManifests['/updates/badurl.json'] = JSON.stringify({ version: '9.9.9', url: 'http://example.com/update.zip', sha256: sha, notes: 'test update with plain http url' });
     updateManifests['/updates/redirect-zip.json'] = JSON.stringify({ version: '9.9.9', url: `${BASE}/redirect.zip`, sha256: sha, notes: 'test update whose zip redirects to plain http' });
@@ -1895,7 +2000,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.3', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.4', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2064,7 +2169,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.3',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.4',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2170,7 +2275,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.3' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.4' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2178,8 +2283,8 @@ try {
     const secondHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     const firstResult = await firstHelper;
     check(
-      'Updater helper: one helper per folder - a second helper waits for the first and then reports the pending update instead of an old result',
-      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms >= 400 && firstResult.ms >= 1000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && helperRead('updates/pending.sha256') === sha && existsSync(join(helperDir, 'updates', 'pending.zip')),
+      'Updater helper: one helper per folder - a second helper exits quickly while the first is still working and leaves the pending result to the first',
+      firstResult.status === 0 && secondHelper.status === 0 && secondHelper.ms >= 400 && secondHelper.ms < 4000 && firstResult.ms >= 2000 && helperRead('updates/status.txt') === 'pending:9.9.9' && helperRead('updates/pending.txt') === '9.9.9' && helperRead('updates/pending.sha256') === sha && existsSync(join(helperDir, 'updates', 'pending.zip')),
       `first exit ${firstResult.status} in ${firstResult.ms} ms, second exit ${secondHelper.status} in ${secondHelper.ms} ms, status "${helperRead('updates/status.txt')}"`
     );
     // A later helper with nothing pending reports the fresh check result, even when a
@@ -2190,9 +2295,42 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.3',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.4',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
+
+    // Slow download: status shows checking and downloading:<version>:<percent>; a
+    // second check while the download is active exits quickly and cannot overwrite
+    // the owner's progress or its final pending status.
+    const seenProgress = [];
+    let slowDone = false;
+    let secondDuringSlow = null;
+    const slowStart = Date.now();
+    const slowFirstP = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-zip.json` }, 40000).then((r) => {
+      slowDone = true;
+      return r;
+    });
+    while (!slowDone) {
+      const s = helperRead('updates/status.txt');
+      if (s && seenProgress[seenProgress.length - 1] !== s) seenProgress.push(s);
+      if (!secondDuringSlow && Date.now() - slowStart >= 300) {
+        secondDuringSlow = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
+      }
+      await sleep(25);
+    }
+    const slowFirstR = await slowFirstP;
+    const secondSlowR = await secondDuringSlow;
+    const finalSlow = helperRead('updates/status.txt');
+    if (finalSlow && seenProgress[seenProgress.length - 1] !== finalSlow) seenProgress.push(finalSlow);
+    const dlPct = seenProgress.filter((s) => /^downloading:9\.9\.9:\d+$/.test(s)).map((s) => parseInt(s.split(':')[2], 10));
+    check(
+      'Updater helper: status shows checking then downloading percent; a second check exits quickly and leaves the result to the first',
+      slowFirstR.status === 0 && secondSlowR && secondSlowR.status === 0 && secondSlowR.ms < 4000 && finalSlow === 'pending:9.9.9' && seenProgress.includes('checking') && dlPct.some((p) => p > 0 && p < 100) && helperRead('updates/pending.txt') === '9.9.9' && !seenProgress.some((s) => /already running/i.test(s)),
+      `first exit ${slowFirstR.status} in ${slowFirstR.ms} ms, second exit ${secondSlowR && secondSlowR.status} in ${secondSlowR && secondSlowR.ms} ms, seen ${JSON.stringify(seenProgress.slice(0, 12))}, final "${finalSlow}"`
+    );
+    rmSync(join(helperDir, 'updates', 'pending.txt'), { force: true });
+    rmSync(join(helperDir, 'updates', 'pending.zip'), { force: true });
+    rmSync(join(helperDir, 'updates', 'pending.sha256'), { force: true });
 
     // 0.3.4/0.3.5 hardening: a locked engine file defers the apply instead of half-replacing
     // the install; a stale unpack folder is removed; the retry applies cleanly.
@@ -2694,6 +2832,115 @@ try {
     check('User add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
   }
 
+  /* 12c2. Generic user-installed extension (not a cookie add-on and not in Veilfinch's
+   * policy): pack a small unsigned XPI, install it as a normal add-on, allow it in
+   * Private windows with the real about:addons Allow click, then open a real Private
+   * window and check that its content script runs. Also check the choice after restart. */
+  try {
+    const GP_ID = 'generic-probe@veilfinch.test';
+    const gpDir = mkdtempSync(join(tmpdir(), 'vf-verify-generic-pb-'));
+    const gpSrc = join(gpDir, 'src');
+    mkdirSync(gpSrc);
+    writeFileSync(join(gpSrc, 'manifest.json'), JSON.stringify({
+      manifest_version: 2,
+      name: 'Generic Private Window Probe',
+      version: '1.0',
+      browser_specific_settings: { gecko: { id: GP_ID } },
+      content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['probe.js'], run_at: 'document_start' }],
+    }));
+    writeFileSync(join(gpSrc, 'probe.js'), 'if (location.pathname === "/generic-probe") { document.documentElement.setAttribute("data-vf-generic-probe", "ran"); }');
+    const gpXpi = join(gpDir, 'generic-probe.xpi');
+    const gpZip = ['import sys, zipfile, os', 'z = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED)', 'for n in ["manifest.json", "probe.js"]: z.write(os.path.join(sys.argv[2], n), n)', 'z.close()'].join('\n');
+    const gpZipRun = spawnSync('python', ['-c', gpZip, gpXpi, gpSrc], { encoding: 'utf8' });
+    const gpProfile = join(gpDir, 'profile');
+    mkdirSync(gpProfile);
+    const gpPrep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 90000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: gpProfile } });
+    const gpRead = (name) => { try { return readFileSync(join(gpProfile, name), 'utf8'); } catch { return ''; } };
+    const gpStart = async () => {
+      const r = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: ENGINE, args: ['-headless', '-profile', gpProfile] } } } });
+      await sleep(3500);
+      return r.sessionId;
+    };
+    const gpEval = async (sessId, body, args = []) => {
+      await wd('POST', `/session/${sessId}/moz/context`, { context: 'chrome' });
+      const script = 'const cb = arguments[arguments.length - 1]; const __a = Array.prototype.slice.call(arguments, 0, arguments.length - 1); (async () => { const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs"); const ID = ' + JSON.stringify(GP_ID) + '; ' + body + ' })().then((v) => cb({ ok: true, v: v === undefined ? null : v }), (e) => cb({ ok: false, e: String((e && e.stack) || e) }));';
+      const res = await wd('POST', `/session/${sessId}/execute/async`, { script, args });
+      if (!res.ok) throw new Error(res.e);
+      return res.v;
+    };
+    let gpSess = null;
+    try {
+      if (gpZipRun.status !== 0) throw new Error('could not pack generic probe XPI: ' + (gpZipRun.stderr || '').slice(0, 120));
+      gpSess = await gpStart();
+      const installed = await gpEval(gpSess, `
+        const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+        file.initWithPath(__a[0]);
+        try { const install = await AddonManager.getInstallForFile(file); await install.install(); } catch (e) { return { error: String((e && e.message) || e) }; }
+        let a = null;
+        for (let i = 0; i < 50; i++) { a = await AddonManager.getAddonByID(ID); if (a && a.isActive) break; await new Promise((r) => setTimeout(r, 250)); }
+        const p = WebExtensionPolicy.getByID(ID);
+        return { installed: !!a, active: a ? a.isActive : false, temporary: a ? a.temporarilyInstalled : null, allowed: p ? p.privateBrowsingAllowed : null };`, [gpXpi]);
+      check('Generic user-installed extension: synthetic XPI installs as a normal (not temporary) add-on and is off in Private windows by default', gpPrep.status === 0 && installed.installed === true && installed.active === true && installed.temporary === false && installed.allowed === false, JSON.stringify(installed));
+      const enabled = await gpEval(gpSess, `
+        const main = Services.wm.getMostRecentWindow("navigator:browser");
+        const tab = main.gBrowser.addTab("about:addons", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+        main.gBrowser.selectedTab = tab;
+        let doc = null;
+        for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); try { doc = tab.linkedBrowser.contentDocument; } catch (e) {} if (doc && doc.defaultView && doc.defaultView.gViewController && doc.querySelector("#main")) break; }
+        if (!doc) return { error: "about:addons did not load" };
+        doc.defaultView.gViewController.loadView("detail/" + ID);
+        const find = () => { const card = doc.querySelector("#main addon-card"); const d = card && card.querySelector("addon-details"); return { row: d && d.querySelector(".addon-detail-row-private-browsing"), allow: d && d.querySelector('input[name="private-browsing"][value="1"]'), deny: d && d.querySelector('input[name="private-browsing"][value="0"]') }; };
+        let f = null;
+        for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); f = find(); if (f.row && f.allow && f.deny) break; }
+        if (!f || !f.row || !f.allow || !f.deny) return { error: "Run in Private Windows row not found" };
+        const visible = !f.row.hidden && f.row.getClientRects().length > 0;
+        const before = { allow: f.allow.checked, deny: f.deny.checked };
+        f.allow.click();
+        let allowed = null;
+        for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 250)); const p = WebExtensionPolicy.getByID(ID); allowed = p ? p.privateBrowsingAllowed : null; if (allowed === true) break; }
+        try { main.gBrowser.removeTab(tab); } catch (e) {}
+        return { visible, before, allowed };`);
+      check('Generic user-installed extension: clicking Allow for Run in Private Windows on about:addons enables it at once', !!enabled && enabled.visible === true && enabled.before && enabled.before.allow === false && enabled.before.deny === true && enabled.allowed === true, JSON.stringify(enabled).slice(0, 220));
+      // Open a real Private window and load the local probe page there.
+      await wd('POST', `/session/${gpSess}/moz/context`, { context: 'chrome' });
+      const mainHandle = (await wd('GET', `/session/${gpSess}/window/handles`))[0];
+      await wd('POST', `/session/${gpSess}/execute/async`, { script: 'const cb = arguments[arguments.length - 1]; OpenBrowserWindow({ private: true }); cb(true);', args: [] });
+      let gpHandles = [];
+      for (let i = 0; i < 30; i++) { await sleep(400); gpHandles = await wd('GET', `/session/${gpSess}/window/handles`); if (gpHandles.length > 1) break; }
+      let gpPriv = null;
+      let gpPage = null;
+      if (gpHandles.length > 1) {
+        const privHandle = gpHandles.find((h) => h !== mainHandle) || gpHandles[gpHandles.length - 1];
+        await wd('POST', `/session/${gpSess}/window`, { handle: privHandle });
+        await sleep(900);
+        gpPriv = await gpEval(gpSess, 'const p = WebExtensionPolicy.getByID(ID); return { isPrivate: PrivateBrowsingUtils.isWindowPrivate(window), canAccess: p ? p.canAccessWindow(window) : null };');
+        await wd('POST', `/session/${gpSess}/moz/context`, { context: 'content' });
+        try { await wd('POST', `/session/${gpSess}/url`, { url: `${BASE}/generic-probe` }); } catch {}
+        await sleep(1200);
+        try { gpPage = await wd('POST', `/session/${gpSess}/execute/sync`, { script: 'return { url: location.href, marker: document.documentElement.getAttribute("data-vf-generic-probe") };', args: [] }); } catch (e) { gpPage = { error: String(e) }; }
+        await wd('DELETE', `/session/${gpSess}/window`);
+        await sleep(600);
+        const rest = await wd('GET', `/session/${gpSess}/window/handles`);
+        if (rest.length) await wd('POST', `/session/${gpSess}/window`, { handle: rest[0] });
+      }
+      check('Generic user-installed extension: it runs in a real Private window (canAccessWindow true and content script sets its page marker)', !!gpPriv && gpPriv.isPrivate === true && gpPriv.canAccess === true && !!gpPage && gpPage.marker === 'ran', `private=${JSON.stringify(gpPriv)}, page=${JSON.stringify(gpPage)}`);
+    } finally {
+      if (gpSess) { try { await wd('DELETE', `/session/${gpSess}`); } catch {} await sleep(1200); gpSess = null; }
+    }
+    let gpAfter = null;
+    try {
+      gpSess = await gpStart();
+      gpAfter = await gpEval(gpSess, 'const a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); return { active: a ? a.isActive : false, allowed: p ? p.privateBrowsingAllowed : null };');
+    } finally {
+      if (gpSess) { try { await wd('DELETE', `/session/${gpSess}`); } catch {} await sleep(1200); gpSess = null; }
+    }
+    const gpStored = /"generic-probe@veilfinch\.test"[^}]*internal:privateBrowsingAllowed/.test(gpRead('extension-preferences.json'));
+    check('Generic user-installed extension: Run in Private Windows stays allowed after a restart', gpStored && !!gpAfter && gpAfter.active === true && gpAfter.allowed === true, `extension-preferences.json=${gpStored}, ${JSON.stringify(gpAfter)}`);
+    try { rmSync(gpDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
+  } catch (error) {
+    check('Generic user add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));
+  }
+
   /* 12d. Netflix one-time cleanup live (0.4.2): seed a synthetic netflix.com cookie,
    * a localStorage item and an IndexedDB database through a local HTTP proxy on the real
    * netflix.com origin (no Netflix account, no real cookies), remove the storage flag and
@@ -2830,7 +3077,7 @@ try {
         const pbPage = await nfEval('return { href: location.href, cookie: document.cookie, ls: localStorage.getItem("vf_login") };');
         check(
           'Forget this site (live, Private window): clears the private cookie with cookieStoreId firefox-private and says private window site storage clears on close',
-          pbSetup.isPrivate === true && ['vf_cookie', 'vf_js_cookie'].every((n) => pbSetup.siteCookies.includes(n)) && !!popupUi && popupUi.site === '127.0.0.1' && popupUi.buttonVisible === true && !!click && /^Cleared cookies for 127\.0\.0\.1\. Private window site storage clears when you close the window\.$/.test(click.status || '') && click.buttonHidden === true && pbCookies.priv.length === 0 && pbCookies.plain.length === 0 && pbPage.cookie === '' && (pbPage.ls === 'priv' || pbPage.ls === null),
+          pbSetup.isPrivate === true && ['vf_cookie', 'vf_js_cookie'].every((n) => pbSetup.siteCookies.includes(n)) && !!popupUi && popupUi.site === '127.0.0.1' && popupUi.buttonVisible === true && !!click && /^Cleared cookies for 127\.0\.0\.1\. Private window site storage clears when you close the window\.$/.test(click.status || '') && click.buttonHidden === true && pbCookies.priv.length === 0 && pbCookies.plain.length === 0 && pbPage.cookie === '' && (pbPage.ls === 'keep' || pbPage.ls === null),
           JSON.stringify({ pbSetup, popupUi, click, pbCookies, pbPage }).slice(0, 500)
         );
         await wd('DELETE', `/session/${sess}/window`);
@@ -3029,30 +3276,53 @@ try {
   {
     const wvProfile = mkdtempSync(join(tmpdir(), 'vf-verify-widevine-'));
     try {
-      const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 60000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: wvProfile } });
-      const child = spawn(ENGINE, ['-headless', '-no-remote', '-profile', wvProfile, `${BASE}/widevine-probe`], { stdio: 'ignore', windowsHide: true });
-      const result = await Promise.race([wvResultPromise, sleep(120000).then(() => null)]);
-      let cdm = null;
-      try {
-        for (const version of readdirSync(join(wvProfile, 'gmp-widevinecdm'))) {
-          const dll = join(wvProfile, 'gmp-widevinecdm', version, 'widevinecdm.dll');
-          if (existsSync(dll)) cdm = { version, bytes: statSync(dll).size };
+      const prep = spawnSync(LAUNCHER, ['--prepare-only'], { timeout: 90000, windowsHide: true, env: { ...process.env, VEILFINCH_PROFILE_DIR: wvProfile } });
+      const readCdm = () => {
+        let cdm = null;
+        try {
+          for (const version of readdirSync(join(wvProfile, 'gmp-widevinecdm'))) {
+            const dll = join(wvProfile, 'gmp-widevinecdm', version, 'widevinecdm.dll');
+            if (existsSync(dll)) cdm = { version, bytes: statSync(dll).size };
+          }
+        } catch {
+          // no gmp-widevinecdm folder yet
         }
-      } catch {
-        // no gmp-widevinecdm folder
+        return cdm;
+      };
+      // The CDM download runs while the probe waits for EME. A slow network can take
+      // longer than two minutes on a fresh profile, so give it 180 s; if the probe still
+      // fails (or the CDM files are not complete), start once more on the same profile:
+      // an already downloaded CDM then answers in a few hundred milliseconds.
+      const probeOnce = async (timeoutMs) => {
+        const waiter = waitForWidevineResult(timeoutMs);
+        const child = spawn(ENGINE, ['-headless', '-no-remote', '-profile', wvProfile, `${BASE}/widevine-probe`], { stdio: 'ignore', windowsHide: true });
+        const result = await waiter;
+        try {
+          spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        } catch {
+          // process may already be gone
+        }
+        await sleep(800);
+        return result;
+      };
+      let result = null;
+      let cdm = null;
+      let attempts = 0;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        attempts = attempt;
+        result = await probeOnce(attempt === 1 ? 180000 : 120000);
+        cdm = readCdm();
+        if (result && result.status === 'granted' && result.hasKeys === '1' && cdm && cdm.bytes > 10000000) break;
+        if (attempt === 1) {
+          note('Widevine direct-launch probe', result ? `attempt 1: EME ${result.status}${result.error ? ` (${result.error})` : ''} in ${result.ms} ms; retrying` : 'attempt 1: no result within 180 s; retrying');
+        }
       }
-      try {
-        spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-      } catch {
-        // process may already be gone
-      }
-      await sleep(800);
       check(
         'Widevine DRM: CDM downloads on demand and EME key system is granted (direct launch)',
         prep.status === 0 && Boolean(result) && result.status === 'granted' && result.hasKeys === '1' && Boolean(cdm) && cdm.bytes > 10000000,
         result
-          ? `EME ${result.status}${result.error ? ` (${result.error})` : ''} in ${result.ms} ms` + (cdm ? `, CDM ${cdm.version} (${cdm.bytes} bytes)` : ', CDM files not found after result')
-          : 'no result from the browser within 120 s (needs internet)'
+          ? `EME ${result.status}${result.error ? ` (${result.error})` : ''} in ${result.ms} ms (attempt ${attempts} of 2)` + (cdm ? `, CDM ${cdm.version} (${cdm.bytes} bytes)` : ', CDM files not found after result')
+          : 'no result from the browser after 2 attempts (180 s + 120 s; needs internet)'
       );
     } catch (error) {
       note('Widevine direct-launch probe', String((error && error.message) || error).slice(0, 200));

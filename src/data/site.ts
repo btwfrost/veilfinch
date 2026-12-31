@@ -22,7 +22,7 @@ export const CHANGELOG_URL = '/changelog.html';
 export const TRUST_POINTS = [
   'Normal + Private windows',
   'uBlock Origin in Private windows too',
-  'Import from Chrome & Edge',
+  'Import from Chrome, Edge & Firefox',
   'Check for updates, restart to update',
   'Firefox add-ons work',
   'No account needed',
@@ -35,7 +35,7 @@ export const PROTOTYPE_FEATURES = [
   'uBlock Origin in normal and Private windows',
   'ClearURLs removed: Netflix links keep jbv',
   'Firefox add-ons from addons.mozilla.org',
-  'Import from Chrome & Edge (bookmarks and history)',
+  'Import from Chrome, Edge & Firefox (bookmarks and history)',
   'Saved passwords, bookmarks and autofill',
   'HTTPS-Only mode and Quad9 encrypted DNS',
   'MP4 and WebM video — 1080p with 0 dropped frames in normal and Private windows',

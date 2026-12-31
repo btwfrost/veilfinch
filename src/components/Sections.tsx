@@ -226,7 +226,8 @@ export function Features() {
               <p>
                 Veilfinch runs the Firefox 162 engine, so add-ons from addons.mozilla.org install
                 the same way as in Firefox. uBlock Origin is bundled and runs in normal and
-                Private windows; add, remove or manage others. Chrome extensions do not run.
+                Private windows; add, remove or manage others. Other add-ons can also run in
+                Private windows when their Allow in Private Windows option is on. Chrome extensions do not run.
               </p>
 
               <div className="perm-demo" aria-hidden="true">
@@ -386,7 +387,7 @@ function CompareCellView({ cell }: { cell: CompareCell }) {
 const VF_WINS = [
   'uBlock Origin is on from the first launch — in normal and Private windows — and no bundled add-on rewrites links, so Netflix episode and season links keep their jbv parameter.',
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
-  'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome and Edge.',
+  'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome, Edge and Firefox.',
   'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
   'Encrypted DNS, HTTPS-Only, fingerprinting protection and Veilfinch branding everywhere — no ad business, no account.',
 ];
@@ -677,12 +678,12 @@ const FAQS = [
     a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons run there only after you allow them (Run in Private Windows > Allow in Add-ons and themes, or the box in the install prompt). Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
   },
   {
-    q: 'Can I import my bookmarks and history from Chrome or Edge?',
-    a: 'Settings > Account and sync > Import browser data (General in the old layout) opens Firefox’s migration wizard. In our end-to-end test, Chrome brought bookmarks and history, and Edge brought favorites (bookmarks) and history. From Chrome on Windows the wizard also offers passwords through a CSV export; we did not test that flow. Cookies and open tabs are not offered, and Firefox or LibreWolf profiles are not listed (Firefox’s own import only runs during a profile refresh, which Veilfinch does not have). Other Chromium browsers use the same engine code but were not tested.',
+    q: 'Can I import my bookmarks and history from Chrome, Edge or Firefox?',
+    a: 'Settings > Account and sync > Import browser data (General in the old layout) opens the migration wizard, which lists Chrome, Edge and Firefox. In our end-to-end tests, Chrome brought bookmarks and history, Edge brought favorites (bookmarks) and history, and Firefox brought bookmarks, history and form history. From Chrome on Windows the wizard also offers passwords through a CSV export; we did not test that flow. Firefox saved passwords, cookies and open tabs are not imported. Other Chromium browsers use the same engine code but were not tested; LibreWolf is not listed separately.',
   },
   {
     q: 'Is it really better than Chrome or Firefox?',
-    a: 'In some ways, yes: uBlock Origin is on by default and runs in Private windows too, tracking protection uses the Standard category with uBlock Origin on, normal and Private modes are clearly separated, importing from Chrome and Edge is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), paid streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
+    a: 'In some ways, yes: uBlock Origin is on by default and runs in Private windows too, tracking protection uses the Standard category with uBlock Origin on, normal and Private modes are clearly separated, importing from Chrome, Edge and Firefox is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), paid streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
   },
   {
     q: 'How do updates work?',

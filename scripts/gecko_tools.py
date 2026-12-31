@@ -42,7 +42,11 @@ BRAND_FTL_RE = re.compile(r"^localization/[^/]+/branding/brand\.ftl$")
 BRAND_TEXT_EXTS = (".ftl", ".dtd", ".properties", ".html", ".xhtml", ".js", ".mjs", ".css")
 BRAND_TEXT_SKIP = ("chrome/toolkit/content/global/librewolf.html",)
 # Files where the public Mozilla product names stay (Mozilla Relay, Mozilla VPN...).
-FIREFOX_TEXT_SKIP = ("localization/en-US/toolkit/branding/brandings.ftl",)
+FIREFOX_TEXT_SKIP = (
+    "localization/en-US/toolkit/branding/brandings.ftl",
+    # The migration wizard lists Firefox as a source browser to import from.
+    "localization/en-US/browser/migrationWizard.ftl",
+)
 
 # Chrome-privileged helper page the launcher loads once to prepare a new profile.
 PRIME_FILES = {
@@ -87,6 +91,12 @@ TOOLKIT_OVERLAY_FILES = {
     "chrome/toolkit/content/global/librewolf.html": "about-veilfinch.html",
     "chrome/toolkit/content/global/aboutLibreWolf.css": "about-veilfinch.css",
     "localization/en-US/toolkit/about/aboutLibreWolf.ftl": "about-veilfinch.ftl",
+}
+
+# New files added to engine/omni.ja by Veilfinch (not present in LibreWolf).
+TOOLKIT_ADDED_FILES = {
+    # Normal-wizard Firefox import (bookmarks, history, form history; no cookies/passwords).
+    "moz-src/browser/components/migration/FirefoxImportMigrator.sys.mjs": "FirefoxImportMigrator.sys.mjs",
 }
 
 ABOUT_DIALOG_FTL_NEW = (
@@ -325,6 +335,16 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 stats["replaced"].append(name)
                 return new
             return None
+        if name == "localization/en-US/browser/migrationWizard.ftl":
+            # This file names other browsers; "Firefox" is a source name here, not
+            # our brand, so keep it out of the Firefox -> Veilfinch text pass.
+            new = data
+            if b"migration-wizard-migrator-display-name-firefox" not in new:
+                new = new.rstrip() + b"\n\nmigration-wizard-migrator-display-name-firefox = Firefox\n"
+            if new != data:
+                stats["replaced"].append(name)
+                return new
+            return None
         if name == "localization/en-US/browser/preferences/preferences.ftl":
             if b"veilfinch-updates-heading" not in data:
                 data = data.rstrip() + b"\n\nveilfinch-updates-heading =\n    .label = Veilfinch Updates\n"
@@ -371,12 +391,25 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 if new != data:
                     stats["brand_text"] += 1
                 return new if new != data else None
+            if name == "moz-src/browser/components/migration/MigrationUtils.sys.mjs":
+                new = _replace_once(
+                    data,
+                    b'  SafariProfileMigrator: {\n    moduleURI:\n      "moz-src:///browser/components/migration/SafariProfileMigrator.sys.mjs",',
+                    b'  FirefoxImportMigrator: {\n    moduleURI:\n      "moz-src:///browser/components/migration/FirefoxImportMigrator.sys.mjs",\n    platforms: ["linux", "macosx", "win"],\n  },\n  SafariProfileMigrator: {\n    moduleURI:\n      "moz-src:///browser/components/migration/SafariProfileMigrator.sys.mjs",',
+                    "MigrationUtils FirefoxImportMigrator registration",
+                )
+                stats["replaced"].append(name)
+                return new
             if name == "defaults/pref/local-settings.js":
                 return None
             new = _brand_text(name, data, stats)
             return new if new != data else None
 
         transform_toolkit.additions = {}
+        if overlay_dir:
+            for entry, file_name in TOOLKIT_ADDED_FILES.items():
+                with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                    transform_toolkit.additions[entry] = f.read()
         tk_stats = _rewrite_zip(toolkit_omni, transform_toolkit)
         print(f"patch-omni: {toolkit_omni}: replaced {len(tk_stats['replaced'])} files, "
               f"{tk_stats['brand_text']} LibreWolf text files, {tk_stats['firefox_text']} Firefox text files")

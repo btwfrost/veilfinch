@@ -41,9 +41,8 @@
     showRestart(null);
     setStatus("Checking for updates…", "checking");
     const info = await U.checkForUpdates((progress) => {
-      if (progress === "checking") setStatus("Checking for updates…", "checking");
-      else if (progress === "downloading") {
-        setStatus("Downloading the update…", "downloading");
+      if (progress && typeof progress === "object" && progress.text) {
+        setStatus(progress.text, progress.state || "checking");
       }
     });
     await setBusy(false);

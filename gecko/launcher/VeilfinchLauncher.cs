@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.3.0")]
-[assembly: AssemblyVersion("0.4.3.0")]
-[assembly: AssemblyInformationalVersion("0.4.3 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.4.0")]
+[assembly: AssemblyVersion("0.4.4.0")]
+[assembly: AssemblyInformationalVersion("0.4.4 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.3";
+        internal const string AppVersion = "0.4.4";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -480,7 +480,11 @@ namespace Veilfinch
             try
             {
                 mutex = new Mutex(false, "Local\\VeilfinchUpdater_" + AppPathHash(appDir));
-                try { owned = mutex.WaitOne(180000); }
+                // A real check owns the mutex for its whole run. A second helper only waits
+                // briefly: if the first helper is still downloading, the second one exits
+                // quietly and leaves status.txt to the owner, so the browser UI can follow
+                // the active download instead of reporting "already running".
+                try { owned = mutex.WaitOne(1500); }
                 catch (AbandonedMutexException) { owned = true; }
             }
             catch
@@ -491,20 +495,28 @@ namespace Veilfinch
             }
             try
             {
-                // An update that is already downloaded wins over a new check. Write its
-                // status again (also when this helper waited for the helper that found
-                // it), so a click on "Check for Updates" never reads an old uptodate line.
+                if (!owned) return 0;
+                string statusPath = Path.Combine(appDir, "updates", "status.txt");
+                // An update that is already downloaded wins over a new check.
                 string pending = ReadPendingNewerVersion(appDir);
                 if (pending != null)
                 {
-                    try { WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), "pending:" + pending); } catch { }
+                    try { WriteTextAtomic(statusPath, "pending:" + pending); } catch { }
                     return 0;
                 }
-                if (!owned) return 0;
-                string status = CheckForUpdate(appDir);
                 try
                 {
-                    WriteTextAtomic(Path.Combine(appDir, "updates", "status.txt"), status);
+                    Directory.CreateDirectory(Path.Combine(appDir, "updates"));
+                    WriteTextAtomic(statusPath, "checking");
+                }
+                catch { }
+                string status = CheckForUpdate(appDir, delegate(string progressStatus)
+                {
+                    try { WriteTextAtomic(statusPath, progressStatus); } catch { }
+                });
+                try
+                {
+                    WriteTextAtomic(statusPath, status);
                 }
                 catch { }
                 return status.StartsWith("error:") ? 2 : 0;
@@ -1124,7 +1136,7 @@ namespace Veilfinch
         // Downloads url to path. With allowResume and an existing part file it asks the
         // server for the rest (HTTP Range) and appends a 206 answer, so an interrupted
         // update download continues on the next start instead of starting over.
-        private static void DownloadFile(string url, string path, int timeoutMs, bool allowResume)
+        private static void DownloadFile(string url, string path, int timeoutMs, bool allowResume, Action<long, long> onProgress = null)
         {
             long existing = 0;
             if (allowResume)
@@ -1150,6 +1162,9 @@ namespace Veilfinch
                         // cannot fill the disk: the download stops and fails the checksum.
                         long limit = 800L * 1024 * 1024;
                         long total = append ? existing : 0;
+                        long expected = total + (resp.ContentLength > 0 ? resp.ContentLength : 0);
+                        long lastReport = 0;
+                        if (onProgress != null) onProgress(total, expected);
                         byte[] buffer = new byte[65536];
                         int read;
                         while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
@@ -1157,7 +1172,17 @@ namespace Veilfinch
                             total += read;
                             if (total > limit) throw new IOException("The update file is too large.");
                             fs.Write(buffer, 0, read);
+                            if (onProgress != null)
+                            {
+                                long nowMs = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+                                if (nowMs - lastReport >= 500 || (expected > 0 && total >= expected))
+                                {
+                                    lastReport = nowMs;
+                                    onProgress(total, expected);
+                                }
+                            }
                         }
+                        if (onProgress != null) onProgress(total, expected);
                     }
                 }
             }
@@ -1220,7 +1245,9 @@ namespace Veilfinch
         }
 
         // Returns "uptodate:<version>", "pending:<version>", "error:<reason>" or "disabled".
-        private static string CheckForUpdate(string appDir)
+        // reportStatus (optional) receives "downloading:<version>:<percent>" while the
+        // update file is being transferred, so status.txt shows real progress.
+        private static string CheckForUpdate(string appDir, Action<string> reportStatus = null)
         {
             string updatesDir = Path.Combine(appDir, "updates");
             try
@@ -1249,13 +1276,23 @@ namespace Veilfinch
                 string partPath = Path.Combine(updatesDir, "pending.zip.part");
                 bool hadPart = false;
                 try { hadPart = File.Exists(partPath) && new FileInfo(partPath).Length > 0; } catch { hadPart = false; }
-                DownloadFile(url, partPath, 240000, hadPart);
+                Action<long, long> onProgress = null;
+                if (reportStatus != null)
+                {
+                    reportStatus("downloading:" + version + ":0");
+                    onProgress = delegate(long done, long expected)
+                    {
+                        int percent = expected > 0 ? (int)Math.Max(0, Math.Min(100, done * 100 / expected)) : 0;
+                        reportStatus("downloading:" + version + ":" + percent);
+                    };
+                }
+                DownloadFile(url, partPath, 240000, hadPart, onProgress);
                 string actual = Sha256File(partPath);
                 if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase) && hadPart)
                 {
                     // The earlier part came from an older or broken download: start over once.
                     try { File.Delete(partPath); } catch { }
-                    DownloadFile(url, partPath, 240000, false);
+                    DownloadFile(url, partPath, 240000, false, onProgress);
                     actual = Sha256File(partPath);
                 }
                 if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase))

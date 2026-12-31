@@ -27,6 +27,9 @@ const BUILD_SCRIPT = join(ROOT, 'scripts', 'build-gecko.ps1');
 
 const URLS = {
   libreWolfLatest: 'https://librewolf.dev/api/v1/repos/librewolf/bsys6/releases/latest',
+  // librewolf.dev sits behind a CDN that sometimes answers 403 to Node's HTTP client.
+  // Codeberg hosts the same bsys6 repository and returns the same Gitea release JSON.
+  libreWolfLatestFallbacks: ['https://codeberg.org/api/v1/repos/librewolf/bsys6/releases/latest'],
   libreWolfSha: (tag) => `https://dl.librewolf.net/librewolf/${tag}/librewolf-${tag}-windows-x86_64-portable.zip.sha256sum`,
   firefoxVersions: 'https://product-details.mozilla.org/1.0/firefox_versions.json',
   firefoxReleases: 'https://product-details.mozilla.org/1.0/firefox.json',
@@ -57,18 +60,60 @@ function cmpEngineVersion(a, b) {
   return sa === sb ? 0 : sa < sb ? -1 : 1;
 }
 
-async function fetchText(url, what) {
-  let res;
-  try {
-    res = await fetch(url, {
-      headers: { 'User-Agent': 'Veilfinch-EngineCheck/1.0 (+https://veilfinch.com)' },
-      signal: AbortSignal.timeout(25000),
-    });
-  } catch (error) {
-    throw new Error(`${what}: ${url} failed (${String((error && error.message) || error)})`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchText(url, what, options = {}) {
+  const attempts = options.attempts || 2;
+  const timeoutMs = options.timeoutMs || 12000;
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, {
+        headers: {
+          'User-Agent': 'Veilfinch-EngineCheck/1.0 (+https://veilfinch.com)',
+          'Accept': 'application/json, text/html, */*',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      lastError = new Error(`${what}: ${url} failed (${String((error && error.message) || error)})`);
+      if (attempt < attempts) {
+        await sleep(500 * attempt);
+        continue;
+      }
+      throw lastError;
+    }
+    if (res.ok) return res.text();
+    lastError = new Error(`${what}: ${url} returned HTTP ${res.status}`);
+    // A CDN 403/429 or a short server error is often transient: retry once.
+    const retryable = res.status === 403 || res.status === 408 || res.status === 425 || res.status === 429 || res.status >= 500;
+    if (retryable && attempt < attempts) {
+      await sleep(500 * attempt);
+      continue;
+    }
+    throw lastError;
   }
-  if (!res.ok) throw new Error(`${what}: ${url} returned HTTP ${res.status}`);
-  return res.text();
+  throw lastError || new Error(`${what}: ${url} failed`);
+}
+
+async function fetchLibreWolfLatest() {
+  const sources = [URLS.libreWolfLatest, ...URLS.libreWolfLatestFallbacks];
+  let lastError = null;
+  for (let i = 0; i < sources.length; i++) {
+    const url = sources[i];
+    try {
+      const text = await fetchText(url, `LibreWolf latest release${i ? ' (Codeberg fallback)' : ''}`);
+      const latest = JSON.parse(text);
+      const tag = latest.tag_name || latest.name || latest.tag;
+      if (!tag) throw new Error('LibreWolf latest release: no tag_name in API response');
+      return { latest, source: url, usedFallback: i > 0 };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error('LibreWolf latest release: all sources failed');
 }
 
 function readPinnedEngine() {
@@ -108,9 +153,13 @@ async function main() {
 
   // --- LibreWolf latest release + portable ZIP checksum ---
   try {
-    const latest = JSON.parse(await fetchText(URLS.libreWolfLatest, 'LibreWolf latest release'));
+    const release = await fetchLibreWolfLatest();
+    const latest = release.latest;
     const tag = latest.tag_name || latest.name || latest.tag;
-    if (!tag) throw new Error('LibreWolf latest release: no tag_name in API response');
+    result.libreWolf.latestSource = release.source;
+    if (release.usedFallback) {
+      result.notes.push('LibreWolf latest release was read from the Codeberg fallback (librewolf.dev did not answer).');
+    }
     result.libreWolf.latestTag = String(tag);
     const sumText = await fetchText(URLS.libreWolfSha(result.libreWolf.latestTag), 'LibreWolf SHA-256 file');
     const shaMatch = /([0-9a-fA-F]{64})/.exec(sumText);

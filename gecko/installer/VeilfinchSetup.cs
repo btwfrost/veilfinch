@@ -3,24 +3,37 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Veilfinch Setup")]
 [assembly: AssemblyDescription("Veilfinch installer")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.3.0")]
-[assembly: AssemblyVersion("0.4.3.0")]
+[assembly: AssemblyFileVersion("0.4.4.0")]
+[assembly: AssemblyVersion("0.4.4.0")]
 
 namespace VeilfinchSetup
 {
-    // Single-file installer for Veilfinch 0.3. The whole browser folder is embedded in
-    // this EXE as "payload.zip". Running it extracts the files to
-    // %LOCALAPPDATA%\Veilfinch (or --dir <folder>), creates Desktop and Start menu
-    // shortcuts, and starts Veilfinch. Existing Profiles and updates folders are kept.
+    internal sealed class IntegrityException : Exception
+    {
+        public IntegrityException(string message) : base(message) { }
+    }
+
+    // Single-file installer for Veilfinch. The whole browser folder is embedded in
+    // this EXE as "payload.zip" with its SHA-256 in "payload.sha256". Running it
+    // verifies the payload before anything is extracted, extracts to a temporary
+    // folder, checks the target folder (no running Veilfinch, no locked files that
+    // would be overwritten), copies the files to %LOCALAPPDATA%\Veilfinch (or
+    // --dir <folder>), creates Desktop and Start menu shortcuts, and starts
+    // Veilfinch. Existing Profiles and updates folders are kept.
     //
     // Silent use (tests, scripted installs):
-    //   Veilfinch-Setup-0.4.3.exe --silent --dir <folder> --no-launch
+    //   Veilfinch-Setup-0.4.4.exe --silent --dir <folder> --no-launch
+    // Integrity check only (no files written outside a temporary folder):
+    //   Veilfinch-Setup-0.4.4.exe --self-check
+    // Exit codes: 0 success, 3 integrity check failed, 1 other failure.
     internal static class Program
     {
         [STAThread]
@@ -28,14 +41,19 @@ namespace VeilfinchSetup
         {
             bool silent = false;
             bool noLaunch = false;
+            bool selfCheck = false;
             string dir = null;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
                 if (string.Equals(a, "--silent", StringComparison.OrdinalIgnoreCase)) silent = true;
                 else if (string.Equals(a, "--no-launch", StringComparison.OrdinalIgnoreCase)) noLaunch = true;
+                else if (string.Equals(a, "--self-check", StringComparison.OrdinalIgnoreCase)) selfCheck = true;
                 else if (string.Equals(a, "--dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) dir = args[++i];
             }
+
+            if (selfCheck) return RunSelfCheck();
+
             if (string.IsNullOrEmpty(dir))
             {
                 dir = Path.Combine(
@@ -47,7 +65,7 @@ namespace VeilfinchSetup
             if (!silent)
             {
                 DialogResult answer = MessageBox.Show(
-                    "Install Veilfinch 0.4.3 to:\n\n" + dir +
+                    "Install Veilfinch 0.4.4 to:\n\n" + dir +
                     "\n\nBookmarks, saved passwords and settings already in that folder are kept. " +
                     "The installer is unsigned, so Windows may ask you to confirm.",
                     "Veilfinch Setup",
@@ -58,20 +76,24 @@ namespace VeilfinchSetup
 
             try
             {
-                Directory.CreateDirectory(dir);
                 string tmp = Path.Combine(Path.GetTempPath(), "vf-setup-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tmp);
                 try
                 {
-                    using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+                    string payloadCopy = Path.Combine(tmp, "payload.zip");
+                    CopyEmbeddedPayload(payloadCopy);
+                    VerifyPayloadHash(payloadCopy);
+                    string filesDir = Path.Combine(tmp, "files");
+                    ExtractPayloadSafely(payloadCopy, filesDir);
+                    if (!File.Exists(Path.Combine(filesDir, "Veilfinch.exe")))
                     {
-                        if (s == null) throw new IOException("The installer payload is missing.");
-                        using (ZipArchive zip = new ZipArchive(s, ZipArchiveMode.Read))
-                        {
-                            zip.ExtractToDirectory(tmp);
-                        }
+                        throw new IntegrityException("The installer payload does not contain Veilfinch.exe.");
                     }
-                    CopyTree(tmp, dir, 0);
+
+                    // Nothing in the target folder is touched until every check passed.
+                    if (Directory.Exists(dir)) PreflightTarget(filesDir, dir);
+                    Directory.CreateDirectory(dir);
+                    CopyTree(filesDir, dir, 0);
                 }
                 finally
                 {
@@ -88,7 +110,7 @@ namespace VeilfinchSetup
                     // click OK, so the new browser window is not hidden behind this
                     // dialog and setup cannot exit before Veilfinch has started.
                     MessageBox.Show(
-                        "Veilfinch 0.4.3 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
+                        "Veilfinch 0.4.4 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
                         "Veilfinch Setup",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -107,6 +129,19 @@ namespace VeilfinchSetup
                 }
                 return 0;
             }
+            catch (IntegrityException ex)
+            {
+                if (!silent)
+                {
+                    MessageBox.Show(
+                        "Installer integrity check failed.\n\n" + ex.Message +
+                        "\n\nDownload Veilfinch Setup again and run the new file. No files were changed.",
+                        "Veilfinch Setup",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
+                return 3;
+            }
             catch (Exception ex)
             {
                 if (!silent)
@@ -114,6 +149,259 @@ namespace VeilfinchSetup
                     MessageBox.Show("Veilfinch Setup failed.\n\n" + ex.Message, "Veilfinch Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 return 1;
+            }
+        }
+
+        private static int RunSelfCheck()
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "vf-setup-check-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string payloadCopy = Path.Combine(tmp, "payload.zip");
+                CopyEmbeddedPayload(payloadCopy);
+                VerifyPayloadHash(payloadCopy);
+                ValidatePayloadPaths(payloadCopy);
+                return 0;
+            }
+            catch (IntegrityException)
+            {
+                return 3;
+            }
+            catch
+            {
+                return 1;
+            }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        private static void CopyEmbeddedPayload(string destPath)
+        {
+            try
+            {
+                using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+                {
+                    if (input == null) throw new IntegrityException("The installer payload is missing.");
+                    using (FileStream output = new FileStream(destPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] buffer = new byte[81920];
+                        int read;
+                        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            output.Write(buffer, 0, read);
+                        }
+                    }
+                }
+            }
+            catch (IntegrityException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new IntegrityException("The installer payload could not be read (" + ex.Message + ").");
+            }
+        }
+
+        private static void VerifyPayloadHash(string payloadPath)
+        {
+            string expected;
+            try
+            {
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.sha256"))
+                {
+                    if (s == null) throw new IntegrityException("The installer checksum is missing.");
+                    using (StreamReader reader = new StreamReader(s, Encoding.ASCII))
+                    {
+                        expected = reader.ReadToEnd().Trim().ToLowerInvariant();
+                    }
+                }
+            }
+            catch (IntegrityException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new IntegrityException("The installer checksum could not be read (" + ex.Message + ").");
+            }
+            if (expected.Length != 64) throw new IntegrityException("The installer checksum is missing or invalid.");
+            for (int i = 0; i < expected.Length; i++)
+            {
+                char c = expected[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+                {
+                    throw new IntegrityException("The installer checksum is invalid.");
+                }
+            }
+
+            string actual;
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream fs = File.OpenRead(payloadPath))
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                StringBuilder sb = new StringBuilder(hash.Length * 2);
+                foreach (byte b in hash) sb.Append(b.ToString("x2"));
+                actual = sb.ToString();
+            }
+            if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new IntegrityException("The installer file is damaged or incomplete (payload SHA-256 does not match).");
+            }
+        }
+
+        // Maps a zip entry name to a path under rootWithSlash, rejecting rooted
+        // paths, drive letters, alternate data streams and ".." segments.
+        private static string SafeEntryPath(string entryName, string rootWithSlash)
+        {
+            string rel = entryName.Replace('/', '\\');
+            if (rel.Length == 0) return null;
+            if (Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0 || rel.StartsWith("\\\\"))
+            {
+                throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
+            }
+            string[] parts = rel.Split(new char[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string part in parts)
+            {
+                if (part == "..")
+                {
+                    throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
+                }
+            }
+            string full = Path.GetFullPath(Path.Combine(rootWithSlash, rel));
+            if (!full.StartsWith(rootWithSlash, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
+            }
+            return full;
+        }
+
+        private static void ValidatePayloadPaths(string payloadPath)
+        {
+            string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "vf-payload-validate")).TrimEnd('\\') + "\\";
+            try
+            {
+                using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+                {
+                    foreach (ZipArchiveEntry entry in zip.Entries)
+                    {
+                        SafeEntryPath(entry.FullName, root);
+                    }
+                }
+            }
+            catch (IntegrityException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new IntegrityException("The installer payload is not a valid archive (" + ex.Message + ").");
+            }
+        }
+
+        private static void ExtractPayloadSafely(string payloadPath, string extractDir)
+        {
+            string root = Path.GetFullPath(extractDir).TrimEnd('\\') + "\\";
+            Directory.CreateDirectory(extractDir);
+            try
+            {
+                using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+                {
+                    foreach (ZipArchiveEntry entry in zip.Entries)
+                    {
+                        string full = SafeEntryPath(entry.FullName, root);
+                        if (full == null) continue;
+                        string rel = entry.FullName.Replace('/', '\\');
+                        if (rel.EndsWith("\\"))
+                        {
+                            Directory.CreateDirectory(full);
+                            continue;
+                        }
+                        string parent = Path.GetDirectoryName(full);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                        entry.ExtractToFile(full, true);
+                    }
+                }
+            }
+            catch (IntegrityException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new IntegrityException("The installer payload could not be extracted (" + ex.Message + ").");
+            }
+        }
+
+        // Refuses the install before any copy when Veilfinch (or any other program)
+        // is still running from the target folder or when a file that Setup would
+        // overwrite is locked. A failed copy must never leave a half-updated folder.
+        private static void PreflightTarget(string filesDir, string targetDir)
+        {
+            EnsureNoRunningProcessesFrom(targetDir);
+            string root = Path.GetFullPath(filesDir).TrimEnd('\\') + "\\";
+            foreach (string file in Directory.GetFiles(filesDir, "*", SearchOption.AllDirectories))
+            {
+                string rel = file.Substring(root.Length);
+                string[] parts = rel.Split(new char[] { Path.DirectorySeparatorChar }, 2);
+                if (parts.Length > 0 &&
+                    (string.Equals(parts[0], "Profiles", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(parts[0], "updates", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+                string dest = Path.Combine(targetDir, rel);
+                if (!File.Exists(dest)) continue;
+                try
+                {
+                    using (FileStream probe = new FileStream(dest, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                }
+                catch (IOException)
+                {
+                    throw new IOException("Cannot replace " + rel + " because it is in use or locked. Close Veilfinch and any program using the folder, then run Setup again. No files were changed.");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    throw new IOException("Cannot write " + rel + " (access denied). Close Veilfinch or use an account that can write the folder. No files were changed.");
+                }
+            }
+        }
+
+        private static void EnsureNoRunningProcessesFrom(string targetDir)
+        {
+            string root = Path.GetFullPath(targetDir).TrimEnd('\\') + "\\";
+            int self = Process.GetCurrentProcess().Id;
+            Process[] processes;
+            try { processes = Process.GetProcesses(); }
+            catch { return; }
+            foreach (Process p in processes)
+            {
+                try
+                {
+                    int id;
+                    string name;
+                    try { id = p.Id; name = p.ProcessName; }
+                    catch { continue; }
+                    if (id == self) continue;
+                    string path = null;
+                    try { path = p.MainModule.FileName; }
+                    catch { path = null; }
+                    if (string.IsNullOrEmpty(path)) continue;
+                    string full;
+                    try { full = Path.GetFullPath(path); }
+                    catch { continue; }
+                    if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException("Veilfinch is still running from " + targetDir + " (" + name + "). Close Veilfinch and run Setup again. No files were changed.");
+                    }
+                }
+                finally
+                {
+                    try { p.Dispose(); } catch { }
+                }
             }
         }
 

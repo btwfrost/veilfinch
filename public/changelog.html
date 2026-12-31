@@ -38,13 +38,26 @@
         <p class="meta">What each prototype version changed. Newest first. Every release is on <a href="https://github.com/btwfrost/veilfinch/releases">GitHub Releases</a>.</p>
         <nav class="links">
           <a href="/">Home</a>
-          <a href="/#switch">Switch from Chrome or Edge</a>
+          <a href="/#switch">Switch from Chrome, Edge or Firefox</a>
           <a href="/#compare">Compare</a>
           <a href="/legal/privacy.html">Privacy Policy</a>
           <a href="/legal/terms.html">Terms of Use</a>
           <a href="https://github.com/btwfrost/veilfinch">Source code</a>
         </nav>
       </header>
+
+      <section class="entry" id="v0-4-4">
+        <h2>0.4.4</h2>
+        <p class="meta">31 December 2026 · Updates, Setup integrity, Private-window add-ons, Netflix sign-in, Firefox import</p>
+        <ul>
+          <li><b>Updates fixed:</b> Check for Updates no longer stops at "already running". The helper that owns the update writes <code>checking</code>, then <code>downloading:&lt;version&gt;:&lt;percent&gt;</code>, then the final status. Other checks wait only 1.5 s, follow an active download for up to 15 minutes, and Settings and the update dialog show the download percent. Checked with the built helper against a slow local download (0% → 37% → 71% → pending) and with the update dialog against the live feed.</li>
+          <li><b>Setup integrity check fixed:</b> the payload SHA-256 is embedded and verified before extraction. A damaged Setup exits with code 3 and changes nothing; running Veilfinch processes and locked files are detected before copying; <code>--self-check</code> verifies without installing. Checked on the built 0.4.4 Setup, including a corrupted copy, a running engine, a locked <code>xul.dll</code>, a clean install and a reinstall that keeps <code>Profiles</code> and <code>updates</code>.</li>
+          <li><b>Any add-on in Private windows:</b> any user-installed extension can now run in Private windows when its <b>Allow in Private Windows</b> option is on, not only the bundled cookie add-on. Checked with a synthetic add-on in a real Private window.</li>
+          <li><b>Netflix sign-in and refresh errors:</b> uBlock Origin's policy now marks <code>netflix.com</code> as trusted, so its log endpoints (<code>logs.netflix.com</code>, <code>netflix.com/log/</code>) are not blocked. Checked with the installed policy and a live HTTP 200 from <code>logs.netflix.com</code>; not tested with a real Netflix account.</li>
+          <li><b>Firefox import:</b> the migration wizard now lists Firefox and merges bookmarks, history and form history. Firefox saved passwords, cookies and open tabs are not imported. 29/29 import checks pass.</li>
+          <li><b>Widevine, engine check and primer:</b> the Widevine download probe waits up to 180 s and retries once for 120 s; the engine update check retries 403/429/5xx and falls back to Codeberg; the primer timing check compares <code>prefs.js</code> and allows 30 s.</li>
+        </ul>
+      </section>
 
       <section class="entry" id="v0-4-3">
         <h2>0.4.3</h2>

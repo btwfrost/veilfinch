@@ -3,9 +3,11 @@
  * End-to-end import check for Veilfinch 0.3.
  *
  * It drives the real browser migration wizard (Settings > General > Import browser
- * data opens the same wizard) against three synthetic source profiles:
- *   - an "old Firefox" profile created by the Veilfinch engine itself (bookmarks,
- *     history, cookie, saved login, form history)
+ * data opens the same wizard) against synthetic source profiles:
+ *   - an "old Firefox" fixture profile created by the Veilfinch engine itself
+ *     (bookmarks, history, cookie, saved login, form history): used for the
+ *     startup profile-refresh path and, as a Mozilla Firefox source, for the
+ *     normal wizard's Firefox import (no cookies or saved logins)
  *   - a Chrome profile fixture (Bookmarks JSON, History and Cookies SQLite, Local State)
  *   - an Edge (Chromium) profile fixture (same layout under an Edge folder)
  *
@@ -58,6 +60,7 @@ const server = createServer((req, res) => {
   };
   if (url.pathname === '/old-home') return html('Old Firefox home', '<h1>Old Firefox home</h1>');
   if (url.pathname === '/old-page') return html('Old Firefox page', '<h1>Old Firefox page</h1>');
+  if (url.pathname === '/keep-page') return html('Keep this Veilfinch page', '<h1>Keep this Veilfinch page</h1>');
   if (url.pathname === '/setoldcookie') return html('Old Firefox cookie', '<p>cookie set</p>', { 'Set-Cookie': 'old_cookie=fromfirefox; Max-Age=86400; Path=/; HttpOnly' });
   res.writeHead(404);
   res.end('not found');
@@ -295,6 +298,14 @@ async function runWizard(sessionId, wanted) {
        m.set(wanted.ffProfilePath, { id: wanted.ffProfilePath, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
        return m;
      };
+     const { FirefoxImportMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxImportMigrator.sys.mjs", { global: "shared" });
+     FirefoxImportMigrator.prototype.getAllProfiles = async function () {
+       const m = new Map();
+       const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+       root.initWithPath(wanted.ffProfilePath);
+       m.set(wanted.ffProfilePath, { id: wanted.ffProfilePath, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
+       return m;
+     };
      const errors = [];
      const addErr = (msg) => errors.push(msg);
      Services.ww.openWindow(window, "chrome://browser/content/migration/migration-dialog-window.html", "_blank", "dialog,centerscreen,resizable=no", { options: { entrypoint: "preferences" } });
@@ -320,6 +331,7 @@ async function runWizard(sessionId, wanted) {
        stage = "select";
        const items = Array.from(sr.querySelectorAll("panel-list panel-item"));
        const seenKeys = items.map((it) => it.getAttribute("key"));
+       const seenNames = items.map((it) => String(it.displayName || ""));
        const item = items.find((it) => {
          if (it.getAttribute("key") !== wanted.key) return false;
          const p = it.profile;
@@ -332,6 +344,7 @@ async function runWizard(sessionId, wanted) {
          return {
            fatal: "fixture profile not listed",
            keys: seenKeys,
+           names: seenNames,
            seen: items.map((it) => ({
              key: it.getAttribute("key"),
              hasProfile: Boolean(it.profile),
@@ -371,7 +384,7 @@ async function runWizard(sessionId, wanted) {
          const icon = g.querySelector(".progress-icon");
          return { type: g.dataset.resourceType, state: icon ? icon.getAttribute("state") : null, text: (g.textContent || "").replace(/\s+/g, " ").trim() };
        });
-       return { done, view: deck ? deck.getAttribute("selected-view") : null, keys: seenKeys, labels, checked, progress, errors };
+       return { done, view: deck ? deck.getAttribute("selected-view") : null, keys: seenKeys, names: seenNames, labels, checked, progress, errors };
      } catch (e) {
        return { fatal: String(e), stack: String((e && e.stack) || "").slice(0, 300), stage, errors };
      } finally {
@@ -458,7 +471,7 @@ try {
 
   /* ---------- 0. What does the normal wizard offer? ---------- */
   {
-    const target = join(WORK, 'target-nofirefox');
+    const target = join(WORK, 'target-source-availability');
     prepareProfile(target);
     const sid = await startSession(target);
     let avail;
@@ -476,11 +489,22 @@ try {
            m.set(fixture, { id: fixture, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
            return m;
          };
+         const { FirefoxImportMigrator } = ChromeUtils.importESModule("moz-src:///browser/components/migration/FirefoxImportMigrator.sys.mjs");
+         FirefoxImportMigrator.prototype.getAllProfiles = async function () {
+           const m = new Map();
+           const root = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+           root.initWithPath(fixture);
+           m.set(fixture, { id: fixture, name: "Old Firefox (Veilfinch test fixture)", rootDir: root });
+           return m;
+         };
          const { MigrationUtils } = ChromeUtils.importESModule("moz-src:///browser/components/migration/MigrationUtils.sys.mjs");
          const ff = await MigrationUtils.getMigrator("veilfinch");
          const ffSelectable = await MigrationUtils.getMigrator("veilfinch-selectable-profile");
          const chrome = await MigrationUtils.getMigrator("chrome");
-         return { ff: Boolean(ff), ffSelectable: Boolean(ffSelectable), chrome: Boolean(chrome) };`,
+         const firefox = await MigrationUtils.getMigrator("firefox");
+         const firefoxResources = firefox ? await firefox.getMigrateData({ id: fixture, name: "Old Firefox (Veilfinch test fixture)" }) : 0;
+         const firefoxEnabled = Services.prefs.getBoolPref("browser.migrate.firefox.enabled", false);
+         return { ff: Boolean(ff), ffSelectable: Boolean(ffSelectable), chrome: Boolean(chrome), firefox: Boolean(firefox), firefoxEnabled, firefoxResources };`,
         [ffFixture, chromeData, noSuchPath]
       );
     } finally {
@@ -489,6 +513,7 @@ try {
     console.log('Normal-session source availability:', JSON.stringify(avail));
     check('Normal Import browser data wizard: Firefox/LibreWolf (own app) profile is NOT an available source', avail.ff === false && avail.ffSelectable === false, `veilfinch=${avail.ff}, veilfinch-selectable-profile=${avail.ffSelectable}`);
     check('Normal Import browser data wizard: Chrome fixture IS an available source', avail.chrome === true, 'chrome=true');
+    check('Normal Import browser data wizard: Mozilla Firefox fixture IS an available source (enabled, bookmarks/history/form data)', avail.firefox === true && avail.firefoxEnabled === true && (avail.firefoxResources & 0x2c) === 0x2c, `firefox=${avail.firefox}, enabled=${avail.firefoxEnabled}, resources=${avail.firefoxResources}`);
   }
 
   /* ---------- 1. Firefox -> Veilfinch via startup migration (profile refresh path) ---------- */
@@ -545,8 +570,8 @@ try {
       await endSession(sid);
     }
     if (wiz.fatal) throw new Error('Chrome wizard: ' + JSON.stringify({ fatal: wiz.fatal, keys: wiz.keys, seen: wiz.seen, errors: wiz.errors }));
-    console.log('Chrome wizard:', JSON.stringify({ done: wiz.done, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
-    check('Chrome -> Veilfinch: wizard offers bookmarks and history, not cookies, tabs or a Firefox/LibreWolf source', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION') && wiz.keys.includes('chrome') && !wiz.keys.some((k) => String(k).startsWith('veilfinch') || String(k).startsWith('librewolf')), `offered: ${wiz.labels.join(', ')}; sources: ${wiz.keys.join(', ')}`);
+    console.log('Chrome wizard:', JSON.stringify({ done: wiz.done, names: wiz.names, keys: wiz.keys, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
+    check('Chrome -> Veilfinch: wizard lists Chrome and Firefox with their display names, offers bookmarks and history, not cookies/tabs or the own-app source', ['BOOKMARKS', 'HISTORY'].every((r) => wiz.labels.includes(r)) && !wiz.labels.includes('COOKIES') && !wiz.labels.includes('SESSION') && wiz.keys.includes('chrome') && wiz.keys.includes('firefox') && wiz.names.includes('Firefox') && wiz.names.includes('Chrome') && !wiz.keys.some((k) => String(k).startsWith('veilfinch') || String(k).startsWith('librewolf')), `offered: ${wiz.labels.join(', ')}; sources: ${wiz.keys.join(', ')}; names: ${wiz.names.join(', ')}`);
     check('Chrome -> Veilfinch: wizard completes', wiz.done === true && wiz.progress.length > 0 && wiz.progress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | '));
     const bm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Chrome fixture bookmark'");
     check('Chrome -> Veilfinch: bookmark imported', bm.length === 1 && bm[0].url === 'https://example.org/chrome-fixture-bookmark', bm.length ? bm[0].url : 'not found');
@@ -554,6 +579,70 @@ try {
     check('Chrome -> Veilfinch: browsing history imported', hist.length === 1 && hist[0].title === 'Chrome fixture history page', hist.length ? hist[0].title : 'not found');
     const ck = readDb(target, 'cookies.sqlite', "select name from moz_cookies where name = 'chrome_fixture_cookie'");
     check('Chrome -> Veilfinch: fixture cookie is NOT imported (wizard imports no cookies)', ck.length === 0, ck.length ? 'unexpected cookie' : 'fixture had chrome_fixture_cookie; none imported');
+  }
+
+  /* ---------- 2b. Mozilla Firefox -> Veilfinch via the normal wizard ---------- */
+  {
+    const target = join(WORK, 'target-firefox-wizard');
+    prepareProfile(target);
+    const seedSid = await startSession(target);
+    let seeded;
+    try {
+      await contentGoto(seedSid, `${BASE}/keep-page`, 900);
+      seeded = await chromeEval(
+        seedSid,
+        `const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+         await PlacesUtils.bookmarks.insert({ parentGuid: PlacesUtils.bookmarks.toolbarGuid, url: "https://example.org/keep-veilfinch-bookmark", title: "Keep this Veilfinch bookmark" });
+         const { FormHistory: FH } = ChromeUtils.importESModule("resource://gre/modules/FormHistory.sys.mjs");
+         await FH.update([{ op: "add", fieldname: "keepsearch", value: "keep value" }]);
+         return { form: await FH.count({ fieldname: "keepsearch" }) };`,
+        []
+      );
+    } finally {
+      await endSession(seedSid);
+    }
+    note('Veilfinch target seeded before Firefox import', JSON.stringify(seeded));
+    const sid = await startSession(target);
+    let wiz;
+    try {
+      wiz = await runWizard(sid, {
+        key: 'firefox',
+        profileId: ffFixture,
+        profileName: 'Old Firefox (Veilfinch test fixture)',
+        dataPaths: { Chrome: noSuchPath, Edge: noSuchPath },
+        noSuchPath,
+        ffProfilePath: ffFixture,
+        resources: ['BOOKMARKS', 'HISTORY', 'FORMDATA'],
+      });
+    } finally {
+      await endSession(sid);
+    }
+    if (wiz.fatal) throw new Error('Firefox wizard: ' + JSON.stringify({ fatal: wiz.fatal, keys: wiz.keys, names: wiz.names, seen: wiz.seen, errors: wiz.errors }));
+    console.log('Firefox wizard:', JSON.stringify({ done: wiz.done, names: wiz.names, keys: wiz.keys, labels: wiz.labels, checked: wiz.checked, progress: flattenProgress(wiz.progress) }));
+    check('Firefox -> Veilfinch (Import browser data): wizard lists Firefox and offers bookmarks, history and form data, not cookies, passwords or tabs', wiz.names.includes('Firefox') && ['BOOKMARKS', 'HISTORY', 'FORMDATA'].every((r) => wiz.labels.includes(r)) && ['COOKIES', 'PASSWORDS', 'SESSION'].every((r) => !wiz.labels.includes(r)), `names: ${wiz.names.join(', ')}; offered: ${wiz.labels.join(', ')}`);
+    check('Firefox -> Veilfinch (Import browser data): wizard completes', wiz.done === true && wiz.progress.length > 0 && wiz.progress.every((p) => p.state === 'success' || p.state === 'info'), flattenProgress(wiz.progress).join(' | '));
+    const oldBm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Old Firefox bookmark'");
+    check('Firefox -> Veilfinch (Import browser data): bookmark imported', oldBm.length === 1 && oldBm[0].url === 'https://example.org/old-firefox-bookmark', oldBm.length ? oldBm[0].url : 'not found');
+    const keepBm = readDb(target, 'places.sqlite', "select b.title, p.url from moz_bookmarks b join moz_places p on p.id = b.fk where b.type = 1 and b.title = 'Keep this Veilfinch bookmark'");
+    check('Firefox -> Veilfinch (Import browser data): existing bookmark is preserved (merge, not overwrite)', keepBm.length === 1 && keepBm[0].url === 'https://example.org/keep-veilfinch-bookmark', keepBm.length ? keepBm[0].url : 'not found');
+    const hist = readDb(target, 'places.sqlite', "select distinct p.url from moz_places p where p.url like ?", [`${BASE}/old-%`]);
+    check('Firefox -> Veilfinch (Import browser data): browsing history imported', hist.some((r) => r.url === `${BASE}/old-home`) && hist.some((r) => r.url === `${BASE}/old-page`), hist.map((r) => r.url.replace(BASE, '<local>')).join(', ') || 'not found');
+    const keepHist = readDb(target, 'places.sqlite', "select title from moz_places where url = ?", [`${BASE}/keep-page`]);
+    check('Firefox -> Veilfinch (Import browser data): existing history is preserved (merge, not overwrite)', keepHist.length === 1 && keepHist[0].title === 'Keep this Veilfinch page', keepHist.length ? keepHist[0].title : 'not found');
+    const fh = readDb(target, 'formhistory.sqlite', "select value from moz_formhistory where fieldname = 'oldsearch'").map((r) => r.value);
+    check('Firefox -> Veilfinch (Import browser data): form history imported', fh.includes('old search value'), fh.join(', ') || 'not found');
+    const kh = readDb(target, 'formhistory.sqlite', "select value from moz_formhistory where fieldname = 'keepsearch'").map((r) => r.value);
+    check('Firefox -> Veilfinch (Import browser data): existing form history is preserved (merge, not overwrite)', kh.includes('keep value'), kh.join(', ') || 'not found');
+    const ck = readDb(target, 'cookies.sqlite', "select name from moz_cookies where name = 'old_cookie'");
+    check('Firefox -> Veilfinch (Import browser data): fixture cookie is NOT imported (wizard imports no cookies)', ck.length === 0, ck.length ? 'unexpected cookie' : 'fixture had old_cookie; none imported');
+    const sidLogin = await startSession(target);
+    let loginCount = -1;
+    try {
+      loginCount = await chromeEval(sidLogin, 'const l = await Services.logins.searchLoginsAsync({ origin: __a[0] }); return l.length;', [FIXTURE_LOGIN.origin]);
+    } finally {
+      await endSession(sidLogin);
+    }
+    check('Firefox -> Veilfinch (Import browser data): saved login is NOT imported', loginCount === 0, `${loginCount} login(s) for ${FIXTURE_LOGIN.origin}`);
   }
 
   /* ---------- 3. Edge (Chromium) -> Veilfinch via the normal wizard ---------- */

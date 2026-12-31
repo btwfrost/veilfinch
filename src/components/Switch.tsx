@@ -6,12 +6,12 @@ const STEPS = [
   {
     icon: Download,
     title: 'Run the installer.',
-    body: 'Download Veilfinch-Setup.exe and run it. It installs for your Windows account and adds a Veilfinch shortcut. Chrome or Edge stays where it is, with all its data.',
+    body: 'Download Veilfinch-Setup.exe and run it. It installs for your Windows account and adds a Veilfinch shortcut. Your other browser stays where it is, with all its data.',
   },
   {
     icon: ShieldCheck,
     title: 'Bring your bookmarks.',
-    body: 'In Veilfinch open the menu (≡) > Settings > General > Import browser data, pick Chrome or Edge and click Import. Checked in the 0.3 build: Chrome brings bookmarks and history, Edge brings favorites and history. Passwords come through Chrome’s own CSV export, not directly.',
+    body: 'In Veilfinch open the menu (≡) > Settings > General > Import browser data, pick Chrome, Edge or Firefox and click Import. Checked in 0.4.4: Chrome brings bookmarks and history, Edge brings favorites and history, Firefox brings bookmarks, history and form history. Firefox passwords, cookies and open tabs are not imported; Chrome passwords come through Chrome’s own CSV export, not directly.',
   },
   {
     icon: Check,
@@ -26,7 +26,7 @@ export function Switch() {
       <div className="container">
         <Reveal className="section-head">
           <div>
-            <span className="eyebrow">Switch from Chrome or Edge</span>
+            <span className="eyebrow">Switch from Chrome, Edge or Firefox</span>
             <h2 id="switch-title">
               Three steps.
               <br />

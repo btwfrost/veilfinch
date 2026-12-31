@@ -11,13 +11,14 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.4.3";
+  const APP_VERSION = "0.4.4";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "0.4.4 fixes updates, Setup and Netflix. Updates no longer say 'already running': the active helper shows checking and download percent, and a second check follows it until the update is ready to install. Setup checks its own SHA-256 before extracting; a damaged Setup exits with code 3 and leaves your files untouched, and Setup stops cleanly if Veilfinch is running or a file is locked. Netflix sign-in and refresh errors from the bundled uBlock Origin blocking Netflix's log endpoints are fixed with a trusted-site rule (not tested with a real Netflix account). Any add-on you install can run in Private windows when Allow in Private Windows is on. Settings > Import browser data now lists Firefox (bookmarks, history and form history; not passwords, cookies or tabs). The Widevine download wait is longer and retries once.",
     "0.4.3 fixes Forget this site in Private windows: it now clears the Private window cookies and says that Private window site storage clears when the window closes (Firefox does not let extensions clear private localStorage or IndexedDB at once). A user-installed cookie extension works in Private windows once allowed; its button may sit in the Extensions (puzzle-piece) menu until pinned. verify-gecko now covers the Netflix one-time cleanup with a live seed-and-clean check (synthetic netflix.com cookie, localStorage and IndexedDB removed after the flag is cleared and the browser starts again).",
     "0.4.2 refreshes Netflix data once after the update. Cookies, stored data, service workers and cached files for netflix.com are cleared, so Netflix loads a fresh page and you sign in again once. This follows Netflix's help for the 'Something's not quite right' profile error and Netflix's 23 December 2026 profile-switch change. Not tested with a real Netflix account. 0.4.2 also fixes the side-menu update bar and adds a visible Check for Updates item, fixes the Settings update card, and changes the update restart so the browser waits for the restart helper, keeps cancelled closes open, and restores the last tabs.",
     "0.4.1 adds live browser checks for the 0.4.0 parts and fixes the two Settings buttons on the welcome card: Firefox blocks about: pages from extensions, so 0.4.0 only showed a hint. Now the buttons open Firefox Settings on the General page (Import browser data) and on Home and startup (Default browser), checked live. The real Forget this site popup is clicked on a real site page: that site's cookies and script cookie are gone while another site's cookies stay. Step 3 opens a real Private window.",
-    "Welcome card on the start page: three quick steps on first start. 1) Bring your bookmarks: opens Settings > General > Import browser data, where Chrome and Edge can be imported. 2) Make Veilfinch your default browser: opens Settings, click Make default. 3) Try a Private window. Click Got it, hide this and the card stays hidden.",
+    "Welcome card on the start page: three quick steps on first start. 1) Bring your bookmarks: opens Settings > General > Import browser data, where Chrome, Edge and Firefox can be imported. 2) Make Veilfinch your default browser: opens Settings, click Make default. 3) Try a Private window. Click Got it, hide this and the card stays hidden.",
     "Forget this site: a new toolbar button (Veilfinch mark, left of the address bar tools or in the extensions list: right-click > Pin to Toolbar). Click it to clear cookies, site storage and cache for the site in the active tab only; the page reloads. Other sites stay signed in. It does not clear history, downloads or saved passwords.",
     "Start page upgrades: a What you get strip (uBlock Origin on, Encrypted DNS (Quad9), No tracking, no telemetry, Private window keeps nothing), a Private window button in the header, and a cleaner look. The start page still loads nothing from the internet.",
     "Website and install: a new Switch from Chrome or Edge section with three steps, a public changelog page, and Scoop: scoop bucket add veilfinch https://github.com/btwfrost/veilfinch then scoop install veilfinch. A winget manifest is in the repo but not submitted to the winget catalog yet. The installer is still unsigned (SmartScreen asks once).",
@@ -151,11 +152,42 @@ var VeilfinchUpdateLib = (function () {
     }
   }
 
+  async function readStatusSnapshot() {
+    try {
+      const path = joinPath(resolveAppDir(), "updates", "status.txt");
+      if (!(await IOUtils.exists(path))) return { raw: null, mtime: 0 };
+      const info = await IOUtils.stat(path);
+      const raw = await readTextFile(path);
+      return { raw, mtime: info.lastModified || 0 };
+    } catch (e) {
+      return { raw: null, mtime: 0 };
+    }
+  }
+
   function describeStatus(status) {
     if (!status) {
       return {
         state: "error",
         text: "Could not check for updates right now. Try again later.",
+      };
+    }
+    if (status === "checking") {
+      return { state: "checking", text: "Checking for updates\u2026" };
+    }
+    if (status.startsWith("downloading:")) {
+      const rest = status.slice("downloading:".length);
+      const split = rest.lastIndexOf(":");
+      const version = (split >= 0 ? rest.slice(0, split) : "").trim();
+      let percent = split >= 0 ? parseInt(rest.slice(split + 1), 10) : 0;
+      if (!Number.isFinite(percent)) percent = 0;
+      percent = Math.max(0, Math.min(100, percent));
+      return {
+        state: "downloading",
+        version,
+        percent,
+        text: version
+          ? "Downloading Veilfinch " + version + "\u2026 " + percent + "%"
+          : "Downloading the update\u2026 " + percent + "%",
       };
     }
     if (status.startsWith("pending:")) {
@@ -217,59 +249,97 @@ var VeilfinchUpdateLib = (function () {
     return false;
   }
 
-  // Runs a real check through the launcher helper. onProgress gets "checking",
-  // "downloading" (if it takes a while), then the final state.
+  // Runs a real check through the launcher helper and follows updates\status.txt.
+  // The helper owns the update mutex and writes "checking", then
+  // "downloading:<version>:<percent>", then a final uptodate/pending/error line.
+  // If another helper already owns a download, this helper exits quickly and this
+  // function keeps following the active status until the download finishes, so a
+  // click on "Check for Updates" never ends with "already running". onProgress
+  // receives a status info object from describeStatus().
   async function checkForUpdates(onProgress) {
     const progress = typeof onProgress === "function" ? onProgress : () => {};
-    progress("checking");
-    const slow = setTimeout(() => progress("downloading"), 7000);
+    const initial = describeStatus("checking");
+    progress(initial);
+    const CHECK_DEADLINE_MS = 15 * 60 * 1000;
     try {
       const appDir = await resolveAppDir();
       const startedAt = Date.now();
+      const deadline = startedAt + CHECK_DEADLINE_MS;
       const proc = spawnHelper(appDir, "--download-update");
-      const done = await waitForExit(proc, 300000);
-      clearTimeout(slow);
-      if (!done) {
-        progress("error");
-        return {
-          state: "error",
-          text: "The update check is taking too long. Try again later.",
-        };
+      let helperExitedAt = 0;
+      let lastKey = "";
+      const reportActive = (info) => {
+        const key = info.state + "\n" + (info.percent ?? "") + "\n" + info.text;
+        if (key !== lastKey) {
+          lastKey = key;
+          progress(info);
+        }
+      };
+      while (Date.now() < deadline) {
+        const { raw, mtime } = await readStatusSnapshot();
+        const exited = processExited(proc);
+        if (exited && !helperExitedAt) helperExitedAt = Date.now();
+        const fresh = raw !== null && mtime >= startedAt - 2000;
+        if (raw) {
+          const info = describeStatus(raw);
+          const active = info.state === "checking" || info.state === "downloading";
+          if (active) {
+            // Active work is either our helper or another helper that owns the
+            // mutex (our helper exits after 1.5 s in that case). Keep following it
+            // while the status is recently updated. A stale active line with no
+            // helper behind it must not leave the UI stuck.
+            if (mtime >= Date.now() - 30000) {
+              reportActive(info);
+            } else if (helperExitedAt && Date.now() - helperExitedAt >= 3000) {
+              break;
+            }
+          } else if (fresh) {
+            lastKey = "";
+            progress(info);
+            return info;
+          }
+        }
+        if (helperExitedAt && Date.now() - helperExitedAt >= 3000) {
+          const { raw: latest, mtime: latestMtime } = await readStatusSnapshot();
+          if (latest) {
+            const info = describeStatus(latest);
+            const active = info.state === "checking" || info.state === "downloading";
+            if (active && latestMtime >= Date.now() - 30000) {
+              reportActive(info);
+            } else if (!active && latestMtime >= startedAt - 2000) {
+              progress(info);
+              return info;
+            } else {
+              break;
+            }
+          } else {
+            break;
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
       }
-      // The launcher writes status.txt just before it exits. Accept only a file
-      // written by this check (or the helper it waited for): an older status.txt
-      // from an earlier check must not be shown as the answer.
-      let raw = null;
-      let fresh = false;
-      for (let i = 0; i < 24; i++) {
-        raw = await readStatus();
-        fresh = raw !== null && (await statusModified()) >= startedAt - 2000;
-        if (raw && fresh) break;
-        await new Promise((resolve) => setTimeout(resolve, 250));
+      const { raw, mtime } = await readStatusSnapshot();
+      if (raw && mtime >= startedAt - 2000) {
+        const info = describeStatus(raw);
+        if (info.state !== "checking" && info.state !== "downloading") {
+          progress(info);
+          return info;
+        }
       }
-      if (!raw || !fresh) {
-        // Another helper is still working (for example a large download).
-        const pendingVersion = await readPendingVersion();
-        const info = pendingVersion
-          ? describeStatus("pending:" + pendingVersion)
-          : {
-              state: "checking",
-              text: "An update check is already running. Try again in a moment.",
-            };
-        progress(info.state);
-        return info;
-      }
-      const info = describeStatus(raw);
-      progress(info.state);
+      const info = {
+        state: "error",
+        text: "The update check is taking too long. Try again later.",
+      };
+      progress(info);
       return info;
     } catch (e) {
-      clearTimeout(slow);
-      progress("error");
-      return {
+      const info = {
         state: "error",
         text: "Could not check for updates right now. Try again later.",
         reason: String(e),
       };
+      progress(info);
+      return info;
     }
   }
 

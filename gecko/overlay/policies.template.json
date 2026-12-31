@@ -1,6 +1,15 @@
 {
-    "__COMMENT__": "Veilfinch 0.3 enterprise policy template. Based on LibreWolf's distribution/policies.json (MPL-2.0). The Veilfinch launcher replaces __VF_UBLOCK__ and __VF_START__ with absolute file:/// URLs on every start and writes policies.json. ExtensionSettings private_browsing=true lets each bundled add-on run in Private windows.",
+    "__COMMENT__": "Veilfinch enterprise policy template. Based on LibreWolf's distribution/policies.json (MPL-2.0). The Veilfinch launcher replaces __VF_UBLOCK__ and __VF_START__ with absolute file:/// URLs on every start and writes policies.json. ExtensionSettings private_browsing=true lets each bundled add-on run in Private windows. The 3rdparty uBlock Origin trustedSiteDirectives entry for netflix.com stops uBlock Origin's privacy filter lists from blocking Netflix's own log endpoints (logs.netflix.com, netflix.com/log/), which otherwise makes Netflix show a login error and log the user out.",
     "policies": {
+        "3rdparty": {
+            "Extensions": {
+                "uBlock0@raymondhill.net": {
+                    "toAdd": {
+                        "trustedSiteDirectives": ["netflix.com"]
+                    }
+                }
+            }
+        },
         "AIControls": {
             "Translations": { "Value": "available" },
             "PDFAltText": { "Value": "blocked" },
