@@ -72,11 +72,16 @@
     }
     $("vf-upd-close").addEventListener("click", () => window.close());
     $("vf-upd-recheck").addEventListener("click", () => runCheck(false));
-    $("vf-upd-restart").addEventListener("click", () => {
+    $("vf-upd-restart").addEventListener("click", async () => {
       setStatus("Restarting to update…", "pending");
       showRestart(null);
       $("vf-upd-recheck").disabled = true;
-      U.restartToUpdate();
+      const result = await U.restartToUpdate();
+      if (!result.started) {
+        setStatus(result.text, "error");
+        $("vf-upd-recheck").disabled = false;
+        showRestart(await U.readPendingVersion());
+      }
     });
     const pending = await U.readPendingVersion();
     if (pending) {

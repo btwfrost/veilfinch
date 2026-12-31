@@ -11,9 +11,10 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.4.1";
+  const APP_VERSION = "0.4.2";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "0.4.2 refreshes Netflix data once after the update. Cookies, stored data, service workers and cached files for netflix.com are cleared, so Netflix loads a fresh page and you sign in again once. This follows Netflix's help for the 'Something's not quite right' profile error and Netflix's 23 December 2026 profile-switch change. Not tested with a real Netflix account. 0.4.2 also fixes the side-menu update bar and adds a visible Check for Updates item, fixes the Settings update card, and changes the update restart so the browser waits for the restart helper, keeps cancelled closes open, and restores the last tabs.",
     "0.4.1 adds live browser checks for the 0.4.0 parts and fixes the two Settings buttons on the welcome card: Firefox blocks about: pages from extensions, so 0.4.0 only showed a hint. Now the buttons open Firefox Settings on the General page (Import browser data) and on Home and startup (Default browser), checked live. The real Forget this site popup is clicked on a real site page: that site's cookies and script cookie are gone while another site's cookies stay. Step 3 opens a real Private window.",
     "Welcome card on the start page: three quick steps on first start. 1) Bring your bookmarks: opens Settings > General > Import browser data, where Chrome and Edge can be imported. 2) Make Veilfinch your default browser: opens Settings, click Make default. 3) Try a Private window. Click Got it, hide this and the card stays hidden.",
     "Forget this site: a new toolbar button (Veilfinch mark, left of the address bar tools or in the extensions list: right-click > Pin to Toolbar). Click it to clear cookies, site storage and cache for the site in the active tab only; the page reloads. Other sites stay signed in. It does not clear history, downloads or saved passwords.",
@@ -30,7 +31,7 @@ var VeilfinchUpdateLib = (function () {
     "Video quality and smoothness: hardware video decoding now stays on every start (a user pref, so an old profile cannot leave it off) and the media memory buffer is 256 MB instead of 128 MB. That matters most in Private windows, because their video cache lives in memory only. Checked here in a normal window and in a real Private window: 960x540 MP4 and WebM and 1920x1080 H.264 MP4 played with 0 dropped frames. DRM video, 4K and playback with a real Netflix account were not tested (no account).",
     "Extensions in Private windows: uBlock Origin and Veilfinch Start always run there. Any other add-on you install is off in Private windows until you allow it (Firefox default): tick \"Allow this extension to run in private windows\" in the install prompt, or open menu > Add-ons and themes > the add-on > Run in Private Windows > Allow. It then runs in Private windows at once and stays allowed after a restart. A new add-on sits in the Extensions menu (puzzle-piece icon on the toolbar) until you pin it: right-click the icon > Pin to Toolbar.",
     "Other Netflix checks: uBlock Origin's default filters drop the tracking tags tctx, trackId and utm_* from netflix.com links but keep jbv, so episode and season links keep working; with uBlock Origin off the same link keeps every parameter. Widevine 4.10.3112.0 is installed and current, DRM and CDM updates are on, cookies are kept, and the user agent is the standard Firefox one. Netflix with an account is still not tested here (no account); sign in again after updating. If a video buffers, try turning Secure DNS off in Settings for a test.",
-    "Still needed from 0.3.9: ClearURLs is uninstalled once from profiles made by 0.3.7 or earlier (on the test PC, 0.3.8 was still running with ClearURLs active). After updating, sign in to Netflix once more: cookies set while ClearURLs was active may be stale. From 0.3.9 on, Restart to update works; if you update from the first 0.3.8 build, close the Veilfinch window yourself when the update is ready, then open Veilfinch again once.",
+    "ClearURLs is uninstalled once from profiles made by 0.3.7 or earlier. Netflix cookies set while ClearURLs was active may be stale. If an update closes Veilfinch without reopening it, open it again from your shortcut.",
     "Includes earlier: the update UI and launcher require pending.sha256 and check every redirect; WebGL works like Firefox on every profile; updates re-check the zip SHA-256 and reject zip-slip paths and oversized files.",
   ];
 
@@ -187,12 +188,13 @@ var VeilfinchUpdateLib = (function () {
     };
   }
 
-  function spawnHelper(appDir, flag) {
+  function spawnHelper(appDir, flag, extraArgs = []) {
     const file = makeFile(joinPath(appDir, "Veilfinch.exe"));
     if (!file.exists()) throw new Error("Veilfinch.exe not found");
     const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
     proc.init(file);
-    proc.run(false, [flag], 1);
+    const args = [flag, ...extraArgs];
+    proc.run(false, args, args.length);
     return proc;
   }
 
@@ -270,30 +272,68 @@ var VeilfinchUpdateLib = (function () {
     }
   }
 
-  // Asks the launcher to close the engine, apply the pending update and start
-  // Veilfinch again, then quits this browser cleanly so tabs, cookies, bookmarks
-  // and passwords are saved first.
-  async function restartToUpdate() {
-    try {
-      const appDir = await resolveAppDir();
-      spawnHelper(appDir, "--restart-to-update");
-    } catch (e) {
-      // Still quit; the pending update is applied on the next normal start.
-    }
-    try {
-      Services.prefs.setBoolPref("veilfinch.updates.restarting", true);
-    } catch (e) {
-      // optional marker
-    }
-    setTimeout(() => {
-      try {
-        Services.startup.quit(
-          Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eForceQuit
-        );
-      } catch (e) {
-        // the browser is already shutting down
+  // Do not close until the helper owns the restart and has accepted responsibility
+  // for reopening the browser. This also prevents the launcher's normal-close path
+  // from applying the update before the restart helper can see it.
+  let restartInProgress = null;
+  function restartToUpdate() {
+    if (restartInProgress) return restartInProgress;
+    restartInProgress = (async () => {
+      const failure = {
+        started: false,
+        text: "Could not restart for the update. Close Veilfinch and open it again to install the update.",
+      };
+      function reportFailure() {
+        try { Services.prompt.alert(null, "Veilfinch", failure.text); } catch (e) {}
+        return failure;
       }
-    }, 350);
+      let replyPath = null;
+      try {
+        const appDir = resolveAppDir();
+        const request = Services.uuid.generateUUID().toString().replace(/[{}-]/g, "");
+        replyPath = joinPath(appDir, "updates", "restart-request-" + request + ".txt");
+        spawnHelper(appDir, "--restart-to-update", ["--restart-request=" + request]);
+        const end = Date.now() + 30000;
+        while (Date.now() < end) {
+          const reply = await readTextFile(replyPath);
+          if (reply === "accepted") {
+            // Let Firefox and its windows ask about unsaved work before we agree
+            // to restart. A cancelled close must leave the update pending.
+            const cancel = Cc["@mozilla.org/supports-PRBool;1"].createInstance(Ci.nsISupportsPRBool);
+            Services.obs.notifyObservers(cancel, "quit-application-requested", "restart");
+            if (cancel.data) {
+              await IOUtils.writeUTF8(replyPath, "cancelled");
+              replyPath = null;
+              return { started: false, text: "Restart cancelled. The update is still ready to install." };
+            }
+            try { Services.prefs.setBoolPref("browser.sessionstore.resume_session_once", true); } catch (e) {}
+            await IOUtils.writeUTF8(replyPath, "confirmed");
+            // The helper may have timed out while the user considered a prompt.
+            // Do not quit unless it is still present and commits to the restart.
+            const commitEnd = Date.now() + 10000;
+            let committed = false;
+            while (Date.now() < commitEnd) {
+              if (await readTextFile(replyPath) === "committed") { committed = true; break; }
+              await new Promise((resolve) => setTimeout(resolve, 200));
+            }
+            if (!committed) return reportFailure();
+            replyPath = null; // The helper removes it after the browser closes.
+            Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+            return { started: true };
+          }
+          if (reply) return reportFailure();
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      } catch (e) {
+        // The helper could not start or acknowledge the request: leave Veilfinch open.
+      } finally {
+        if (replyPath) {
+          try { await IOUtils.remove(replyPath, { ignoreAbsent: true }); } catch (e) {}
+        }
+      }
+      return reportFailure();
+    })().finally(() => { restartInProgress = null; });
+    return restartInProgress;
   }
 
   async function openUpdatesDialog(parentWindow) {

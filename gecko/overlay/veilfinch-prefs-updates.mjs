@@ -22,8 +22,10 @@ class VeilfinchUpdatesCard extends MozLitElement {
 
   constructor() {
     super();
-    this.lib = window.VeilfinchUpdateLib || null;
-    this.version = this.lib ? this.lib.APP_VERSION : "0.4.1";
+    // Preferences runs in its own browser context, not the browser chrome window.
+    this.lib = window.VeilfinchUpdateLib ||
+      Services.wm.getMostRecentWindow("navigator:browser")?.VeilfinchUpdateLib || null;
+    this.version = this.lib ? this.lib.APP_VERSION : "0.4.2";
     this.notes = this.lib ? this.lib.WHATS_NEW : [];
     this.statusText = IDLE_TEXT;
     this.statusState = "idle";
@@ -95,11 +97,15 @@ class VeilfinchUpdatesCard extends MozLitElement {
     }
   }
 
-  restartNow() {
+  async restartNow() {
     if (!this.lib) return;
     this.statusState = "pending";
     this.statusText = "Restarting to update\u2026";
-    this.lib.restartToUpdate();
+    const result = await this.lib.restartToUpdate();
+    if (!result.started) {
+      this.statusState = "error";
+      this.statusText = result.text;
+    }
   }
 
   render() {

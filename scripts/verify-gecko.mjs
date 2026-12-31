@@ -21,6 +21,8 @@
  *   node scripts/verify-gecko.mjs
  *
  * Environment overrides:
+ *   VEILFINCH_VERIFY_RESTART_ONLY=1 runs only the isolated restart checks.
+ *   VEILFINCH_VERIFY_MENU_ONLY=1 runs only the update menu checks.
  *   VEILFINCH_STAGE     folder that contains Veilfinch.exe + engine/ (default: %TEMP%\vf-gecko-build\Veilfinch)
  *   VEILFINCH_GECKODRIVER  path to geckodriver.exe (default: %TEMP%\vf-gecko-cache\geckodriver.exe)
  *   VEILFINCH_MEDIA_DIR media cache with flower.mp4 + flower.webm (default: %TEMP%\vf-gecko-cache)
@@ -35,7 +37,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +45,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
+const RESTART_ONLY = process.env.VEILFINCH_VERIFY_RESTART_ONLY === '1';
+const MENU_ONLY = process.env.VEILFINCH_VERIFY_MENU_ONLY === '1';
 const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
 const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
 const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
@@ -79,6 +83,7 @@ function note(name, detail = '') {
 const updateManifests = {};
 const updateDelay = {};
 let updateZipPath = null;
+let restartProbeVisits = 0;
 let wvResultResolve = null;
 const wvResultPromise = new Promise((resolve) => {
   wvResultResolve = resolve;
@@ -123,6 +128,10 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
     res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Veilfinch test</title></head><body>${body}</body></html>`);
   };
+  if (url.pathname === '/restart-probe') {
+    restartProbeVisits++;
+    return html('<h1>Restart test page</h1>');
+  }
   if (url.pathname === '/') return html('<h1>Veilfinch local test page</h1><p id="hello">ready</p>');
   if (url.pathname === '/whoami') {
     // Shows the Cookie header the browser sent, so the check can prove that the
@@ -382,6 +391,7 @@ try {
   console.log(`engine: ${ENGINE}`);
   console.log(`profile: ${profileDir}\n`);
 
+  if (!RESTART_ONLY) {
   /* 1. First-run setup through the real launcher (Veilfinch.exe --prepare-only) */
   const prime = await primeProfile();
   check('Launcher first-run setup exits cleanly', prime.status === 0, `exit ${prime.status}`);
@@ -405,11 +415,12 @@ try {
   await startSession();
   await setContext('content');
 
+  let addons = null;
+  if (!MENU_ONLY) {
   /* 3. Add-ons via AddonManager, start page override */
   // Extension startup is asynchronous. Wait until the bundled add-ons are active and
   // the start-page override is registered before checking them (on a cold first start
   // this can take a few seconds; navigating to the override earlier can hang WebDriver).
-  let addons = null;
   let addonsReady = false;
   let addonsWaitMs = 0;
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -488,8 +499,21 @@ try {
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
   );
+  const refreshJs = existsSync(join(ROOT, 'gecko', 'extension', 'netflix-refresh.js')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'netflix-refresh.js'), 'utf8') : '';
+  const extManifestEarly = JSON.parse(readFileSync(join(ROOT, 'gecko', 'extension', 'manifest.json'), 'utf8'));
+  check(
+    'Netflix refresh: bundled background script clears netflix.com data once after the update (storage flag, no external requests)',
+    Boolean(extManifestEarly.background && (extManifestEarly.background.scripts || []).includes('netflix-refresh.js')) && /browser\.browsingData/.test(refreshJs) && /hostnames:\s*HOSTS/.test(refreshJs) && /'netflix\.com'/.test(refreshJs) && /'www\.netflix\.com'/.test(refreshJs) && /cookies:\s*true/.test(refreshJs) && /localStorage:\s*true/.test(refreshJs) && /indexedDB:\s*true/.test(refreshJs) && /cache:\s*true/.test(refreshJs) && /serviceWorkers:\s*true/.test(refreshJs) && /browser\.storage\.local\.set/.test(refreshJs) && !/https?:\/\//.test(refreshJs),
+    `background=${JSON.stringify(extManifestEarly.background || null)}, file=${Boolean(refreshJs)}`
+  );
   const startJsPath = join(ROOT, 'gecko', 'extension', 'start.js');
   const startJs = existsSync(startJsPath) ? readFileSync(startJsPath, 'utf8') : '';
+  const prefsUpdatesSrc = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-prefs-updates.mjs'), 'utf8');
+  check(
+    'Settings update card module does not import Services.sys.mjs (not present in this engine; Services is a chrome global)',
+    !/Services\.sys\.mjs/.test(prefsUpdatesSrc) && /MozLitElement/.test(prefsUpdatesSrc),
+    ''
+  );
   check(
     'Start page Settings links use the browser helper: go.html + veilfinch-open.js in the engine (Firefox blocks about: URLs from extensions)',
     Boolean(brand) && brand.open_ui === true && existsSync(join(ROOT, 'gecko', 'extension', 'go.html')) && /go\.html/.test(startJs) && /#open=settings-/.test(startJs) && !/about:preferences/.test(startJs),
@@ -528,7 +552,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.1/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.2/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -584,6 +608,21 @@ try {
     'Normal tab on the start page is not marked as a Private window',
     startUi.ok && startUi.privateMarked === false && startUi.badgeHidden === true,
     `privateClass=${startUi.privateMarked}, badgeHidden=${startUi.badgeHidden}`
+  );
+
+  // 0.4.2: the bundled background script clears old netflix.com data once at
+  // extension start and writes its storage flag. The flag proves the cleanup ran
+  // in this profile (a fresh profile has no Netflix cookies to check).
+  let netflixRefreshFlag = null;
+  for (let i = 0; i < 20; i++) {
+    netflixRefreshFlag = await asyncEval('try { const r = await browser.storage.local.get("veilfinch.start.netflixRefresh"); return (r && r["veilfinch.start.netflixRefresh"]) || null; } catch (e) { return null; }');
+    if (netflixRefreshFlag === '0.4.2') break;
+    await sleep(250);
+  }
+  check(
+    'Netflix refresh: background script ran at startup and saved its one-time flag',
+    netflixRefreshFlag === '0.4.2',
+    `flag=${JSON.stringify(netflixRefreshFlag)}`
   );
 
   // Welcome card (0.4.0): shown on the start page until the user hides it. "Got it" hides
@@ -817,6 +856,7 @@ try {
     note('Forget this site live check', String((error && error.message) || error).slice(0, 200));
   }
 
+  }
   /* 3b. Veilfinch update UI: Help menu item (also in the app menu Help subview), the
    * "Restart to update" app-menu banner, the update dialog and Settings > General. */
   try {
@@ -825,6 +865,16 @@ try {
       `       const item = document.getElementById("menu_checkUpdates");
        PanelUI.show();
        await new Promise((r) => setTimeout(r, 700));
+       const directItem = document.getElementById("veilfinch-app-menu-check-updates");
+       const directLabel = directItem && directItem.getAttribute("label");
+       const directRect = directItem && directItem.getBoundingClientRect();
+       const directText = directItem && directItem.querySelector(".toolbarbutton-text");
+       const directVisible = !!(directRect && directRect.width && directRect.height && getComputedStyle(directItem).visibility === "visible" && directText && directText.getBoundingClientRect().width && (directText.getAttribute("value") || directText.textContent) === directLabel);
+       let directClicked = false;
+       const lib = window.VeilfinchUpdates.lib;
+       const openDialog = lib.openUpdatesDialog;
+       try { lib.openUpdatesDialog = () => { directClicked = true; }; directItem.doCommand(); }
+       finally { lib.openUpdatesDialog = openDialog; }
        PanelUI.showSubView("PanelUI-helpView", document.getElementById("appMenu-help-button2"));
        await new Promise((r) => setTimeout(r, 900));
        const appItem = document.getElementById("appMenu_menu_checkUpdates");
@@ -832,6 +882,7 @@ try {
        const res = {
          item: !!item, label: item ? item.getAttribute("label") : null,
          appItem: !!appItem, appLabel: appItem ? appItem.getAttribute("label") : null,
+         directLabel, directVisible, directClicked,
          banner: !!banner, bannerHidden: banner ? banner.hidden : null,
          haveApi: !!(window.VeilfinchUpdates && window.VeilfinchUpdates.lib),
        };
@@ -843,6 +894,7 @@ try {
       menuIdle.haveApi && menuIdle.item && menuIdle.label === 'Check for Updates\u2026' && menuIdle.appItem && menuIdle.appLabel === 'Check for Updates\u2026',
       JSON.stringify(menuIdle)
     );
+    check('App menu has a visible Check for Updates item without opening Help, and its command opens updates', menuIdle.directVisible && menuIdle.directClicked && menuIdle.directLabel === 'Check for Updates\u2026', JSON.stringify(menuIdle));
     check('App menu has the Veilfinch update banner, hidden when no update is pending', menuIdle.banner === true && menuIdle.bannerHidden === true, `banner=${menuIdle.banner}, hidden=${menuIdle.bannerHidden}`);
 
     // Stage a downloaded update (9.9.9) in the stage folder for a moment: the menu
@@ -863,24 +915,40 @@ try {
       `await window.VeilfinchUpdates.refresh();
        PanelUI.show();
        await new Promise((r) => setTimeout(r, 700));
+       const banner = document.getElementById("veilfinch-update-banner");
+       const directItem = document.getElementById("veilfinch-app-menu-check-updates");
+       const bannerRect = banner && banner.getBoundingClientRect();
+       const bannerText = banner && banner.querySelector(".toolbarbutton-text");
+       const mainMenu = {
+         directLabel: directItem && directItem.getAttribute("label"),
+         directHidden: directItem && directItem.hidden,
+         bannerHidden: banner && banner.hidden,
+         bannerLabel: banner && banner.getAttribute("label"),
+         bannerVisible: !!(bannerRect && bannerRect.width && bannerRect.height && getComputedStyle(banner).visibility === "visible"),
+         bannerText: bannerText && (bannerText.getAttribute("value") || bannerText.textContent),
+         bannerTextVisible: !!(bannerText && bannerText.getBoundingClientRect().width && getComputedStyle(bannerText).visibility === "visible"),
+       };
+       const lib = window.VeilfinchUpdates.lib;
+       const restart = lib.restartToUpdate;
+       let restartCommands = 0;
+       try { lib.restartToUpdate = () => { restartCommands++; }; banner.doCommand(); }
+       finally { lib.restartToUpdate = restart; }
+       mainMenu.restartCommands = restartCommands;
        PanelUI.showSubView("PanelUI-helpView", document.getElementById("appMenu-help-button2"));
        await new Promise((r) => setTimeout(r, 900));
        const item = document.getElementById("menu_checkUpdates");
        const appItem = document.getElementById("appMenu_menu_checkUpdates");
-       const banner = document.getElementById("veilfinch-update-banner");
        const res = {
+         ...mainMenu,
          label: item ? item.getAttribute("label") : null,
          appLabel: appItem ? appItem.getAttribute("label") : null,
-         bannerHidden: banner ? banner.hidden : null,
-         title: (document.getElementById("veilfinch-update-banner-title") || {}).textContent || null,
-         desc: (document.getElementById("veilfinch-update-banner-description") || {}).textContent || null,
        };
        PanelUI.hide();
        return res;`
     );
     check(
       'When an update is downloaded, Help and app menu show "Restart to Update to 9.9.9" and the app-menu banner appears',
-      menuPending.label === 'Restart to Update to 9.9.9' && menuPending.appLabel === 'Restart to Update to 9.9.9' && menuPending.bannerHidden === false && /Restart to update to 9\.9\.9/.test(menuPending.title || '') && /Tabs, bookmarks and passwords stay/.test(menuPending.desc || ''),
+      menuPending.label === 'Restart to Update to 9.9.9' && menuPending.appLabel === 'Restart to Update to 9.9.9' && menuPending.directLabel === 'Check for Updates\u2026' && menuPending.directHidden === true && menuPending.restartCommands === 1 && menuPending.bannerHidden === false && menuPending.bannerVisible && menuPending.bannerLabel === 'Restart to update to 9.9.9' && menuPending.bannerTextVisible && menuPending.bannerText === 'Restart to update to 9.9.9',
       JSON.stringify(menuPending)
     );
     rmSync(join(stageUpdates, 'pending.txt'), { force: true });
@@ -888,6 +956,28 @@ try {
     rmSync(join(stageUpdates, 'pending.sha256'), { force: true });
     const menuAfter = await chromeEval('await window.VeilfinchUpdates.refresh(); return document.getElementById("menu_checkUpdates").getAttribute("label");');
     check('Help menu returns to "Check for Updates…" after the pending update is gone', menuAfter === 'Check for Updates\u2026', String(menuAfter));
+
+    // Visible after the refresh, not only the DOM attributes: the engine's XUL
+    // button has its own label and a CSS rule can hide the old banner.
+    const menuRendered = await chromeEval(
+      `PanelUI.show();
+       await new Promise((r) => setTimeout(r, 500));
+       const item = document.getElementById("veilfinch-app-menu-check-updates");
+       const label = item && item.querySelector(".toolbarbutton-text");
+       const itemVisible = !!(item && !item.hidden && label && label.getBoundingClientRect().width > 0 && label.getBoundingClientRect().height > 0 && getComputedStyle(item).visibility === "visible" && getComputedStyle(label).visibility === "visible");
+       const helpButton = document.getElementById("appMenu-help-button2");
+       const before = helpButton && helpButton.getBoundingClientRect();
+       PanelUI.showSubView("PanelUI-helpView", helpButton);
+       await new Promise((r) => setTimeout(r, 700));
+       const help = document.getElementById("appMenu_menu_checkUpdates");
+       const helpLabel = help && help.querySelector(".toolbarbutton-text");
+       const helpRect = help && help.getBoundingClientRect();
+       const res = { itemVisible, itemLabel: label && (label.getAttribute("value") || label.textContent), helpVisible: !!(help && helpRect.width > 0 && helpRect.height > 0 && helpLabel && helpLabel.getBoundingClientRect().width > 0), helpLabel: helpLabel && (helpLabel.getAttribute("value") || helpLabel.textContent) };
+       PanelUI.hide();
+       return res;`
+    );
+    check('App menu and Help subview render the label of Check for Updates (not a blank row)',
+      menuRendered.itemVisible && menuRendered.itemLabel === 'Check for Updates\u2026' && menuRendered.helpVisible && menuRendered.helpLabel === 'Check for Updates\u2026', JSON.stringify(menuRendered));
 
     // Update dialog: a real end-to-end check through the launcher helper and the live
     // update feed (this build is newer than or equal to the feed, so "up to date").
@@ -917,7 +1007,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.1/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.2/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -954,8 +1044,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.1/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.1/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.2/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.2/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -977,6 +1067,15 @@ try {
     );
   } catch (error) {
     check('Veilfinch update UI check ran', false, String((error && error.message) || error).slice(0, 300));
+  }
+  if (MENU_ONLY) {
+    await endSession();
+    if (geckodriver) geckodriver.kill();
+    server.close();
+    try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
+    const failed = results.filter(r => !r.pass);
+    console.log(`\n${results.length - failed.length}/${results.length} checks passed, ${notes.length} note(s).`);
+    process.exit(failed.length ? 1 : 0);
   }
 
   /* 4. Hardening prefs + browser identity */
@@ -1698,6 +1797,8 @@ try {
     check('Normal-mode history and cookies still present after Private window', privateMarkerVisits === 0 && privateCookies.length === 1 && visitsAfter > 0, '');
   }
 
+  }
+  if (RESTART_ONLY) await startGeckodriver();
   /* 12. Updater CLI on a copy of the launcher: --check-update / --apply-update against
    * the local test server (uptodate, bad checksum, good update, apply, no pending). */
   updateWork = mkdtempSync(join(tmpdir(), 'vf-verify-update-'));
@@ -1725,8 +1826,13 @@ try {
     const zipOk = zipRun.status === 0 && existsSync(updateZipPath);
     const sha = zipOk ? createHash('sha256').update(readFileSync(updateZipPath)).digest('hex') : '';
     const fullZip = readFileSync(updateZipPath);
+    const pingExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
+    const latePing = existsSync(pingExe);
+    const readAt = (root, rel) => {
+      try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
+    };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.1', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.2', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -1766,8 +1872,17 @@ try {
       }
     };
 
+    const runLauncher = (exe, args, env, timeoutMs) =>
+      new Promise((resolve) => {
+        const started = Date.now();
+        const child = spawn(exe, args, { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1', ...env } });
+        const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs);
+        child.on('close', (code) => { clearTimeout(timer); resolve({ status: code, ms: Date.now() - started }); });
+        child.on('error', () => { clearTimeout(timer); resolve({ status: -1, ms: Date.now() - started }); });
+      });
+    if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.1', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.2', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -1936,7 +2051,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.1',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.2',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2028,26 +2143,6 @@ try {
     );
 
     // Background helper mode (--download-update) and its single-instance mutex.
-    const runLauncher = (exe, args, env, timeoutMs) =>
-      new Promise((resolve) => {
-        const started = Date.now();
-        const child = spawn(exe, args, { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1', ...env } });
-        const timer = setTimeout(() => {
-          try {
-            child.kill();
-          } catch {
-            // ignore
-          }
-        }, timeoutMs);
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          resolve({ status: code, ms: Date.now() - started });
-        });
-        child.on('error', () => {
-          clearTimeout(timer);
-          resolve({ status: -1, ms: Date.now() - started });
-        });
-      });
     const helperDir = join(updateWork, 'helper');
     mkdirSync(helperDir, { recursive: true });
     const helperExe = join(helperDir, 'Veilfinch.exe');
@@ -2062,7 +2157,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.1' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.2' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2082,7 +2177,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.1',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.2',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2103,13 +2198,6 @@ try {
     const locker = spawn('powershell.exe', ['-NoProfile', '-Command', `$fs = [IO.File]::Open('${lockPath}', 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 12; $fs.Close()`], { windowsHide: true });
     await sleep(1600);
     const rLocked = await runLauncher(join(lockApp, 'Veilfinch.exe'), ['--apply-update'], {}, 30000);
-    const readAt = (root, rel) => {
-      try {
-        return readFileSync(join(root, rel), 'utf8').trim();
-      } catch {
-        return '';
-      }
-    };
     const lockedLog = readAt(lockApp, 'updates/apply.log');
     try { locker.kill(); } catch {}
     await sleep(800);
@@ -2146,13 +2234,11 @@ try {
     // A restart helper that finds no pending update must leave a running browser open and
     // return at once (a late or repeated "Restart to update" call), and a helper whose
     // start time is older than the last restart marker must not apply or restart again.
-    const pingExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
     const lateApp = join(updateWork, 'restart-late');
     const lateEngine = join(lateApp, 'engine');
     mkdirSync(join(lateApp, 'updates'), { recursive: true });
     mkdirSync(lateEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(lateApp, 'Veilfinch.exe'));
-    const latePing = existsSync(pingExe);
     if (latePing) copyFileSync(pingExe, join(lateEngine, 'veilfinch-engine.exe'));
     else writeFileSync(join(lateEngine, 'veilfinch-engine.exe'), 'fake engine');
     const lateEngineProc = latePing ? spawn(join(lateEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
@@ -2168,6 +2254,36 @@ try {
       `exit ${rLate.status}, ${rLate.ms} ms, engine still running=${lateStillRunning}, log: ${lateLog.split('\n').slice(-1)[0].slice(0, 120)}`
     );
 
+    }
+    // The helper must respect a cancelled browser request and leave the update pending.
+    const unconfirmedApp = join(updateWork, 'restart-unconfirmed');
+    const unconfirmedEngine = join(unconfirmedApp, 'engine');
+    mkdirSync(join(unconfirmedApp, 'updates'), { recursive: true });
+    mkdirSync(unconfirmedEngine, { recursive: true });
+    copyFileSync(LAUNCHER, join(unconfirmedApp, 'Veilfinch.exe'));
+    if (latePing) copyFileSync(pingExe, join(unconfirmedEngine, 'veilfinch-engine.exe'));
+    writeFileSync(join(unconfirmedApp, 'updates', 'pending.zip'), fullZip);
+    writeFileSync(join(unconfirmedApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(unconfirmedApp, 'updates', 'pending.sha256'), sha);
+    const request = 'c'.repeat(32);
+    const requestFile = join(unconfirmedApp, 'updates', `restart-request-${request}.txt`);
+    const unconfirmedEngineProc = latePing ? spawn(join(unconfirmedEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
+    await sleep(700);
+    const unconfirmedPromise = runLauncher(join(unconfirmedApp, 'Veilfinch.exe'), ['--restart-to-update', `--restart-request=${request}`], { VEILFINCH_NO_RELAUNCH: '1' }, 30000);
+    let sawAccepted = false;
+    for (let i = 0; i < 40; i++) {
+      if (readAt(unconfirmedApp, `updates/restart-request-${request}.txt`) === 'accepted') { sawAccepted = true; break; }
+      await sleep(100);
+    }
+    if (sawAccepted) writeFileSync(requestFile, 'cancelled');
+    const unconfirmedResult = await unconfirmedPromise;
+    const engineStayed = unconfirmedEngineProc && unconfirmedEngineProc.exitCode === null;
+    if (unconfirmedEngineProc) { try { unconfirmedEngineProc.kill(); } catch {} }
+    check('Updater: a cancelled restart request leaves the browser running and the update pending',
+      latePing && sawAccepted && unconfirmedResult.status === 1 && engineStayed && !existsSync(requestFile) && existsSync(join(unconfirmedApp, 'updates', 'pending.zip')),
+      `accepted=${sawAccepted}, exit=${unconfirmedResult.status}, engine running=${engineStayed}`);
+
+    if (!RESTART_ONLY) {
     const markerApp = join(updateWork, 'restart-marker');
     mkdirSync(join(markerApp, 'updates'), { recursive: true });
     mkdirSync(join(markerApp, 'engine'), { recursive: true });
@@ -2234,8 +2350,111 @@ try {
       !existsSync(join(runEngine, 'distribution', 'veilfinch', 'extensions', 'clearurls.xpi')),
       `exists after start=${existsSync(join(runEngine, 'distribution', 'veilfinch', 'extensions', 'clearurls.xpi'))}`
     );
+
+    }
+    /* Restart through the browser UI and check that the updated browser starts again and
+     * restores its tab. The app, profile, helper and all processes use only temp paths. */
+  {
+    const liveApp = join(updateWork, 'restart-live-app');
+    const liveProfile = join(liveApp, 'Profiles', 'Default');
+    const stopScript = join(updateWork, 'stop-restart-live.ps1');
+    const liveLog = () => {
+      try { return readFileSync(join(liveApp, 'updates', 'apply.log'), 'utf8'); } catch { return ''; }
+    };
+    writeFileSync(stopScript, [
+      'param([string]$App)',
+      '$p = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($App + "\\", [StringComparison]::OrdinalIgnoreCase) }',
+      '$p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }',
+    ].join('\r\n'));
+    let restartResult = null;
+    let restartBrowserGone = false;
+    try {
+      cpSync(STAGE, liveApp, { recursive: true });
+      // Do not apply any pending update copied from the stage during preparation.
+      rmSync(join(liveApp, 'updates'), { recursive: true, force: true });
+      rmSync(join(liveApp, 'Profiles'), { recursive: true, force: true });
+      mkdirSync(liveProfile, { recursive: true });
+      const prepare = spawnSync(join(liveApp, 'Veilfinch.exe'), ['--prepare-only'], {
+        timeout: 90000, windowsHide: true,
+        env: { ...process.env, VEILFINCH_PROFILE_DIR: liveProfile, VEILFINCH_SHORTCUT_ROOT: join(updateWork, 'lnk-root') },
+      });
+      if (prepare.status !== 0) throw new Error(`profile preparation exited ${prepare.status}`);
+      mkdirSync(join(liveApp, 'updates'), { recursive: true });
+      rmSync(join(liveApp, 'updates', 'apply.log'), { force: true });
+      rmSync(join(liveApp, 'updates', 'restart.marker'), { force: true });
+      writeFileSync(join(liveApp, 'updates', 'pending.zip'), fullZip);
+      writeFileSync(join(liveApp, 'updates', 'pending.txt'), '9.9.9');
+      writeFileSync(join(liveApp, 'updates', 'pending.sha256'), sha);
+      const value = await wd('POST', '/session', { capabilities: { alwaysMatch: {
+        browserName: 'firefox',
+        'moz:firefoxOptions': {
+          binary: join(liveApp, 'engine', 'veilfinch-engine.exe'),
+          args: ['-headless', '-profile', liveProfile],
+          env: { MOZ_HEADLESS: '1', MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', VEILFINCH_PROFILE_DIR: liveProfile, VEILFINCH_NO_UPDATE_CHECK: '1', VEILFINCH_SHORTCUT_ROOT: join(updateWork, 'lnk-root') },
+        },
+      } } });
+      sessionId = value.sessionId;
+      restartProbeVisits = 0;
+      await goto(`${BASE}/restart-probe`, 15000);
+      await setContext('chrome');
+      const inherited = await wd('POST', `/session/${sessionId}/execute/sync`, {
+        script: 'Services.env.set("VEILFINCH_PROFILE_DIR", arguments[0]); Services.env.set("VEILFINCH_NO_UPDATE_CHECK", "1"); Services.env.set("VEILFINCH_SHORTCUT_ROOT", arguments[1]); Services.env.set("MOZ_HEADLESS", "1"); return Services.env.get("VEILFINCH_PROFILE_DIR");',
+        args: [liveProfile, join(updateWork, 'lnk-root')],
+      });
+      if (inherited !== liveProfile) throw new Error('could not set isolated restart profile');
+      const cancelled = await wd('POST', `/session/${sessionId}/execute/async`, {
+        script: `const cb = arguments[arguments.length - 1];
+          const observer = subject => { subject.QueryInterface(Ci.nsISupportsPRBool).data = true; };
+          Services.obs.addObserver(observer, "quit-application-requested");
+          window.VeilfinchUpdates.lib.restartToUpdate().then(result => {
+            Services.obs.removeObserver(observer, "quit-application-requested");
+            cb({ started: result.started, text: result.text });
+          }, error => { Services.obs.removeObserver(observer, "quit-application-requested"); cb({ error: String(error) }); });`,
+        args: [],
+      });
+      check('Updater: a cancelled browser quit leaves the browser open and the update pending',
+        cancelled && cancelled.started === false && /cancelled/i.test(cancelled.text || '') && existsSync(join(liveApp, 'updates', 'pending.zip')),
+        JSON.stringify(cancelled));
+      await sleep(600);
+      await wd('POST', `/session/${sessionId}/execute/sync`, {
+        script: 'setTimeout(() => { window.VeilfinchUpdates.refresh().then(() => document.getElementById("menu_checkUpdates").doCommand()); }, 0); return true;', args: [],
+      });
+      // Wait for the original WebDriver session to end. Never delete the later
+      // browser, which is started separately by the restart helper.
+      for (let i = 0; i < 80; i++) {
+        try { await wd('GET', `/session/${sessionId}/window/handles`); }
+        catch { restartBrowserGone = true; break; }
+        await sleep(250);
+      }
+      for (let i = 0; i < 120; i++) {
+        if (restartProbeVisits >= 2 && /restart-to-update: launcher started/.test(liveLog())) break;
+        await sleep(500);
+      }
+      restartResult = {
+        visits: restartProbeVisits,
+        oldClosed: restartBrowserGone,
+        log: liveLog().trim(),
+        pending: existsSync(join(liveApp, 'updates', 'pending.zip')),
+        marker: readAt(liveApp, 'marker.txt'),
+      };
+      check('Updater: browser Restart to Update applies the update, reopens the browser and restores its tab',
+        restartResult.oldClosed && restartResult.visits >= 2 && !restartResult.pending && restartResult.marker === 'new 9.9.9' &&
+        /restart-to-update applied 9\.9\.9/.test(restartResult.log) && /restart-to-update: launcher started/.test(restartResult.log),
+        `old closed=${restartResult.oldClosed}, visits=${restartResult.visits}, pending=${restartResult.pending}, marker=${restartResult.marker}, log=${restartResult.log.slice(-240)}`);
+    } catch (error) {
+      check('Updater: browser Restart to Update applies the update, reopens the browser and restores its tab', false, String(error && error.message || error));
+    } finally {
+      if (sessionId && !restartBrowserGone) {
+        try { await wd('DELETE', `/session/${sessionId}`); } catch {}
+      }
+      sessionId = null;
+      spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', stopScript, liveApp], { windowsHide: true, timeout: 30000 });
+      await sleep(1000);
+    }
+    }
   }
 
+  if (!RESTART_ONLY) {
   /* 12b. A profile made by 0.3.7 or earlier still has the bundled ClearURLs add-on: the
    * 0.3.8 policy stopped installing it, but Firefox keeps an add-on that is already
    * installed. The launcher must run the hidden primer once to uninstall it with
@@ -2621,6 +2840,7 @@ try {
         // A leftover temp folder is harmless.
       }
     }
+  }
   }
 } catch (error) {
   check('Verification script completed without errors', false, String(error && error.message ? error.message : error));

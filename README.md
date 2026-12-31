@@ -18,14 +18,57 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.1) were published on 30 December 2026 with
+The latest release assets (Veilfinch 0.4.2) were published on 31 December 2026 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `67793ef1fa9c44f856f0beff43abc4608f499037280d1bad1aa446a81cba7c73` |
-| `Veilfinch-Portable.zip` | `8d66ae964abe026fe1cc997fec313904a916b12c7b94f286f0e0f35d33c5d5d9` |
-| `Veilfinch-Update.zip` | `33eedbf6fc1aa4331f4dd8dde3cef411ee81373dbef435af6a8dcd62d3ae564e` |
+| `Veilfinch-Setup.exe` | `9f5e5241e768478e3666d35460e7f290295d6ed028066c37c33e7a23b055c447` |
+| `Veilfinch-Portable.zip` | `bd20a6acf18f07bb4edea392cf76500599c31511322e0c0ab8bd5d95190302a5` |
+| `Veilfinch-Update.zip` | `17dfe2585f3bc57943e2fef4b0658666896f8b40f92a6e87a34ef6032b1b2200` |
+
+## What is new in 0.4.2
+
+- **Netflix profile error.** Netflix’s help for “Something’s not quite right.
+  Please try that last step again.” says to clear the Netflix cookie and site
+  data. Netflix also moved its web profile-switch path on 23 December 2026; the
+  old path returns 404, so an old cached page can fail when a profile is chosen.
+  Veilfinch Start now has a background script (`netflix-refresh.js`, manifest
+  `background.scripts`). Once after updating to 0.4.2 it clears netflix.com
+  cookies, site storage (localStorage, IndexedDB), service workers, plugin data
+  and the HTTP cache with `browsingData.remove`, then writes the storage flag
+  `veilfinch.start.netflixRefresh = "0.4.2"` so it never runs again. Firefox
+  cannot clear the HTTP cache for one host, so that step clears the cache for
+  all sites. **You sign in to Netflix again once** and pick your profile.
+  verify-gecko checks the script’s permissions and options, and checks in the
+  running browser that the background script ran and saved its flag (a fresh
+  test profile has no Netflix cookies to clear). **Not tested:** profile
+  selection with a real Netflix account (no account here).
+- **Side menu update bar fixed.** The old app-menu banner used Firefox’s
+  `panel-banner-item` classes with our own IDs, so the engine hid its text and
+  left a blank purple bar. The banner is now a normal labelled menu item
+  (“Restart to update to <version>”) and the app menu has a visible
+  **Check for Updates…** item above Help. When an update is downloaded, that
+  direct item hides and the banner and Help item offer the restart. The check
+  measures the rendered label sizes, not only the DOM attributes.
+- **Restart to update fixed.** The browser now waits for the restart helper to
+  accept the request before it closes, asks Firefox whether a close is
+  cancelled (unsaved work), commits only after that check, sets
+  `browser.sessionstore.resume_session_once`, and quits cleanly. The helper
+  never force-closes the browser; if the browser is still running it leaves the
+  update pending. A normal close can no longer apply the update while the
+  restart helper owns it. Isolated checks: a cancelled request and a cancelled
+  browser quit both leave the browser open and the update pending; a confirmed
+  restart applies a test update, reopens the browser and restores its tab.
+- **Settings update card fixed.** `veilfinch-prefs-updates.mjs` imported
+  `resource://gre/modules/Services.sys.mjs`, which this engine build does not
+  contain, so the Veilfinch card in Settings did not render. The import is gone
+  (`Services` is a chrome global there) and the live Settings check passes:
+  version 0.4.2, What’s new, and Check for Updates works.
+- **Upgrade from 0.4.1:** the 0.4.1 updater still runs the move to 0.4.2. If
+  its Restart to update closes Veilfinch without reopening, open Veilfinch once
+  from the shortcut; the new launcher and browser then run 0.4.2.
+- No change to ad blocking, tracking protection, DNS or TLS settings.
 
 ## What is new in 0.4.1
 
@@ -777,7 +820,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.1.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.2.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -955,14 +998,14 @@ Ctrl+Shift+Delete.
 
 ```json
 {
-  "version": "0.4.1",
+  "version": "0.4.2",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
   "sha256": "<sha256 of the update payload zip>",
   "notes": "..."
 }
 ```
 
-- The launcher compares `version` with its own version (0.4.1). The manifest must
+- The launcher compares `version` with its own version (0.4.2). The manifest must
   contain a version, an `https://` URL (plain http is accepted only for loopback
   addresses in tests) and a 64-character hex `sha256`; anything else is rejected
   as `error:bad-manifest`. HTTPS requests need TLS 1.2 or 1.3: the launcher sets
@@ -1094,7 +1137,7 @@ About dialog, about page, en-US UI text in both `omni.ja` files, `application.in
 compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
 manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
 the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.1.exe`) and packs `Veilfinch-Portable-0.4.1.zip` into
+`Veilfinch-Setup-0.4.2.exe`) and packs `Veilfinch-Portable-0.4.2.zip` into
 `public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
 build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.

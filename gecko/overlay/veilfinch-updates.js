@@ -1,7 +1,7 @@
 // Veilfinch update UI in browser windows (chrome-privileged).
 //
 //  - Help menu > "Check for Updates…" (also cloned into the app menu's Help
-//    subview by the engine; that clone gets the id appMenu_menu_checkUpdates).
+//    subview) and a directly visible item in the application menu.
 //  - When updates\pending.txt names a newer version and pending.zip exists, the
 //    Help item becomes "Restart to Update to <version>" and a "Restart to update"
 //    banner appears at the top of the app menu, as in Firefox.
@@ -15,6 +15,7 @@
 
   const CHECK_LABEL = "Check for Updates\u2026";
   const BANNER_ID = "veilfinch-update-banner";
+  const APP_MENU_ITEM_ID = "veilfinch-app-menu-check-updates";
   let pendingVersion = null;
   let initialized = false;
 
@@ -24,8 +25,9 @@
 
   function setLabel(el, text) {
     if (!el) return;
+    // XUL buttons render their own child label. Replacing textContent removes
+    // that rendered label and leaves a blank menu item after the first refresh.
     el.setAttribute("label", text);
-    el.textContent = text;
   }
 
   async function refresh() {
@@ -40,6 +42,9 @@
     setLabel(helpItem, version ? restartLabel(version) : CHECK_LABEL);
     const appItem = document.getElementById("appMenu_menu_checkUpdates");
     setLabel(appItem, version ? restartLabel(version) : CHECK_LABEL);
+    const directItem = document.getElementById(APP_MENU_ITEM_ID);
+    setLabel(directItem, CHECK_LABEL);
+    if (directItem) directItem.hidden = Boolean(version);
     updateBanner(version);
   }
 
@@ -50,49 +55,36 @@
       banner.hidden = true;
       return;
     }
-    const title = document.getElementById("veilfinch-update-banner-title");
-    const desc = document.getElementById("veilfinch-update-banner-description");
-    setLabel(title, "Restart to update to " + version);
-    setLabel(desc, "Tabs, bookmarks and passwords stay.");
+    setLabel(banner, "Restart to update to " + version);
     banner.hidden = false;
   }
 
-  // The app menu's main view is created by the engine's template; add our banner
-  // once it exists, every time the menu is about to open.
-  function ensureBanner() {
-    let view = document.getElementById("appMenu-mainView");
+  // The app menu's view is created from a template when first opened.
+  function ensureMenuItems() {
+    const view = document.getElementById("appMenu-mainView");
     if (!view) return;
-    let body = view.querySelector(".panel-subview-body");
+    const body = view.querySelector(".panel-subview-body");
     if (!body) return;
     if (!document.getElementById(BANNER_ID)) {
       const banner = document.createXULElement("toolbarbutton");
       banner.id = BANNER_ID;
-      banner.setAttribute("class", "panel-banner-item subviewbutton");
-      banner.setAttribute("wrap", "true");
+      // Firefox hides its update banner text unless its own banner ID and
+      // notification state are used. Use a normal labelled button instead.
+      banner.setAttribute("class", "subviewbutton");
       banner.setAttribute("hidden", "true");
       banner.setAttribute("data-veilfinch-update", "banner");
-      const ring = document.createXULElement("box");
-      ring.className = "appMenu-update-banner-pulse-ring";
-      const text = document.createXULElement("box");
-      text.className = "appMenu-update-banner-text";
-      text.setAttribute("orient", "vertical");
-      const title = document.createXULElement("label");
-      title.id = "veilfinch-update-banner-title";
-      title.className = "appMenu-update-banner-title text-box-trim-start";
-      const desc = document.createXULElement("label");
-      desc.id = "veilfinch-update-banner-description";
-      desc.className = "appMenu-update-banner-description";
-      text.append(title, desc);
-      banner.append(ring, text);
-      const anchor =
-        body.querySelector("#appMenu-addon-banners") ||
-        body.querySelector("#appMenu-update-banner");
-      if (anchor && anchor.parentNode === body) {
-        body.insertBefore(banner, anchor.nextSibling);
-      } else {
-        body.insertBefore(banner, body.firstChild);
-      }
+      body.insertBefore(banner, body.firstChild);
     }
+    if (!document.getElementById(APP_MENU_ITEM_ID)) {
+      const item = document.createXULElement("toolbarbutton");
+      item.id = APP_MENU_ITEM_ID;
+      item.setAttribute("class", "subviewbutton");
+      const help = body.querySelector("#appMenu-help-button2");
+      body.insertBefore(item, help || null);
+    }
+    const directItem = document.getElementById(APP_MENU_ITEM_ID);
+    setLabel(directItem, CHECK_LABEL);
+    directItem.hidden = Boolean(pendingVersion);
     updateBanner(pendingVersion);
   }
 
@@ -101,6 +93,7 @@
     if (!target || !target.id) return "";
     if (target.id === "menu_checkUpdates") return "menu_checkUpdates";
     if (target.id === "appMenu_menu_checkUpdates") return "menu_checkUpdates";
+    if (target.id === APP_MENU_ITEM_ID) return "menu_checkUpdates";
     if (target.id === BANNER_ID) return BANNER_ID;
     return "";
   }
@@ -116,7 +109,7 @@
   }
 
   function onAppMenuShowing() {
-    ensureBanner();
+    ensureMenuItems();
   }
 
   function init() {

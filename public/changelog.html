@@ -46,6 +46,17 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-2">
+        <h2>0.4.2</h2>
+        <p class="meta">31 December 2026 · Netflix refresh, update restart and menu fixes</p>
+        <ul>
+          <li><b>Netflix profile error:</b> once after updating, Veilfinch clears netflix.com cookies, site storage, service workers and cached files. Netflix then loads a fresh page and you sign in again once. This follows Netflix’s help for “Something’s not quite right” and Netflix’s 23 December 2026 profile-switch change. Not tested with a real Netflix account.</li>
+          <li><b>Restart to update:</b> the browser waits for the restart helper, a cancelled close keeps it open, and the last tabs are restored. The 0.4.1 updater runs the move to 0.4.2; if it closes without reopening, open Veilfinch once from the shortcut.</li>
+          <li><b>Side menu:</b> the blank purple update bar is a normal item with a label, the menu has a visible “Check for Updates…” item, and a ready update shows “Restart to update to …”.</li>
+          <li><b>Settings update card:</b> fixed the failed module load so the card shows the version and Check for Updates works.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-1">
         <h2>0.4.1</h2>
         <p class="meta">30 December 2026 · live browser checks for the 0.4.0 features</p>
@@ -111,7 +122,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.1 prototype · 30 December 2026 · Free, unsigned early build. Engine: Firefox 162 via LibreWolf, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.2 prototype · 31 December 2026 · Free, unsigned early build. Engine: Firefox 162 via LibreWolf, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

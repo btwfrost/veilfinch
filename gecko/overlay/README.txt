@@ -1,4 +1,4 @@
-VEILFINCH 0.4.1 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.2 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -21,7 +21,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.1.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.2.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -163,7 +163,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.1 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.2 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -289,9 +289,17 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   from netflix.com URLs; jbv stays, checked in 0.3.10).
   The Netflix playback error (the play request answered UNAUTHENTICATED, then
   "session expired" and the sign-in page) still has no proven browser-side
-  cause. Veilfinch sends the same cookies and headers as Firefox in our checks,
-  DRM/WebGL/UA are standard, and the link rewriting that broke show-page
-  episodes is gone; playback with a real account is still unverified.
+  cause for playback. Veilfinch sends the same cookies and headers as Firefox
+  in our checks, DRM/WebGL/UA are standard, and the link rewriting that broke
+  show-page episodes is gone.
+  For the "Something's not quite right" profile error, Netflix's help says to
+  clear the Netflix cookie and site data, and Netflix moved its profile-switch
+  path on 23 December 2026 (the old path returns 404). Since 0.4.2, the first
+  start after updating clears netflix.com cookies, site storage, service
+  workers, plugin data and the HTTP cache once; the HTTP cache step clears all
+  sites because Firefox cannot limit it to one host. Sign in to Netflix again
+  once and pick your profile. Profile selection and playback with a real
+  Netflix account are still unverified (no test account in this build).
   The sign-outs seen on the test PC on 30 December 04:27-04:29 UTC
   happened while the old 0.3.4 updater was trying to replace locked engine files
   during a running session (updates\apply.log shows the locked xul.dll failures)
@@ -368,12 +376,22 @@ Updates in the browser window (since 0.3.4):
     version and what is new. When an update is downloaded the item changes to
     "Restart to Update to X": click it and Veilfinch closes, installs the update
     and starts again; open tabs and sessions come back.
-  - The application menu shows a "Restart to update to X" banner while an update
-    is ready, with the same Restart button.
+  - Since 0.4.2 the application menu has a visible "Check for Updates..." item
+    above Help without opening a submenu. While an update is ready, the
+    application menu shows a normal labelled "Restart to update to X" menu
+    item, and Help shows "Restart to Update to X". (0.4.1's banner had no text
+    and showed as a blank purple bar.)
+  - Since 0.4.2, Restart to Update waits for the restart helper to accept the
+    request, asks Firefox whether a close is cancelled (for example unsaved
+    work), commits only after that check, restores the last session on the
+    next start, and quits cleanly. A cancelled close keeps Veilfinch open and
+    the update pending. The helper never force-closes the browser; if the
+    browser is still open it leaves the update pending.
   - Settings > About Veilfinch has a "Veilfinch Updates" section with the
     version, what is new in it, Check for Updates and (when ready) Restart to
-    Update. (The new Settings layout has no General pane; if the old General pane
-    is turned on, the section appears there instead.)
+    Update. Since 0.4.2 this card loads again (0.4.1 imported a missing engine
+    module). (The new Settings layout has no General pane; if the old General
+    pane is turned on, the section appears there instead.)
   - The first launch after setup opens Veilfinch by itself (the installer shows a
     short message, then starts it).
   - Since 0.3.5 only one update helper runs per app folder: a click on Check for
@@ -606,5 +624,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.1 (Firefox engine), December 2026. Free prototype.
+Prototype 0.4.2 (Firefox engine), December 2026. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

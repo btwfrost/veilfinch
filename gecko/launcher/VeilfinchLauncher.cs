@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.1.0")]
-[assembly: AssemblyVersion("0.4.1.0")]
-[assembly: AssemblyInformationalVersion("0.4.1 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.2.0")]
+[assembly: AssemblyVersion("0.4.2.0")]
+[assembly: AssemblyInformationalVersion("0.4.2 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.1";
+        internal const string AppVersion = "0.4.2";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -84,7 +84,7 @@ namespace Veilfinch
             if (HasFlag(args, "--check-update")) return RunCheckUpdate(appDir);
             if (HasFlag(args, "--apply-update")) return RunApplyUpdate(appDir);
             if (HasFlag(args, "--download-update")) return RunDownloadUpdate(appDir);
-            if (HasFlag(args, "--restart-to-update")) return RunRestartToUpdate(appDir, startedAt);
+            if (HasFlag(args, "--restart-to-update")) return RunRestartToUpdate(appDir, startedAt, GetRestartRequest(args));
 
             if (!File.Exists(engineExe))
             {
@@ -194,8 +194,59 @@ namespace Veilfinch
             return Process.Start(start);
         }
 
-        // Closes the browser that runs from engineDir: asks its visible process to close,
-        // waits for every engine process to end, and ends the rest if it does not.
+        // Accept only a unique request token from the browser; it becomes part of a file name.
+        private static string GetRestartRequest(string[] args)
+        {
+            const string prefix = "--restart-request=";
+            foreach (string arg in args)
+            {
+                if (arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    string token = arg.Substring(prefix.Length);
+                    return Regex.IsMatch(token, "^[a-fA-F0-9]{32}$") ? token : null;
+                }
+            }
+            return null;
+        }
+
+        private static void ReplyToRestartRequest(string appDir, string request, string result)
+        {
+            if (request == null) return;
+            WriteTextAtomic(Path.Combine(appDir, "updates", "restart-request-" + request + ".txt"), result);
+        }
+
+        // A normal close must not apply while a restart helper owns the restart. Otherwise
+        // it can consume the pending update between the user's click and the helper's check.
+        private static void ApplyAfterNormalClose(string appDir)
+        {
+            Mutex mutex = null;
+            bool owned = false;
+            try
+            {
+                mutex = new Mutex(false, "Local\\VeilfinchRestart_" + AppPathHash(appDir));
+                try { owned = mutex.WaitOne(0); }
+                catch (AbandonedMutexException) { owned = true; }
+                if (!owned) return;
+                string version;
+                ApplyPendingUpdateIfAny(appDir, out version);
+            }
+            catch
+            {
+                // A normal close must not fail if the restart lock is unavailable.
+                // Keep the update pending for the next start.
+            }
+            finally
+            {
+                if (mutex != null)
+                {
+                    try { if (owned) mutex.ReleaseMutex(); } catch { }
+                    try { mutex.Dispose(); } catch { }
+                }
+            }
+        }
+
+        // Ask this browser to close and wait. Never force-close it: the user may
+        // have cancelled a prompt or need to save work.
         private static void CloseEngine(string engineDir)
         {
             try
@@ -207,17 +258,6 @@ namespace Veilfinch
                 }
                 DateTime deadline = DateTime.UtcNow.AddSeconds(20);
                 while (DateTime.UtcNow < deadline && IsEngineRunning(engineDir)) Thread.Sleep(300);
-                if (IsEngineRunning(engineDir))
-                {
-                    // Graceful close failed (for example a "Save changes?" prompt): end the
-                    // engine so the pending update can be copied in.
-                    foreach (Process p in GetEngineProcesses(engineDir))
-                    {
-                        try { p.Kill(); } catch { }
-                        try { p.Dispose(); } catch { }
-                    }
-                    for (int i = 0; i < 24 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
-                }
             }
             catch
             {
@@ -358,8 +398,7 @@ namespace Veilfinch
 
                 // Browser already closed: apply an update that finished in time. If the helper
                 // is still downloading, it keeps going and the next start applies the update.
-                string appliedVersion;
-                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                ApplyAfterNormalClose(appDir);
                 return 0;
             }
             finally
@@ -710,8 +749,7 @@ namespace Veilfinch
             {
                 // The browser was closed by the user: only apply the update. The next
                 // start uses the updated files (or the old ones if applying failed).
-                string appliedVersion;
-                ApplyPendingUpdateIfAny(appDir, out appliedVersion);
+                ApplyAfterNormalClose(appDir);
             }
             return 0;
         }
@@ -740,7 +778,7 @@ namespace Veilfinch
         // marker, the restart is done and the second one exits without starting Veilfinch a
         // second time. If the first one stopped before restarting (crash), the second takes
         // over.
-        private static int RunRestartToUpdate(string appDir, DateTime startedAt)
+        private static int RunRestartToUpdate(string appDir, DateTime startedAt, string request)
         {
             Mutex restartMutex = null;
             bool owned = false;
@@ -769,16 +807,19 @@ namespace Veilfinch
                     waitedForOther = true;
                 }
                 string engineDir = Path.Combine(appDir, "engine");
-                string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
                 string logPath = Path.Combine(appDir, "updates", "apply.log");
                 // A helper that started earlier already wrote the restart marker after this
                 // helper began: that restart is done and the browser it started may be running
                 // now. Exit without closing or starting anything (this also covers a helper
                 // that waited on the mutex and woke up after the first helper had ended).
-                if (RestartMarkerTime(appDir) > startedAt) return 0;
-                // Nothing pending: do not close a browser that is running (for example a late
-                // or repeated helper call); leave it open and start nothing.
-                if (ReadPendingNewerVersion(appDir) == null && IsEngineRunning(engineDir))
+                if (RestartMarkerTime(appDir) > startedAt)
+                {
+                    try { ReplyToRestartRequest(appDir, request, "already-restarted"); } catch { }
+                    return 0;
+                }
+                // A browser request must still have an update to apply. A tray request with
+                // nothing pending must leave a running browser open and start nothing.
+                if (ReadPendingNewerVersion(appDir) == null && (request != null || IsEngineRunning(engineDir)))
                 {
                     try
                     {
@@ -786,17 +827,52 @@ namespace Veilfinch
                         File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " restart-to-update: nothing pending, browser left running" + Environment.NewLine);
                     }
                     catch { }
+                    try { ReplyToRestartRequest(appDir, request, "nothing-pending"); } catch { }
                     return 0;
+                }
+                // A browser request is not allowed to quit until the helper has the restart
+                // mutex and accepts responsibility for reopening it. If this write fails,
+                // keep the browser open rather than leaving it closed without a helper.
+                if (request != null)
+                {
+                    string replyPath = Path.Combine(appDir, "updates", "restart-request-" + request + ".txt");
+                    try { ReplyToRestartRequest(appDir, request, "accepted"); }
+                    catch { return 1; }
+                    bool confirmed = false;
+                    DateTime confirmDeadline = DateTime.UtcNow.AddSeconds(120);
+                    while (DateTime.UtcNow < confirmDeadline)
+                    {
+                        string reply = "";
+                        try { reply = File.ReadAllText(replyPath, Encoding.UTF8).Trim(); } catch { }
+                        confirmed = reply == "confirmed";
+                        if (confirmed || reply == "cancelled") break;
+                        Thread.Sleep(200);
+                    }
+                    if (!confirmed)
+                    {
+                        try { File.Delete(replyPath); } catch { }
+                        return 1;
+                    }
+                    try { ReplyToRestartRequest(appDir, request, "committed"); }
+                    catch { return 1; }
                 }
                 try
                 {
-                    // Do not copy anything while the engine still runs. Give the browser a
-                    // few seconds to finish its own clean shutdown first.
-                    for (int i = 0; i < 20 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
-                    if (IsEngineRunning(engineDir)) CloseEngine(engineDir);
-                    for (int i = 0; i < 40 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
+                    // Browser requests already asked Firefox to close. Never ask a
+                    // second time: the user may have cancelled a window's prompt.
+                    if (request == null) CloseEngine(engineDir);
+                    for (int i = 0; i < 160 && IsEngineRunning(engineDir); i++) Thread.Sleep(250);
                 }
                 catch { }
+                if (request != null)
+                {
+                    try { File.Delete(Path.Combine(appDir, "updates", "restart-request-" + request + ".txt")); } catch { }
+                }
+                if (IsEngineRunning(engineDir))
+                {
+                    try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " restart-to-update: browser did not close; update left pending" + Environment.NewLine); } catch { }
+                    return 1;
+                }
                 string version;
                 bool applied = ApplyPendingUpdateIfAny(appDir, out version);
                 try
@@ -820,21 +896,25 @@ namespace Veilfinch
                 // prefs, user.js and the update session are set up again, as Firefox does.
                 // VEILFINCH_NO_RELAUNCH=1 lets tests run this helper on a fake app folder.
                 if (Environment.GetEnvironmentVariable("VEILFINCH_NO_RELAUNCH") == "1") return 0;
-                // The marker tells a second helper that this one started Veilfinch again.
-                try { WriteTextAtomic(Path.Combine(appDir, "updates", "restart.marker"), DateTime.UtcNow.ToString("o")); } catch { }
                 try
                 {
                     ProcessStartInfo relaunch = new ProcessStartInfo();
                     relaunch.FileName = Path.Combine(appDir, "Veilfinch.exe");
                     relaunch.WorkingDirectory = appDir;
                     relaunch.UseShellExecute = false;
-                    Process.Start(relaunch);
+                    if (Process.Start(relaunch) == null) throw new IOException("Could not start Veilfinch.exe");
+                    // Only mark success after Windows accepted the start request. A failed
+                    // start must not prevent another helper from trying again.
+                    try { WriteTextAtomic(Path.Combine(appDir, "updates", "restart.marker"), DateTime.UtcNow.ToString("o")); } catch { }
+                    try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " restart-to-update: launcher started" + Environment.NewLine); } catch { }
+                    return 0;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    try { StartEngine(engineExe, engineDir, ""); } catch { }
+                    try { File.AppendAllText(logPath, DateTime.UtcNow.ToString("s") + " restart-to-update: launch failed: " + OneLine(ex.Message) + Environment.NewLine); } catch { }
+                    MessageBox.Show("Veilfinch could not reopen after the update. Open Veilfinch again from your shortcut.\n\n" + ex.Message, "Veilfinch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return 1;
                 }
-                return 0;
             }
             finally
             {
@@ -847,7 +927,7 @@ namespace Veilfinch
         }
 
         // Last write time of updates\restart.marker, or DateTime.MinValue when it is
-        // missing. A restart helper writes the marker just before it starts Veilfinch again.
+        // missing. A restart helper writes the marker after Windows accepts the start request.
         private static DateTime RestartMarkerTime(string appDir)
         {
             try
