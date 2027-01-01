@@ -675,10 +675,18 @@ try {
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
   );
+  const updDialogXhtml = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-updates.xhtml'), 'utf8');
+  const updDialogCss = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-updates.css'), 'utf8');
+  const updLibText = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-update-lib.js'), 'utf8');
   check(
-    'Taskbar jump-list items (New tab, New window, New private window, recent pages) start Veilfinch.exe so they open the same profile',
+    'Update window shows the Veilfinch bird in its corner and in the taskbar (brandWindow: setGroupIdForWindow + setWindowIcon; icon128 image in .vf-upd-mark)',
+    Boolean(brand) && brand.update_ui === true && /function applyWindowBrand/.test(updLibText) && /setGroupIdForWindow\(win, "Veilfinch\.Browser"\)/.test(updLibText) && /setWindowIcon\(win, icons\[0\], icons\[1\]\)/.test(updLibText) && /icon128\.png/.test(updLibText) && /<div class="vf-upd-mark"[^>]*>\s*<img src="chrome:\/\/branding\/content\/icon128\.png"/.test(updDialogXhtml) && /\.vf-upd-mark img\s*\{[^}]*object-fit: contain/.test(updDialogCss),
+    ''
+  );
+  check(
+    'Taskbar jump-list items start Veilfinch.exe so they use the same profile, and New tab / New private window open about:newtab (Veilfinch start page with bookmarks and quick links)',
     Boolean(brand) && brand.jump_list === true,
-    brand ? `jumpListUsesLauncher=${brand.jump_list}` : 'scan failed'
+    brand ? `jumpListUsesLauncherAndStartPage=${brand.jump_list}` : 'scan failed'
   );
   // 0.4.11: every app update changes the version of the bundled start extension, so Firefox
   // upgrades it at startup. The old version's page-shutdown removed the extension's tab;
@@ -733,10 +741,29 @@ try {
     !/Services\.sys\.mjs/.test(prefsUpdatesSrc) && /MozLitElement/.test(prefsUpdatesSrc),
     ''
   );
+  const openJs = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-open.js'), 'utf8');
+  const startMarkupCheck = readFileSync(join(ROOT, 'gecko', 'extension', 'start.html'), 'utf8');
+  const startStyleCheck = readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8');
   check(
     'Start page Settings links use the browser helper: go.html + veilfinch-open.js in the engine (Firefox blocks about: URLs from extensions)',
-    Boolean(brand) && brand.open_ui === true && existsSync(join(ROOT, 'gecko', 'extension', 'go.html')) && /go\.html/.test(startJs) && /#open=settings-/.test(startJs) && !/about:preferences/.test(startJs),
+    Boolean(brand) && brand.open_ui === true && existsSync(join(ROOT, 'gecko', 'extension', 'go.html')) && /go\.html/.test(startJs) && /#open=/.test(startJs) && /openSettings/.test(startJs) && !/about:preferences/.test(startJs),
     brand ? `openUi=${brand.open_ui}, goHtml=${existsSync(join(ROOT, 'gecko', 'extension', 'go.html'))}, startJsUsesHelper=${/go\.html/.test(startJs)}` : 'scan failed'
+  );
+  check(
+    'Start page Manage bookmarks calls the helper (not about:bookmarks) and the helper opens the Library window with PlacesCommandHook.showPlacesOrganizer',
+    /openStartHelper\('bookmarks'/.test(startJs) && !/about:bookmarks/.test(startJs + openJs) && /HELPER = .*bookmarks/.test(openJs) && /showPlacesOrganizer\("AllBookmarks"\)/.test(openJs),
+    ''
+  );
+  check(
+    'Start page customization (0.4.17): Customize panel adds, removes and resets quick links, hides or shows sections, accepts only http/https (adds https://) and saves to veilfinch.start.customize',
+    /id="customize-open"/.test(startMarkupCheck) && /id="customize"/.test(startMarkupCheck) && /id="customize-add"/.test(startMarkupCheck) && /id="link-name"/.test(startMarkupCheck) && /id="link-url"/.test(startMarkupCheck) && /id="customize-reset"/.test(startMarkupCheck) && /id="opt-perks"/.test(startMarkupCheck) && /id="opt-quick"/.test(startMarkupCheck) && /id="opt-bookmarks"/.test(startMarkupCheck) && /id="opt-privacy"/.test(startMarkupCheck) && /veilfinch\.start\.customize/.test(startJs) && /MAX_QUICK_LINKS = 24/.test(startJs) && /parsed\.protocol !== 'http:' && parsed\.protocol !== 'https:'/.test(startJs) && /url = 'https:\/\/' \+ url/.test(startJs) && /\[hidden\]\s*\{\s*display: none !important;/.test(startStyleCheck),
+    ''
+  );
+  const privateAddonSrc = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-private.js'), 'utf8');
+  check(
+    'Private windows run only add-ons the user allows: no automatic privateBrowsingAllowed grant; a one-time upgrade step removes the grants recorded by 0.4.7 to 0.4.16',
+    /removeAutoGrants/.test(privateAddonSrc) && /ExtensionPermissions\.remove/.test(privateAddonSrc) && /veilfinch\.private\.extensions\.granted/.test(privateAddonSrc) && /veilfinch\.private\.extensions\.autoGrantRemoved/.test(privateAddonSrc) && /getIntPref\(MIGRATED_PREF, 0\) >= 2/.test(privateAddonSrc) && !/ExtensionPermissions\.add/.test(privateAddonSrc),
+    ''
   );
   const appIni = readFileSync(join(STAGE, 'engine', 'application.ini'), 'utf8');
   check(
@@ -763,7 +790,7 @@ try {
   const signedInfo = existsSync(join(STAGE, 'engine', 'firefox.exe')) ? psFileInfo(join(STAGE, 'engine', 'firefox.exe')) : '';
   check(
     'Task Manager branding: engine copy veilfinch-engine.exe reports Veilfinch (description, product, version, internal name); signed firefox.exe stays Mozilla Firefox for VMP',
-    /^Veilfinch\|Veilfinch\|0\.4\.16/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
+    /^Veilfinch\|Veilfinch\|0\.4\.17/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
     `branded=${brandedInfo}, signed=${signedInfo}`
   );
   const iconHash = (file) => {
@@ -811,7 +838,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.16/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.17/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1059,6 +1086,108 @@ try {
     JSON.stringify(welcomeNewTab)
   );
 
+  // 0.4.17: start page customization live (add, refuse bad scheme, hide sections, reset, reload).
+  await goto(prime.homePage, 1400);
+  await sleep(500);
+  const customizeUi = await asyncEval(
+    `const out = {};
+     const openBtn = document.getElementById("customize-open");
+     const panel = document.getElementById("customize");
+     out.hasUi = !!(openBtn && panel);
+     if (!out.hasUi) return out;
+     out.initiallyHidden = panel.hidden;
+     openBtn.click();
+     out.opened = !panel.hidden;
+     out.defaultCount = document.querySelectorAll("#quick-links .quick-link").length;
+     const name = document.getElementById("link-name");
+     const url = document.getElementById("link-url");
+     const form = document.getElementById("customize-add");
+     const msg = document.getElementById("customize-msg");
+     name.value = "Example Test";
+     url.value = "example.com/start";
+     form.requestSubmit();
+     await new Promise((r) => setTimeout(r, 250));
+     out.afterAdd = Array.from(document.querySelectorAll("#quick-links .quick-link")).map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") }));
+     out.editorCount = document.querySelectorAll("#customize-links .link-row").length;
+     out.msgAdded = msg ? msg.textContent : "";
+     const addedRow = Array.from(document.querySelectorAll("#customize-links .link-row")).find((r) => /Example Test/.test(r.textContent));
+     if (addedRow) addedRow.querySelector(".link-remove").click();
+     await new Promise((r) => setTimeout(r, 250));
+     out.afterRemove = Array.from(document.querySelectorAll("#quick-links .quick-link")).map((a) => a.textContent.trim());
+     name.value = "Bad";
+     url.value = "javascript:alert(1)";
+     form.requestSubmit();
+     await new Promise((r) => setTimeout(r, 200));
+     out.msgInvalid = msg ? msg.textContent : "";
+     out.invalidError = !!(msg && msg.classList.contains("error"));
+     out.countAfterInvalid = document.querySelectorAll("#quick-links .quick-link").length;
+     document.getElementById("opt-perks").click();
+     document.getElementById("opt-quick").click();
+     await new Promise((r) => setTimeout(r, 200));
+     out.perksHidden = document.getElementById("perks").hidden && getComputedStyle(document.getElementById("perks")).display === "none";
+     out.quickHidden = document.getElementById("quick-links").hidden;
+     out.savedAfterToggle = (() => { try { return localStorage.getItem("veilfinch.start.customize"); } catch (e) { return "ERR " + e; } })();
+     document.getElementById("customize-reset").click();
+     await new Promise((r) => setTimeout(r, 200));
+     out.afterResetCount = document.querySelectorAll("#quick-links .quick-link").length;
+     out.resetPerksVisible = !document.getElementById("perks").hidden;
+     out.resetQuickVisible = !document.getElementById("quick-links").hidden;
+     name.value = "Keep Me";
+     url.value = "https://example.org/keep";
+     form.requestSubmit();
+     await new Promise((r) => setTimeout(r, 250));
+     out.addedAgain = Array.from(document.querySelectorAll("#quick-links .quick-link")).some((a) => /Keep Me/.test(a.textContent) && a.getAttribute("href") === "https://example.org/keep");
+     return out;`
+  );
+  await goto(prime.homePage, 1400);
+  await sleep(500);
+  const customizeReload = await asyncEval(
+    `const out = {};
+     out.count = document.querySelectorAll("#quick-links .quick-link").length;
+     out.keep = Array.from(document.querySelectorAll("#quick-links .quick-link")).some((a) => /Keep Me/.test(a.textContent) && a.getAttribute("href") === "https://example.org/keep");
+     try { out.saved = localStorage.getItem("veilfinch.start.customize"); } catch (e) { out.saved = "ERR " + e; }
+     const openBtn = document.getElementById("customize-open");
+     if (openBtn) openBtn.click();
+     const reset = document.getElementById("customize-reset");
+     if (reset) reset.click();
+     const done = document.getElementById("customize-done");
+     if (done) done.click();
+     await new Promise((r) => setTimeout(r, 200));
+     out.resetCount = document.querySelectorAll("#quick-links .quick-link").length;
+     return out;`
+  );
+  check(
+    'Start page Customize: adds a quick link (bare domain gets https://), removes it, refuses a javascript: URL, hides badges and quick links, resets defaults, and keeps a link after reload',
+    customizeUi.hasUi && customizeUi.initiallyHidden === true && customizeUi.opened === true && customizeUi.defaultCount === 6 && customizeUi.afterAdd.some((a) => /Example Test/.test(a.text) && a.href === 'https://example.com/start') && customizeUi.editorCount === 7 && customizeUi.afterRemove.length === 6 && !customizeUi.afterRemove.some((t) => /Example Test/.test(t)) && customizeUi.invalidError === true && customizeUi.countAfterInvalid === 6 && customizeUi.perksHidden === true && customizeUi.quickHidden === true && /"perks":false/.test(customizeUi.savedAfterToggle || '') && /"quick":false/.test(customizeUi.savedAfterToggle || '') && customizeUi.afterResetCount === 6 && customizeUi.resetPerksVisible === true && customizeUi.resetQuickVisible === true && customizeUi.addedAgain === true && customizeReload.count === 7 && customizeReload.keep === true && customizeReload.resetCount === 6,
+    JSON.stringify({ customizeUi, customizeReload }).slice(0, 700)
+  );
+
+  // 0.4.17: Manage bookmarks opens the Library window (about:bookmarks does not exist here).
+  const manageClicked = await asyncEval('const b = document.getElementById("open-bookmarks"); if (!b) return false; b.click(); return true;');
+  let manage = { clicked: manageClicked, opened: false, helperTabs: -1 };
+  if (manageClicked) {
+    for (let i = 0; i < 48 && !manage.opened; i++) {
+      await sleep(250);
+      const r = await chromeEval(
+        `const res = { opened: false };
+         for (const w of Services.wm.getEnumerator(null)) {
+           let u = "";
+           try { u = w.location.href; } catch (e) { continue; }
+           if (u.indexOf("chrome://browser/content/places/places.xhtml") === 0) { res.opened = true; res.url = u; try { w.close(); } catch (e) {} }
+         }
+         return res;`
+      );
+      if (r.opened) Object.assign(manage, r);
+    }
+    await sleep(600);
+    manage.helperTabs = await chromeEval('let n = 0; for (const t of gBrowser.tabs) { try { const u = t.linkedBrowser.currentURI.spec; if (u.indexOf("/go.html") >= 0 || u.indexOf("about:bookmarks") >= 0) n++; } catch (e) {} } return n;');
+  }
+  check(
+    'Start page Manage bookmarks opens the Library window (places.xhtml) and leaves no helper tab behind',
+    manage.clicked === true && manage.opened === true && /^chrome:\/\/browser\/content\/places\/places\.xhtml/.test(manage.url || '') && manage.helperTabs === 0,
+    JSON.stringify(manage)
+  );
+
   /* 2d. "Forget this site" live (0.4.1): the real popup page is loaded in the tab
    * WebDriver is bound to, while a tab with the site (local test server,
    * http://127.0.0.1:<port>) is the selected tab. So the popup sees that site as the
@@ -1279,7 +1408,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.16"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.17"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1312,13 +1441,14 @@ try {
          if (state === "uptodate" || state === "pending" || state === "error") break;
          await new Promise((r) => setTimeout(r, 250));
        }
-       const res = { opened: true, loaded: true, state, text, version: (doc.getElementById("vf-upd-version") || {}).textContent || "", restartHidden: (doc.getElementById("vf-upd-restart") || {}).hidden, notes: doc.querySelectorAll("#vf-upd-notes li").length };
+       const markImg = doc.querySelector(".vf-upd-mark img");
+       const res = { opened: true, loaded: true, state, text, version: (doc.getElementById("vf-upd-version") || {}).textContent || "", restartHidden: (doc.getElementById("vf-upd-restart") || {}).hidden, notes: doc.querySelectorAll("#vf-upd-notes li").length, brandLogo: markImg ? { src: markImg.getAttribute("src") || "", loaded: markImg.complete && markImg.naturalWidth > 0, width: markImg.naturalWidth } : null, brandFn: typeof (window.VeilfinchUpdateLib && window.VeilfinchUpdateLib.brandWindow) === "function" };
        try { win.close(); } catch (e) {}
        return res;`
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.16/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.17/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
       JSON.stringify(dlgInfo)
     );
 
@@ -1355,8 +1485,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.16/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.16/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.17/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.17/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -2202,7 +2332,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.16', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.17', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2254,7 +2384,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.16', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.17', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2423,7 +2553,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.16',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.17',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2529,7 +2659,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.16' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.17' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2549,7 +2679,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.16',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.17',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -3121,10 +3251,12 @@ try {
   }
 
   /* 12c2. Generic user-installed extension (not a cookie add-on and not in Veilfinch's
-   * policy): pack a small unsigned XPI, install it as a normal add-on, check that
-   * veilfinch-private.js allows it in Private windows at once (0.4.7), then open a
-   * real Private window and check that its content script runs. Also check the
-   * about:addons Don't Allow / Allow switch and the choice after restart. */
+   * policy): pack a small unsigned XPI and install it as a normal add-on without ticking
+   * anything. Since 0.4.17 it must be OFF in Private windows by default (no automatic
+   * grant), stay out of a Private window that was already open, switch on and off with
+   * the real about:addons Run in Private Windows Allow / Don't Allow controls, and run
+   * its content script only after Allow. It must stay allowed after a restart. Then a
+   * simulated 0.4.16 profile (granted list + permission) checks the one-time migration. */
   try {
     const GP_ID = 'generic-probe@veilfinch.test';
     const gpDir = mkdtempSync(join(tmpdir(), 'vf-verify-generic-pb-'));
@@ -3174,9 +3306,9 @@ try {
         try { const install = await AddonManager.getInstallForFile(file); await install.install(); } catch (e) { return { error: String((e && e.message) || e) }; }
         let a = null;
         let allowed = null;
-        for (let i = 0; i < 60; i++) { a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); allowed = p ? p.privateBrowsingAllowed : null; if (a && a.isActive && allowed === true) break; await new Promise((r) => setTimeout(r, 250)); }
+        for (let i = 0; i < 60; i++) { a = await AddonManager.getAddonByID(ID); const p = WebExtensionPolicy.getByID(ID); allowed = p ? p.privateBrowsingAllowed : null; if (a && a.isActive && allowed === false) break; await new Promise((r) => setTimeout(r, 250)); }
         return { installed: !!a, active: a ? a.isActive : false, temporary: a ? a.temporarilyInstalled : null, allowed };`, [gpXpi]);
-      check('Generic user-installed extension: synthetic XPI installs as a normal (not temporary) add-on and is allowed in Private windows at once without ticking anything', gpPrep.status === 0 && installed.installed === true && installed.active === true && installed.temporary === false && installed.allowed === true, JSON.stringify(installed));
+      check('Generic user-installed extension: synthetic XPI installs as a normal (not temporary) add-on and is OFF in Private windows by default (no automatic grant)', gpPrep.status === 0 && installed.installed === true && installed.active === true && installed.temporary === false && installed.allowed === false, JSON.stringify(installed));
       const existingPrivate = await gpEval(gpSess, `
         const wins = Services.wm.getEnumerator("navigator:browser");
         let pb = null;
@@ -3184,7 +3316,7 @@ try {
         if (!pb) return { error: "no open private window" };
         const p = WebExtensionPolicy.getByID(ID);
         return { canAccess: p ? p.canAccessWindow(pb) : null };`);
-      check('Generic user-installed extension: runs in a Private window that was already open before the install (the grant reloads the add-on)', !!existingPrivate && existingPrivate.canAccess === true, JSON.stringify(existingPrivate));
+      check('Generic user-installed extension: does not run in a Private window that was already open before the install (no automatic Private grant)', !!existingPrivate && existingPrivate.canAccess === false, JSON.stringify(existingPrivate));
       const enabled = await gpEval(gpSess, `
         const main = Services.wm.getMostRecentWindow("navigator:browser");
         const tab = main.gBrowser.addTab("about:addons", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
@@ -3200,14 +3332,19 @@ try {
         const visible = !f.row.hidden && f.row.getClientRects().length > 0;
         const before = { allow: f.allow.checked, deny: f.deny.checked };
         const waitFor = async (want) => { let got = null; for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 250)); const p = WebExtensionPolicy.getByID(ID); got = p ? p.privateBrowsingAllowed : null; if (got === want) break; } return got; };
-        f.deny.click();
-        const off = await waitFor(false);
+        f.allow.click();
+        const on1 = await waitFor(true);
+        await new Promise((r) => setTimeout(r, 700));
         const f2 = find();
-        if (f2.allow) f2.allow.click();
-        const on = await waitFor(true);
+        if (f2.deny) f2.deny.click();
+        const off = await waitFor(false);
+        await new Promise((r) => setTimeout(r, 700));
+        const f3 = find();
+        if (f3.allow) f3.allow.click();
+        const on2 = await waitFor(true);
         try { main.gBrowser.removeTab(tab); } catch (e) {}
-        return { visible, before, off, on };`);
-      check('Generic user-installed extension: the about:addons Run in Private Windows switch shows Allow, and Don\'t Allow then Allow still switches it off and on', !!enabled && enabled.visible === true && enabled.before && enabled.before.allow === true && enabled.before.deny === false && enabled.off === false && enabled.on === true, JSON.stringify(enabled).slice(0, 220));
+        return { visible, before, on1, off, on2 };`);
+      check('Generic user-installed extension: about:addons Run in Private Windows starts on Don\'t Allow, and Allow then Don\'t Allow then Allow switches it on, off and on at once', !!enabled && enabled.visible === true && enabled.before && enabled.before.allow === false && enabled.before.deny === true && enabled.on1 === true && enabled.off === false && enabled.on2 === true, JSON.stringify(enabled).slice(0, 240));
       // Open a real Private window and load the local probe page there.
       await wd('POST', `/session/${gpSess}/moz/context`, { context: 'chrome' });
       const mainHandle = (await wd('GET', `/session/${gpSess}/window/handles`))[0];
@@ -3243,6 +3380,37 @@ try {
     }
     const gpStored = /"generic-probe@veilfinch\.test"[^}]*internal:privateBrowsingAllowed/.test(gpRead('extension-preferences.json'));
     check('Generic user-installed extension: Run in Private Windows stays allowed after a restart', gpStored && !!gpAfter && gpAfter.active === true && gpAfter.allowed === true, `extension-preferences.json=${gpStored}, ${JSON.stringify(gpAfter)}`);
+    // 0.4.17 upgrade step: simulate a profile made by 0.4.16 where Veilfinch granted
+    // Private window access on its own and listed the add-on in the granted pref. On the
+    // next start veilfinch-private.js must remove that automatic permission once.
+    let mig = null;
+    try {
+      gpSess = await gpStart();
+      mig = await gpEval(gpSess, `
+        Services.prefs.setStringPref("veilfinch.private.extensions.granted", JSON.stringify([ID]));
+        Services.prefs.setStringPref("veilfinch.private.extensions.optedOut", "[]");
+        Services.prefs.setIntPref("veilfinch.private.extensions.autoGrantRemoved", 0);
+        const p = WebExtensionPolicy.getByID(ID);
+        return { allowedBefore: p ? p.privateBrowsingAllowed : null };`);
+    } finally {
+      if (gpSess) { try { await wd('DELETE', `/session/${gpSess}`); } catch {} await sleep(1200); gpSess = null; }
+    }
+    let migAfter = null;
+    try {
+      gpSess = await gpStart();
+      for (let i = 0; i < 24; i++) {
+        migAfter = await gpEval(gpSess, `
+          const p = WebExtensionPolicy.getByID(ID);
+          const a = await AddonManager.getAddonByID(ID);
+          return { allowed: p ? p.privateBrowsingAllowed : null, active: a ? a.isActive : false, migrated: Services.prefs.getIntPref("veilfinch.private.extensions.autoGrantRemoved", 0), granted: Services.prefs.getStringPref("veilfinch.private.extensions.granted", "[]") };`);
+        if (migAfter && migAfter.allowed === false && migAfter.active === true && migAfter.migrated >= 2) break;
+        await sleep(500);
+      }
+    } finally {
+      if (gpSess) { try { await wd('DELETE', `/session/${gpSess}`); } catch {} await sleep(1200); gpSess = null; }
+    }
+    const migStored = /"generic-probe@veilfinch\.test"[^}]*internal:privateBrowsingAllowed/.test(gpRead('extension-preferences.json'));
+    check('Private add-on migration (0.4.17): the automatic Private window grant recorded by 0.4.7 to 0.4.16 is removed once on the next start and the add-on stays installed and active', !!mig && mig.allowedBefore === true && !!migAfter && migAfter.allowed === false && migAfter.active === true && migAfter.migrated >= 2 && migAfter.granted === '[]' && !migStored, `before=${mig ? mig.allowedBefore : null}, after=${JSON.stringify(migAfter)}, storedPermission=${migStored}`);
     try { rmSync(gpDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {}
   } catch (error) {
     check('Generic user add-on in Private windows check ran', false, String((error && error.message) || error).slice(0, 300));

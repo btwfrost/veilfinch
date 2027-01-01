@@ -19,6 +19,22 @@
   var privateBtn = document.getElementById('private-open');
   var welcomeEl = document.getElementById('welcome');
   var welcomeMsg = document.getElementById('welcome-msg');
+  var quickEl = document.getElementById('quick-links');
+  var perksEl = document.getElementById('perks');
+  var privacyEl = document.getElementById('privacy-line');
+  var customizeBtn = document.getElementById('customize-open');
+  var customizePanel = document.getElementById('customize');
+  var customizeDone = document.getElementById('customize-done');
+  var customizeLinks = document.getElementById('customize-links');
+  var customizeAdd = document.getElementById('customize-add');
+  var linkNameInput = document.getElementById('link-name');
+  var linkUrlInput = document.getElementById('link-url');
+  var customizeMsg = document.getElementById('customize-msg');
+  var customizeReset = document.getElementById('customize-reset');
+  var optPerks = document.getElementById('opt-perks');
+  var optQuick = document.getElementById('opt-quick');
+  var optBookmarks = document.getElementById('opt-bookmarks');
+  var optPrivacy = document.getElementById('opt-privacy');
   var root = document.documentElement;
   var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -160,22 +176,32 @@
     welcomeMsg.hidden = false;
   }
 
-  function openSettings(pane, fallbackText) {
+  function reportFallback(fallbackText) {
+    if (welcomeMsg && welcomeEl && !welcomeEl.hidden) showWelcomeMessage(fallbackText);
+    else window.alert(fallbackText);
+  }
+
+  function openStartHelper(openValue, fallbackText) {
     var api = ext();
     try {
       if (api && api.tabs && api.tabs.create && api.runtime && api.runtime.getURL) {
         // Firefox does not let an extension open about: pages. The small helper page
         // go.html asks the Veilfinch browser window (veilfinch-open.js in the engine)
-        // to open Settings on this pane and closes the helper tab again.
+        // to open Settings on this pane or the bookmarks library, then closes the
+        // helper tab again.
         api.tabs
-          .create({ url: api.runtime.getURL('go.html') + '#open=settings-' + pane, active: false })
+          .create({ url: api.runtime.getURL('go.html') + '#open=' + openValue, active: false })
           .catch(function () {
-            showWelcomeMessage(fallbackText);
+            reportFallback(fallbackText);
           });
         return;
       }
     } catch (error) {}
-    showWelcomeMessage(fallbackText);
+    reportFallback(fallbackText);
+  }
+
+  function openSettings(pane, fallbackText) {
+    openStartHelper('settings-' + pane, fallbackText);
   }
 
   function openPrivateWindow() {
@@ -249,6 +275,272 @@
     var text = (title || hostOf(url) || '?').trim();
     return text.charAt(0).toUpperCase() || '?';
   }
+
+  /* ---------- Customize start page (0.4.17): sections and quick links ---------- */
+  var CUSTOMIZE_KEY = 'veilfinch.start.customize';
+  var MAX_QUICK_LINKS = 24;
+  var DEFAULT_QUICK_LINKS = [
+    { title: 'Wikipedia', url: 'https://en.wikipedia.org/' },
+    { title: 'Hacker News', url: 'https://news.ycombinator.com/' },
+    { title: 'GitHub', url: 'https://github.com/' },
+    { title: 'Reddit', url: 'https://www.reddit.com/' },
+    { title: 'DuckDuckGo', url: 'https://duckduckgo.com/' },
+    { title: 'Internet Archive', url: 'https://archive.org/' },
+  ];
+
+  function defaultConfig() {
+    return {
+      sections: { perks: true, quick: true, bookmarks: true, privacy: true },
+      quickLinks: DEFAULT_QUICK_LINKS.map(function (link) {
+        return { title: link.title, url: link.url };
+      }),
+    };
+  }
+
+  function normalizeLink(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var url = String(raw.url || '').trim();
+    if (!url) return null;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url;
+    try {
+      var parsed = new URL(url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      url = parsed.href;
+    } catch (error) {
+      return null;
+    }
+    var title = String(raw.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!title) title = hostOf(url);
+    return { title: title, url: url };
+  }
+
+  function normalizeConfig(raw) {
+    var base = defaultConfig();
+    if (!raw || typeof raw !== 'object') return base;
+    var sections = raw.sections && typeof raw.sections === 'object' ? raw.sections : {};
+    base.sections.perks = sections.perks !== false;
+    base.sections.quick = sections.quick !== false;
+    base.sections.bookmarks = sections.bookmarks !== false;
+    base.sections.privacy = sections.privacy !== false;
+    if (Array.isArray(raw.quickLinks)) {
+      var links = [];
+      for (var i = 0; i < raw.quickLinks.length && links.length < MAX_QUICK_LINKS; i++) {
+        var item = normalizeLink(raw.quickLinks[i]);
+        if (item) links.push(item);
+      }
+      base.quickLinks = links;
+    }
+    return base;
+  }
+
+  function readStoredConfig() {
+    try {
+      var raw = localGet(CUSTOMIZE_KEY);
+      if (!raw) return null;
+      return normalizeConfig(JSON.parse(raw));
+    } catch (error) {
+      return null;
+    }
+  }
+
+  var config = readStoredConfig() || defaultConfig();
+
+  function saveConfig() {
+    var text = JSON.stringify(config);
+    localSet(CUSTOMIZE_KEY, text);
+    var api = ext();
+    try {
+      if (api && api.storage && api.storage.local) {
+        var item = {};
+        item[CUSTOMIZE_KEY] = text;
+        api.storage.local.set(item).catch(function () {});
+      }
+    } catch (error) {}
+  }
+
+  function renderQuickLinks() {
+    if (!quickEl) return;
+    quickEl.textContent = '';
+    if (!config.sections.quick || !config.quickLinks.length) {
+      quickEl.hidden = true;
+      return;
+    }
+    quickEl.hidden = false;
+    for (var i = 0; i < config.quickLinks.length; i++) {
+      var item = config.quickLinks[i];
+      var link = document.createElement('a');
+      link.className = 'quick-link';
+      link.href = item.url;
+      link.title = item.title + ' — ' + item.url;
+      var tile = document.createElement('span');
+      tile.className = 'letter tone-' + (i % 3);
+      tile.setAttribute('aria-hidden', 'true');
+      tile.textContent = letterOf(item.title, item.url);
+      var label = document.createElement('span');
+      label.textContent = item.title;
+      link.appendChild(tile);
+      link.appendChild(label);
+      quickEl.appendChild(link);
+    }
+  }
+
+  function applyConfig() {
+    if (perksEl) perksEl.hidden = !config.sections.perks;
+    if (privacyEl) privacyEl.hidden = !config.sections.privacy;
+    if (optPerks) optPerks.checked = config.sections.perks;
+    if (optQuick) optQuick.checked = config.sections.quick;
+    if (optBookmarks) optBookmarks.checked = config.sections.bookmarks;
+    if (optPrivacy) optPrivacy.checked = config.sections.privacy;
+    var section = document.querySelector('.bookmarks-section');
+    if (section) section.hidden = isPrivate || !config.sections.bookmarks;
+    renderQuickLinks();
+  }
+
+  var customizeTimer = null;
+  function showCustomizeMessage(text, isError) {
+    if (!customizeMsg) return;
+    if (customizeTimer) window.clearTimeout(customizeTimer);
+    customizeMsg.textContent = text || '';
+    customizeMsg.hidden = !text;
+    customizeMsg.className = 'customize-msg' + (isError ? ' error' : '');
+    if (text) {
+      customizeTimer = window.setTimeout(function () {
+        customizeMsg.hidden = true;
+      }, 4000);
+    }
+  }
+
+  function renderQuickEditor() {
+    if (!customizeLinks) return;
+    customizeLinks.textContent = '';
+    if (!config.quickLinks.length) {
+      var empty = document.createElement('li');
+      empty.className = 'customize-empty';
+      empty.textContent = 'No quick links. Add one below.';
+      customizeLinks.appendChild(empty);
+      return;
+    }
+    function addRow(index) {
+      var item = config.quickLinks[index];
+      var row = document.createElement('li');
+      row.className = 'link-row';
+      var text = document.createElement('span');
+      text.className = 'link-text';
+      var strong = document.createElement('strong');
+      strong.textContent = item.title;
+      var small = document.createElement('small');
+      small.textContent = item.url;
+      text.appendChild(strong);
+      text.appendChild(small);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'link-remove';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + item.title);
+      remove.addEventListener('click', function () {
+        config.quickLinks.splice(index, 1);
+        saveConfig();
+        applyConfig();
+        renderQuickEditor();
+        showCustomizeMessage('Removed “' + item.title + '”.', false);
+      });
+      row.appendChild(text);
+      row.appendChild(remove);
+      customizeLinks.appendChild(row);
+    }
+    for (var i = 0; i < config.quickLinks.length; i++) addRow(i);
+  }
+
+  function setCustomizeOpen(open) {
+    if (!customizePanel) return;
+    customizePanel.hidden = !open;
+    if (customizeBtn) customizeBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      renderQuickEditor();
+      if (customizeMsg) customizeMsg.hidden = true;
+    }
+  }
+
+  if (customizeBtn) {
+    customizeBtn.addEventListener('click', function () {
+      setCustomizeOpen(customizePanel ? customizePanel.hidden : false);
+    });
+  }
+  if (customizeDone) customizeDone.addEventListener('click', function () { setCustomizeOpen(false); });
+
+  function onSectionToggle() {
+    config.sections.perks = !!(optPerks && optPerks.checked);
+    config.sections.quick = !!(optQuick && optQuick.checked);
+    config.sections.bookmarks = !!(optBookmarks && optBookmarks.checked);
+    config.sections.privacy = !!(optPrivacy && optPrivacy.checked);
+    saveConfig();
+    applyConfig();
+  }
+  [optPerks, optQuick, optBookmarks, optPrivacy].forEach(function (box) {
+    if (box) box.addEventListener('change', onSectionToggle);
+  });
+
+  if (customizeAdd) {
+    customizeAdd.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var name = linkNameInput ? linkNameInput.value : '';
+      var address = linkUrlInput ? linkUrlInput.value : '';
+      var link = normalizeLink({ title: name, url: address });
+      if (!link) {
+        showCustomizeMessage('Enter a web address that starts with http:// or https://, for example example.com.', true);
+        return;
+      }
+      if (config.quickLinks.length >= MAX_QUICK_LINKS) {
+        showCustomizeMessage('You can add up to ' + MAX_QUICK_LINKS + ' quick links.', true);
+        return;
+      }
+      for (var i = 0; i < config.quickLinks.length; i++) {
+        if (config.quickLinks[i].url === link.url) {
+          showCustomizeMessage('That link is already in your quick links.', true);
+          return;
+        }
+      }
+      config.sections.quick = true;
+      config.quickLinks.push(link);
+      saveConfig();
+      applyConfig();
+      renderQuickEditor();
+      if (linkNameInput) linkNameInput.value = '';
+      if (linkUrlInput) linkUrlInput.value = '';
+      if (linkNameInput) linkNameInput.focus();
+      showCustomizeMessage('Added “' + link.title + '”.', false);
+    });
+  }
+
+  if (customizeReset) {
+    customizeReset.addEventListener('click', function () {
+      config = defaultConfig();
+      saveConfig();
+      applyConfig();
+      renderQuickEditor();
+      showCustomizeMessage('Start page reset to defaults.', false);
+    });
+  }
+
+  // Read a customization saved only in extension storage (for example in a Private
+  // window, where localStorage can be empty). localStorage stays the first choice.
+  loadFlag(CUSTOMIZE_KEY).then(function (raw) {
+    if (!raw) return;
+    var parsed = null;
+    try {
+      parsed = normalizeConfig(JSON.parse(raw));
+    } catch (error) {
+      parsed = null;
+    }
+    if (!parsed) return;
+    if (localGet(CUSTOMIZE_KEY) === null) localSet(CUSTOMIZE_KEY, raw);
+    if (JSON.stringify(parsed) !== JSON.stringify(config)) {
+      config = parsed;
+      applyConfig();
+      if (customizePanel && !customizePanel.hidden) renderQuickEditor();
+    }
+  });
+  applyConfig();
 
   function makeCard(item, index) {
     var card = document.createElement('a');
@@ -449,16 +741,16 @@
 
   if (manageBtn) {
     manageBtn.addEventListener('click', function () {
-      if (typeof browser !== 'undefined' && browser.tabs) {
-        browser.tabs.create({ url: 'about:bookmarks' });
-      }
+      openStartHelper('bookmarks', 'Open the menu (≡) > Bookmarks > Manage bookmarks.');
     });
   }
 
   /* ---------- Keyboard shortcuts ---------- */
   document.addEventListener('keydown', function (event) {
     var active = document.activeElement;
-    if (event.key === '/' && active !== searchInput) {
+    if (event.key === 'Escape' && customizePanel && !customizePanel.hidden) {
+      setCustomizeOpen(false);
+    } else if (event.key === '/' && active !== searchInput) {
       event.preventDefault();
       searchInput.focus();
     } else if (event.key === 'Escape' && active === searchInput) {

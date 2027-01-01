@@ -16,6 +16,15 @@
       </span>
       <div class="bar-right">
         <span id="private-badge" class="badge" hidden>Private window</span>
+        <button id="customize-open" class="pill-btn" type="button" aria-expanded="false" aria-controls="customize" aria-label="Customize start page" title="Customize start page">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h4M12 12h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            <circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          </svg>
+          <span>Customize</span>
+        </button>
         <button id="private-open" class="icon-btn" type="button" aria-label="Open a Private window" title="Open a Private window">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
@@ -95,14 +104,41 @@
         <p class="tagline" id="tagline">Search, quick links and your bookmarks. Nothing loads from the internet on this page.</p>
       </section>
 
-      <ul class="perks" aria-label="What you get out of the box">
+      <section id="customize" class="customize" aria-labelledby="customize-heading" hidden>
+        <div class="customize-head">
+          <h2 id="customize-heading">Customize start page</h2>
+          <button id="customize-done" class="text-btn" type="button">Done</button>
+        </div>
+        <p class="customize-hint">Choose what shows here and change the quick links. Changes stay on this PC.</p>
+        <div class="customize-sections" role="group" aria-label="Sections">
+          <label><input id="opt-perks" type="checkbox" checked /> “What you get” badges</label>
+          <label><input id="opt-quick" type="checkbox" checked /> Quick links</label>
+          <label><input id="opt-bookmarks" type="checkbox" checked /> Bookmarks</label>
+          <label><input id="opt-privacy" type="checkbox" checked /> Privacy note</label>
+        </div>
+        <h3 class="customize-sub">Quick links</h3>
+        <ul id="customize-links" class="customize-links"></ul>
+        <form id="customize-add" class="customize-add" autocomplete="off">
+          <label class="sr-only" for="link-name">Link name</label>
+          <input id="link-name" name="name" type="text" maxlength="60" placeholder="Name (for example Wikipedia)" />
+          <label class="sr-only" for="link-url">Web address</label>
+          <input id="link-url" name="url" type="text" maxlength="500" placeholder="example.com" />
+          <button type="submit" class="add-btn">Add link</button>
+        </form>
+        <p id="customize-msg" class="customize-msg" role="status" hidden></p>
+        <div class="customize-foot">
+          <button id="customize-reset" class="text-btn" type="button">Reset to defaults</button>
+        </div>
+      </section>
+
+      <ul class="perks" id="perks" aria-label="What you get out of the box">
         <li><span class="dot" aria-hidden="true"></span>uBlock Origin on</li>
         <li><span class="dot" aria-hidden="true"></span>Encrypted DNS (Quad9)</li>
         <li><span class="dot" aria-hidden="true"></span>No tracking, no telemetry</li>
         <li><span class="dot" aria-hidden="true"></span>Private window keeps nothing</li>
       </ul>
 
-      <nav class="quick" aria-label="Quick links">
+      <nav class="quick" id="quick-links" aria-label="Quick links">
         <a class="quick-link" href="https://en.wikipedia.org/">
           <span class="letter tone-0" aria-hidden="true">W</span><span>Wikipedia</span>
         </a>
@@ -136,7 +172,7 @@
         </p>
       </section>
 
-      <p class="privacy-line">
+      <p class="privacy-line" id="privacy-line">
         Normal when you want it: this browser keeps history, cookies, logins and bookmarks on this PC.
         Private windows keep nothing — no history, no cookies, and uBlock Origin still blocks ads and
         trackers there.
@@ -144,7 +180,7 @@
     </main>
 
     <footer>
-      <span>Veilfinch 0.4.16</span>
+      <span>Veilfinch 0.4.17</span>
       <span>This page runs locally. Nothing is sent anywhere unless you search or open a link.</span>
     </footer>
 

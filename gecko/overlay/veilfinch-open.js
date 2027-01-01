@@ -2,21 +2,23 @@
 //
 // Firefox does not let a WebExtension load about: pages: tabs.create with
 // about:preferences#general is rejected ("Illegal URL: about:preferences#general").
-// The start page therefore opens the bundled helper page go.html#open=settings-<pane>
+// The start page therefore opens the bundled helper page go.html#open=<target>
 // in a background tab. This browser-window script sees that load, closes the helper
-// tab and opens about:preferences#<pane> in a normal tab of the same window instead.
+// tab and opens the real page or window instead:
+//   settings-<pane>  about:preferences#<pane> in a normal tab of the same window
+//   bookmarks        the Library window (Manage bookmarks / All Bookmarks)
 //
 // Only the bundled start page extension's own go.html is accepted: moz-extension
-// pages cannot be loaded by websites, and the pane name is checked against a short
-// allowlist before it goes into the URL.
-/* global Services, document, window, setTimeout */
+// pages cannot be loaded by websites, and the target is checked against a short
+// allowlist before it is used.
+/* global Services, PlacesCommandHook, document, window, setTimeout */
 (function () {
   "use strict";
 
-  const HELPER = /^moz-extension:\/\/[^/]+\/go\.html#open=settings-(general|home|search|privacy|sync)$/;
+  const HELPER = /^moz-extension:\/\/[^/]+\/go\.html#open=(settings-(general|home|search|privacy|sync)|bookmarks)$/;
   let started = false;
 
-  function paneFor(uri) {
+  function targetFor(uri) {
     let spec = "";
     try {
       spec = uri.spec || "";
@@ -28,8 +30,8 @@
   }
 
   function onLocationChange(browser, webProgress, request, location) {
-    const pane = paneFor(location);
-    if (!pane) return;
+    const target = targetFor(location);
+    if (!target) return;
     const gb = window.gBrowser;
     if (!gb) return;
     let tab = null;
@@ -39,6 +41,24 @@
       tab = null;
     }
     if (!tab) return;
+
+    // 0.4.17: Manage bookmarks from the start page. The old bookmarks address is not
+    // available in this engine, so open the Library window through PlacesCommandHook,
+    // the same window the menu uses (Ctrl+Shift+O). Keep the helper tab if it fails.
+    if (target === "bookmarks") {
+      try {
+        const hook =
+          window.PlacesCommandHook ||
+          (typeof PlacesCommandHook !== "undefined" ? PlacesCommandHook : null);
+        if (hook && typeof hook.showPlacesOrganizer === "function") {
+          hook.showPlacesOrganizer("AllBookmarks");
+          gb.removeTab(tab);
+        }
+      } catch (e) {}
+      return;
+    }
+
+    const pane = target.slice("settings-".length);
     // Open the real page first. If the browser refuses, the helper tab stays and
     // shows its manual hint text.
     // Firefox ESR 153 opens about:preferences#home with the pane still hidden until

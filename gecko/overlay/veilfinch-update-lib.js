@@ -11,9 +11,10 @@
 var VeilfinchUpdateLib = (function () {
   "use strict";
 
-  const APP_VERSION = "0.4.16";
+  const APP_VERSION = "0.4.17";
   const WHATS_NEW_TITLE = "What's new in " + APP_VERSION;
   const WHATS_NEW = [
+    "0.4.17 makes the start page customizable: click Customize to add a quick link, remove a link, reset the defaults, or hide the \"What you get\" badges, quick links, bookmarks section or privacy note. The choice stays on this PC. Manage bookmarks on the start page now opens the Library window instead of doing nothing. Taskbar jump list New tab opens the Veilfinch start page with your quick links and bookmarks, and New private window opens the same start page as the menu. Private windows now run only the add-ons you allow for Private windows (bundled uBlock Origin and Veilfinch Start stay allowed); a one-time upgrade step removes the automatic Private access that 0.4.7 to 0.4.16 gave to personal add-ons. The update window now shows the Veilfinch bird in its corner and in the taskbar, not the Firefox logo.",
     "0.4.16 fixes the Task Manager name and logo and restores the taskbar right-click menu. Veilfinch now runs a branded engine copy, veilfinch-engine.exe, with the Veilfinch bird icon and Veilfinch name and version info, so Task Manager shows Veilfinch with the bird logo and no Firefox process. The original Mozilla-signed firefox.exe, plugin-container.exe, xul.dll and their .sig files stay byte-identical in engine\\ for the Widevine VMP check (Netflix). The launcher also writes the Veilfinch.Browser taskbar id for the engine folder, so right-click on the taskbar button shows New tab, New window, New private window and recent pages again. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). Terms and Privacy pages, the README and veilfinch.com now cover security and encryption (HTTPS-Only, TLS, Quad9 DNS-over-HTTPS, SHA-256 updates, local profile not encrypted by Veilfinch) and current copy.",
     "0.4.15 fixes the address bar that stayed gray-purple instead of the Veilfinch theme, and the purple Firefox mask in Private windows. The address bar and its buttons (identity and search-mode pills) now use the Night Ink green or Warm Paper colours in normal, focused and open states, matching Firefox 153's new style selectors. Private windows and about:addons now show the Veilfinch bird instead of the purple Firefox private icon. The launcher also stamps the taskbar identity on every Veilfinch window itself: stable group Veilfinch.Browser, relaunch name Veilfinch and the bird icon. Even after Restart to update, or when the in-window branding helper does not run, the taskbar button, tooltip and icon stay Veilfinch, not Firefox. Existing extensions, start page, legal pages and update flow are unchanged. Real Netflix playback with a paid account is still not tested here.",
     "0.4.14 fixes the remaining Firefox icons and repairs profile storage so extensions work again in normal and Private windows. Every Veilfinch window now uses one stable taskbar group with the Veilfinch bird icon, including Private windows and the notification area, and the taskbar and Start menu shortcuts are updated to match. On profiles carried over from a newer Firefox, the launcher converts the newer storage database and IndexedDB format in place, with a full backup, so uBlock Origin, the start page and every other add-on load their settings again in normal and Private windows; bookmarks, cookies, logins and Netflix data stay. If the conversion fails, incompatible site storage is moved aside and rebuilt. The bookmarks toolbar now matches the dark green or warm paper theme instead of a gray bar, including in Private windows. Real Netflix playback with a paid account is still not tested here.",
@@ -423,6 +424,56 @@ var VeilfinchUpdateLib = (function () {
     return restartInProgress;
   }
 
+  // 0.4.17: the update window is a chrome HTML window. Without this it keeps the
+  // engine's default Firefox icon in the taskbar and in the title bar corner, and
+  // joins the wrong taskbar group. Give it the Veilfinch bird icon and the same
+  // Veilfinch.Browser group id as every other Veilfinch window.
+  function loadBrandIcon(fileName) {
+    const uri = Services.io.newURI("chrome://branding/content/" + fileName);
+    const channel = Services.io.newChannelFromURI(
+      uri,
+      null,
+      Services.scriptSecurityManager.getSystemPrincipal(),
+      null,
+      Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+      Ci.nsIContentPolicy.TYPE_IMAGE
+    );
+    return ChromeUtils.fetchDecodedImage(uri, channel);
+  }
+
+  async function applyWindowBrand(win) {
+    if (!win) return;
+    try {
+      if (typeof AppConstants === "undefined" || AppConstants.platform !== "win") {
+        return;
+      }
+    } catch (e) {
+      return;
+    }
+    try {
+      const taskbar = Cc["@mozilla.org/windows-taskbar;1"].getService(
+        Ci.nsIWinTaskbar
+      );
+      if (taskbar && taskbar.setGroupIdForWindow) {
+        taskbar.setGroupIdForWindow(win, "Veilfinch.Browser");
+      }
+    } catch (e) {}
+    try {
+      if (!("nsIWindowsUIUtils" in Ci)) {
+        return;
+      }
+      const icons = await Promise.all([
+        loadBrandIcon("icon128.png"),
+        loadBrandIcon("icon48.png"),
+      ]);
+      if (icons && icons[0] && icons[1]) {
+        Cc["@mozilla.org/windows-ui-utils;1"]
+          .getService(Ci.nsIWindowsUIUtils)
+          .setWindowIcon(win, icons[0], icons[1]);
+      }
+    } catch (e) {}
+  }
+
   async function openUpdatesDialog(parentWindow) {
     try {
       let win = parentWindow.openDialog(
@@ -432,7 +483,20 @@ var VeilfinchUpdateLib = (function () {
       );
       // Newer engines return a Promise from openDialog; older ones return the window.
       if (win && typeof win.then === "function") win = await win;
-      if (win && win.focus) win.focus();
+      if (win) {
+        applyWindowBrand(win);
+        try {
+          const again = () => {
+            applyWindowBrand(win);
+          };
+          if (win.document && win.document.readyState !== "complete") {
+            win.addEventListener("load", again, { once: true });
+          }
+          win.setTimeout(again, 150);
+          win.setTimeout(again, 600);
+        } catch (e) {}
+        if (win.focus) win.focus();
+      }
       return win || null;
     } catch (e) {
       return null;
@@ -451,5 +515,6 @@ var VeilfinchUpdateLib = (function () {
     checkForUpdates,
     restartToUpdate,
     openUpdatesDialog,
+    brandWindow: applyWindowBrand,
   };
 })();

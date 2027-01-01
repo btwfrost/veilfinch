@@ -35,6 +35,7 @@ export const PROTOTYPE_FEATURES = [
   'uBlock Origin in normal and Private windows',
   'ClearURLs removed: Netflix links keep jbv',
   'Firefox add-ons from addons.mozilla.org',
+  'Customizable start page: add or remove quick links and sections',
   'Import from Chrome, Edge & Firefox (bookmarks and history)',
   'Saved passwords, bookmarks and autofill',
   'HTTPS-Only mode and Quad9 encrypted DNS',

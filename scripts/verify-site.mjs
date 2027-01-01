@@ -249,6 +249,7 @@ try {
   check('Page copy no longer says history is cleared on close', !/history (is )?cleared (on|on every) close|clear(s)? itself/i.test(bodyText), '');
   check('Page copy covers import from Chrome, Edge and Firefox', /Import browser data/i.test(bodyText) && /Chrome[^\n]*Edge[^\n]*Firefox/i.test(bodyText), '');
   check('Page copy covers Restart to update', /Restart to update/i.test(bodyText), '');
+  check('Page copy covers the customizable start page and Private windows running only allowed add-ons', /Customizable start page/i.test(bodyText) && /Private windows run only the add-ons you allow/i.test(bodyText) && !/Other add-ons run in Private windows too/i.test(bodyText), '');
   check('Page copy says Netflix playback is confirmed working with a real account and keeps Widevine details', /Netflix/.test(bodyText) && /Widevine/i.test(bodyText) && /confirmed working with a real account/i.test(bodyText) && !/paid streaming services were not tested/i.test(bodyText), '');
   check('Page copy covers security and encryption: HTTPS-Only, TLS, encrypted DNS and that the local profile is not encrypted', /HTTPS-Only/i.test(bodyText) && /TLS/i.test(bodyText) && /DNS-over-HTTPS/i.test(bodyText) && /profile is not encrypted/i.test(bodyText) && /BitLocker/i.test(bodyText), '');
   check('Page copy reports the small benchmark and does not claim a speed win', /benchmark against Firefox/i.test(bodyText) && /do not claim it is faster/i.test(bodyText), '');
@@ -268,8 +269,8 @@ try {
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.17, 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.17/.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave, dateRe] of [
@@ -293,8 +294,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.16',
-    feedRes.ok() && feed && feed.version === '0.4.16' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.17',
+    feedRes.ok() && feed && feed.version === '0.4.17' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -305,15 +306,15 @@ try {
     wingetInstaller = readFileSync(join(repoRoot, 'packaging', 'winget', 'Veilfinch.Veilfinch.installer.yaml'), 'utf8');
   } catch {}
   const bucketPortable = bucket && bucket.architecture && bucket.architecture['64bit'];
-  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.16\/Veilfinch-Portable\.zip$/;
+  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.17\/Veilfinch-Portable\.zip$/;
   const autoUrl = bucket && bucket.autoupdate && bucket.autoupdate.architecture && bucket.autoupdate.architecture['64bit'];
   const wingetHash = (/InstallerSha256:\s*([0-9A-F]{64})/.exec(wingetInstaller) || [])[1];
   check(
-    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.16 with matching hashes',
-    Boolean(bucket) && bucket.version === '0.4.16' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
+    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.17 with matching hashes',
+    Boolean(bucket) && bucket.version === '0.4.17' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
       Boolean(autoUrl) && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v\$version\/Veilfinch-Portable\.zip$/.test(autoUrl.url || '') &&
       /^[0-9a-f]{64}$/.test((bucketPortable && bucketPortable.hash) || '') &&
-      wingetInstaller.includes('PackageVersion: 0.4.16') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.16/Veilfinch-Portable.zip') &&
+      wingetInstaller.includes('PackageVersion: 0.4.17') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.17/Veilfinch-Portable.zip') &&
       wingetHash === String(bucketPortable.hash || '').toUpperCase(),
     bucket ? `bucket ${bucket.version} ${bucketPortable && bucketPortable.url}, winget sha ${String(wingetHash || '').slice(0, 12) || 'missing'}…` : 'metadata unreadable',
   );

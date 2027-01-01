@@ -415,6 +415,43 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 b'      } catch (e) {}',
                 "WindowsJumpLists launcher path",
             )
+            new = _replace_once(
+                new,
+                b'args: ["-new-tab", "about:blank"],',
+                b'args: ["-new-tab", "about:newtab"],',
+                "WindowsJumpLists new tab start page",
+            )
+            stats["replaced"].append(name)
+            return new
+        if name == "modules/BrowserContentHandler.sys.mjs":
+            # Veilfinch 0.4.17: the taskbar jump-list "New private window" item ran
+            # "-private-window" with no URL. Firefox then opens the stock private
+            # page (about:privatebrowsing) instead of the Veilfinch start page, so
+            # the new window had no quick links and no bookmarks toolbar. Open the
+            # start page (about:newtab, overridden by Veilfinch Start) just like
+            # New Private Window from the menu does.
+            new = _replace_once(
+                data,
+                b'      if (cmdLine.handleFlag("private-window", false)) {\n'
+                b'        openBrowserWindow(\n'
+                b'          cmdLine,\n'
+                b'          lazy.gSystemPrincipal,\n'
+                b'          "about:privatebrowsing",\n'
+                b'          null,\n'
+                b'          lazy.PrivateBrowsingUtils.enabled\n'
+                b'        );',
+                b'      if (cmdLine.handleFlag("private-window", false)) {\n'
+                b'        // Veilfinch: the taskbar jump list opens a Private window on the start page\n'
+                b'        // (like New Private Window from the menu), not the stock private page.\n'
+                b'        openBrowserWindow(\n'
+                b'          cmdLine,\n'
+                b'          lazy.gSystemPrincipal,\n'
+                b'          "about:newtab",\n'
+                b'          null,\n'
+                b'          lazy.PrivateBrowsingUtils.enabled\n'
+                b'        );',
+                "BrowserContentHandler private-window start page",
+            )
             stats["replaced"].append(name)
             return new
         if name == "chrome/browser/content/browser/parent/ext-browser.js":
@@ -782,6 +819,7 @@ def brand_scan(engine_dir):
     for entry, marker in (
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-open.js"),
         ("chrome/browser/content/browser/veilfinch-open.js", b"about:preferences#"),
+        ("chrome/browser/content/browser/veilfinch-open.js", b"showPlacesOrganizer"),
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-private.js"),
         ("chrome/browser/content/browser/veilfinch-private.js", b"internal:privateBrowsingAllowed"),
     ):
@@ -814,6 +852,8 @@ def brand_scan(engine_dir):
         ("chrome/browser/content/browser/browser.xhtml", b"menu_checkUpdates"),
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-update-lib.js"),
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-updates.js"),
+        ("chrome/browser/content/browser/veilfinch-update-lib.js", b"applyWindowBrand"),
+        ("chrome/browser/content/browser/veilfinch-updates.xhtml", b"chrome://branding/content/icon128.png"),
         ("chrome/browser/content/browser/preferences/preferences.xhtml", b"veilfinchUpdatesGroup"),
         ("chrome/browser/content/browser/preferences/preferences.xhtml", b"veilfinch-update-lib.js"),
         ("chrome/browser/content/browser/preferences/main.js", b"veilfinch-prefs-updates.mjs"),
@@ -824,9 +864,13 @@ def brand_scan(engine_dir):
         if entry not in names or marker not in bz[entry]:
             ui_ok = False
     out["update_ui"] = ui_ok
+    jl_js = bz.get("modules/WindowsJumpLists.sys.mjs", b"")
+    bh_js = bz.get("modules/BrowserContentHandler.sys.mjs", b"")
     out["jump_list"] = (
-        "modules/WindowsJumpLists.sys.mjs" in names
-        and b"vfLauncher" in bz["modules/WindowsJumpLists.sys.mjs"]
+        b"vfLauncher" in jl_js
+        and b'args: ["-new-tab", "about:newtab"]' in jl_js
+        and b"Veilfinch: the taskbar jump list" in bh_js
+        and b'"about:newtab"' in bh_js
     )
     ext_browser = "chrome/browser/content/browser/parent/ext-browser.js"
     out["last_tab_guard"] = False

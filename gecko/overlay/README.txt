@@ -1,4 +1,4 @@
-VEILFINCH 0.4.16 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.17 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -27,7 +27,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.16.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.17.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -174,7 +174,13 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
   also installs "I still don't care about cookies" from addons.mozilla.org with
   the "Allow this extension to run in private windows" box ticked and checks it
   in a real Private window (since 0.3.11 the check also clicks the real Allow /
-  Don't Allow control on the add-on's about:addons page). Open menu
+  Don't Allow control on the add-on's about:addons page). Since 0.4.17 Private
+  windows run only the add-ons you allow for Private windows: the install panel
+  box "Allow this extension to run in private windows", or Add-ons and themes
+  (Ctrl+Shift+A) > the add-on > Run in Private Windows > Allow. Add-ons you do
+  not allow stay off in Private windows; builds 0.4.7 to 0.4.16 auto-allowed
+  every installed add-on, and 0.4.17 removes that automatic grant once on the
+  first start. Open menu
   (three lines) > Add-ons and themes, or Ctrl+Shift+A. Bundled:
     * uBlock Origin 1.78.2 - blocks ads, trackers and malware hosts. Installed
       enabled and pinned on the toolbar by default; scored 100/100 on
@@ -182,9 +188,11 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.16 - the local start page (search, quick links, your
-      bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
-      the "Forget this site" toolbar button. Managed by policy; stays installed.
+    * Veilfinch Start 0.4.17 - the local start page (search, customizable quick
+      links and sections via the Customize button, your bookmarks with a working
+      Manage bookmarks button, Auto/Light/Dark theme, welcome card, Private
+      window button) and the "Forget this site" toolbar button. Managed by
+      policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
   episode and season links on show pages lost their target. Since 0.3.9 Veilfinch
@@ -481,6 +489,21 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.17
+---------------------
+- Start page customization: the Customize button opens a panel to add or remove
+  quick links, reset the defaults, and hide or show the "What you get" badges,
+  quick links, bookmarks section and privacy note. Saved on this PC.
+- Manage bookmarks on the start page now opens the Library window instead of
+  doing nothing (about:bookmarks does not exist in this engine).
+- Taskbar jump list New tab opens the Veilfinch start page with your quick links
+  and bookmarks, and New private window opens the same start page as the menu.
+- Private windows run only the add-ons you allow for Private windows (uBlock
+  Origin and Veilfinch Start stay allowed). A one-time upgrade step removes the
+  automatic Private window grant that 0.4.7 to 0.4.16 gave to personal add-ons.
+- The update window shows the Veilfinch bird in its corner and taskbar, not the
+  Firefox logo or a plain box.
 
 WHAT IS NEW IN 0.4.16
 ---------------------
@@ -873,5 +896,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.16 (Firefox engine), January 2027. Free prototype.
+Prototype 0.4.17 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

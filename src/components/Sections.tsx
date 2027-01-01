@@ -226,8 +226,9 @@ export function Features() {
               <p>
                 Veilfinch runs the Firefox ESR 153 engine (the official Mozilla build with VMP signatures for Netflix), so add-ons from addons.mozilla.org install
                 the same way as in Firefox. uBlock Origin is bundled and runs in normal and
-                Private windows; add, remove or manage others. Other add-ons run in Private windows too, as in Firefox; the Run in Private
-                Windows switch on the add-on can turn one off. Chrome extensions do not run.
+                Private windows; add, remove or manage others. Private windows run only the add-ons you allow there: tick
+                "Allow this extension to run in private windows" at install, or set Run in Private Windows &gt; Allow in Add-ons and themes.
+                Chrome extensions do not run.
               </p>
 
               <div className="perm-demo" aria-hidden="true">
@@ -540,7 +541,7 @@ const PRIVACY_CARDS = [
     number: '03',
     icon: Eraser,
     title: 'Private leaves nothing',
-    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Add-ons you install yourself (for example a cookie-banner blocker) run in Private windows too, as in Firefox. To stop one in Private windows, open Add-ons and themes > the add-on > Run in Private Windows > Don\'t Allow.',
+    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Other add-ons run in Private windows only when you allow them: tick "Allow this extension to run in private windows" at install, or open Add-ons and themes > the add-on > Run in Private Windows > Allow.',
   },
   {
     number: '04',
@@ -661,7 +662,7 @@ export function PrivacyPromise() {
           </ul>
           <p className="limits-foot">
             <b>Before version 1.0:</b> code signing, deeper engine work of our own, wider speed
-            and DRM service tests and an independent security audit. The 0.4.16 prototype runs on the
+            and DRM service tests and an independent security audit. The 0.4.17 prototype runs on the
             Firefox ESR 153 engine (official Mozilla build), carries Veilfinch branding throughout and has had
             no audit yet.
           </p>
@@ -678,11 +679,11 @@ export function PrivacyPromise() {
 const FAQS = [
   {
     q: 'Can I use Veilfinch today?',
-    a: 'Yes. Download the 0.4.16 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
+    a: 'Yes. Download the 0.4.17 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
   },
   {
     q: 'What is the difference between normal and Private windows?',
-    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons you install run there too, and you can turn one off with Run in Private Windows > Don\'t Allow in Add-ons and themes. Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
+    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons run there only when you allow them (tick "Allow this extension to run in private windows" at install, or set Run in Private Windows > Allow in Add-ons and themes). Saved passwords and bookmarks stored on this PC are still available when you ask for them.',
   },
   {
     q: 'Can I import my bookmarks and history from Chrome, Edge or Firefox?',

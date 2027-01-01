@@ -14,19 +14,19 @@ binaries firefox.exe, plugin-container.exe and xul.dll are unmodified Mozilla
 builds, so their Widevine VMP signatures stay valid for Netflix. Veilfinch adds a branded launcher with an
 updater (Check for Updates, Restart to update), a single-file installer, preferences for normal
 and Private browsing, complete Veilfinch branding (window, taskbar/Start pin,
-Private windows, About window, app name), Light and Dark themes, a clean local
-start page, an automated engine security update check and a static website. It is
+Private windows, About window, app name), Light and Dark themes, a customizable
+local start page, an automated engine security update check and a static website. It is
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.16) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.17) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `54ab0fe20da8a0999cb61d79bc53113e0ddbca1451240af36e8373062c216711` |
-| `Veilfinch-Portable.zip` | `7cc4b2102a6fc750c5c549fda90f654930458bc33b0a9f051315c200ae5dd4b1` |
-| `Veilfinch-Update.zip` | `0cecf74afdba86bf4bec601c9bef7a6723119531882b6852c6b200ab7460e88c` |
+| `Veilfinch-Setup.exe` | `e42bae86cea1ea997035f81b881ba9eaebaa9390a80d07f9b6ece3c66ea83dc3` |
+| `Veilfinch-Portable.zip` | `aef81ffb6be0ec6e7f72eb2f7c6ba7663bf2307c90bd4e2b23717d71790571fd` |
+| `Veilfinch-Update.zip` | `83ec5f96fbcfe4fefce8a3fd793736dea7ce659e1333605fc4e7074c7e1ff4d0` |
 
 ## Upgrade notes (read first)
 
@@ -71,15 +71,56 @@ these SHA-256 checksums:
   `Veilfinch.exe` and points the engine's default profile store at the real
   profile. The old empty folder under `%APPDATA%\veilfinch` is not deleted; it
   is simply no longer used.
-- **Add-ons in Private windows:** from 0.4.7 an add-on you install in a normal
-  window also runs in Private windows, with no second download and no box to
-  tick. The **Run in Private Windows** switch in about:addons still works:
-  choose **Don't Allow** to turn the add-on off in Private windows. A Private
-  page that was already open may need a reload. The add-on button may be in
-  the Extensions (puzzle-piece) menu until you pin it.
+- **Add-ons in Private windows (changed in 0.4.17):** Private windows run only
+  the add-ons you allow for Private windows. uBlock Origin and Veilfinch Start
+  are bundled and always allowed. For any other add-on, install it from
+  addons.mozilla.org with **Allow this extension to run in private windows**
+  ticked, or open **Add-ons and themes** (Ctrl+Shift+A) > the add-on >
+  **Run in Private Windows** > **Allow**. Add-ons you did not allow stay off in
+  Private windows. Builds 0.4.7 to 0.4.16 allowed every installed add-on in
+  Private windows and listed those add-on ids; on the first start of 0.4.17
+  Veilfinch removes that automatic permission once. Add-ons you allowed yourself
+  in the install panel or in about:addons stay allowed. A Private page that was
+  already open may need a reload. The add-on button may be in the Extensions
+  (puzzle-piece) menu until you pin it.
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.17
+
+- **Customize the start page.** Click **Customize** on the Veilfinch start page
+  to open a panel: add a quick link (name and address), remove a quick link,
+  reset the defaults, or hide and show the "What you get" badges, the quick
+  links, the bookmarks section and the privacy note. A bare domain gets
+  `https://`; other schemes are refused. Up to 24 quick links. The choice stays
+  on this PC (a Private window keeps bookmarks hidden).
+- **Manage bookmarks button works.** The button under the start-page bookmarks
+  called `about:bookmarks`, which this engine rejects, so nothing happened. It
+  now asks the browser helper to open the Library window through
+  `PlacesCommandHook.showPlacesOrganizer("AllBookmarks")`, the same window as
+  the menu (Ctrl+Shift+O).
+- **Taskbar jump list opens the real start page.** Right-click **New tab**
+  opened `about:blank` and **New private window** opened the stock
+  `about:privatebrowsing` page, so bookmarks and quick links were missing. The
+  engine jump-list patch now uses `about:newtab` for New tab, and a new private
+  window without an address opens `about:newtab` like menu > New private
+  window. Both keep the real profile and show the same start page.
+- **Private windows run only add-ons you allow.** The automatic
+  `internal:privateBrowsingAllowed` grant for every installed add-on is gone.
+  uBlock Origin and Veilfinch Start stay allowed through `policies.json`; other
+  add-ons need **Allow this extension to run in private windows** in the install
+  panel or **Run in Private Windows > Allow** in about:addons. A one-time upgrade
+  step removes the automatic grants recorded by 0.4.7 to 0.4.16, so personal
+  add-ons that were never chosen for Private windows stop running there.
+- **Update window shows the Veilfinch bird.** The update window is a chrome HTML
+  window; it now gets the Veilfinch window icon and the `Veilfinch.Browser`
+  taskbar group id (`applyWindowBrand` in `veilfinch-update-lib.js`) and its
+  corner mark is the real bird icon, not a plain box or the Firefox logo.
+- **Checks:** `scripts/verify-gecko.mjs` checks the start page customization and
+  Manage bookmarks live, the jump-list patch in the engine, the new Private
+  window add-on default and migration, and the update window logo and version
+  0.4.17.
 
 ## What is new in 0.4.16
 
@@ -1313,6 +1354,7 @@ on first run.
 | Saved passwords / bookmarks | Kept | Kept, available on request |
 | Search suggestions | On (DuckDuckGo) | Off |
 | uBlock Origin, Veilfinch Start | Active | Active |
+| Other add-ons | Run normally | Only if you allow them in Private windows |
 | ETP category Standard (engine defaults: lists off, Total Cookie Protection on), HTTPS-Only, DoH (Quad9), baseline fingerprinting protection (Resist Fingerprinting off); list blocking by uBlock Origin | On | On |
 
 Delete normal-window data any time in Settings > Privacy & Security or with
@@ -1320,7 +1362,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.16.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.17.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -1334,7 +1376,9 @@ Ctrl+Shift+Delete.
   "cleared on exit" text); clean layout check (no web fonts or external assets,
   theme button and private badge present, `fonts/` folder removed); the start page
   theme button cycles Auto -> Light -> Dark, changes the page colours and saves the
-  choice; a normal tab is not marked private. Hidden first-run preparation runs
+  choice; the Customize panel adds, removes and resets quick links, hides and shows
+  sections, and keeps the choice after a reload; Manage bookmarks opens the Library
+  window; a normal tab is not marked private. Hidden first-run preparation runs
   once and is idempotent.
 - Themes: built-in Light and Dark themes exist; the check switches the real themes
   through AddonManager and reads the chrome colours: light toolbar

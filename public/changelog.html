@@ -46,6 +46,19 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-17">
+        <h2>0.4.17</h2>
+        <p class="meta">1 January 2027 · Customize the start page, Manage bookmarks button fixed, jump-list New tab and New private window open the real start page, Private windows run only allowed add-ons, update window shows the Veilfinch bird</p>
+        <ul>
+          <li><b>Customize the start page:</b> a new <b>Customize</b> button opens a panel on the start page. Add a quick link (name and address), remove a link, reset the defaults, or hide and show the "What you get" badges, quick links, bookmarks section and privacy note. A bare domain gets <code>https://</code>; other schemes are refused. Up to 24 quick links. The choice stays on this PC; a Private window keeps bookmarks hidden.</li>
+          <li><b>Manage bookmarks works:</b> the button under the start-page bookmarks tried to open <code>about:bookmarks</code>, which this engine rejects, so nothing happened. It now opens the Library window through <code>PlacesCommandHook.showPlacesOrganizer("AllBookmarks")</code>, the same window as the menu (Ctrl+Shift+O).</li>
+          <li><b>Taskbar jump list opens the real start page:</b> right-click New tab opened <code>about:blank</code> and New private window opened the stock <code>about:privatebrowsing</code> page, so bookmarks and quick links were missing. The engine jump-list patch now uses <code>about:newtab</code> for New tab, and a new private window without an address opens <code>about:newtab</code> like menu &gt; New private window. Both keep the real profile and show the same start page.</li>
+          <li><b>Private windows run only add-ons you allow:</b> the automatic <code>internal:privateBrowsingAllowed</code> grant for every installed add-on is gone. uBlock Origin and Veilfinch Start stay allowed through <code>policies.json</code>; other add-ons need <b>Allow this extension to run in private windows</b> in the install panel or <b>Run in Private Windows &gt; Allow</b> in Add-ons and themes. A one-time upgrade step removes the automatic grants recorded by 0.4.7 to 0.4.16, so personal add-ons never chosen for Private windows stop running there.</li>
+          <li><b>Update window shows the Veilfinch bird:</b> the update window now gets the Veilfinch window icon and the <code>Veilfinch.Browser</code> taskbar group id, and its corner mark shows the real bird icon instead of a plain box or the Firefox logo.</li>
+          <li><b>Checks:</b> the build is checked for start page customization and Manage bookmarks live, the jump-list patches in the engine, the new Private-window add-on default and upgrade step, the update window logo and version 0.4.17, the installer, the updater library and the site pages.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-16">
         <h2>0.4.16</h2>
         <p class="meta">1 January 2027 · Veilfinch name and bird logo in Task Manager, taskbar right-click menu restored, Netflix confirmed working in docs and site, security wording added</p>
@@ -279,7 +292,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.16 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.17 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

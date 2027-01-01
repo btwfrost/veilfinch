@@ -1,4 +1,4 @@
-/* Veilfinch 0.4.16 - set the Veilfinch icon and taskbar identity on every window.
+/* Veilfinch 0.4.17 - set the Veilfinch icon and taskbar identity on every window.
  *
  * 0.4.16 runs the branded engine copy veilfinch-engine.exe (bird icon and
  * Veilfinch version info), while the original Mozilla VMP-signed firefox.exe

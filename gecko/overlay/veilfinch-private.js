@@ -1,15 +1,21 @@
-/* Veilfinch 0.4.16 - run every add-on installed in a normal window in Private
- * windows too (like Firefox's "Run in Private Windows" switch, but on by
- * default). Firefox keeps that permission off for new add-ons until the user
- * ticks it, and an add-on installed in a Private window gets no checkbox at
- * all. This browser-window script grants the permission once per add-on and
- * then reloads the add-on, as about:addons does, so the add-on loads into
- * Private windows that are already open too (0.4.8).
+/* Veilfinch 0.4.17 - Private windows run only the add-ons the user allows there.
  *
- * The switch in about:addons still works: an add-on that Veilfinch granted and
- * that is switched off later is remembered as "switched off by the user" and is
- * never granted again. A brand-new install is granted again on the next start.
- * The bundled add-ons are handled by policies.json.
+ * Firefox keeps "Run in Private Windows" off for new add-ons until the user allows
+ * it: in the add-on install prompt ("Allow this extension to run in private
+ * windows") or in Add-ons and themes > the add-on > Run in Private Windows > Allow.
+ * The bundled add-ons are allowed by policies.json. Since 0.4.17 Veilfinch follows
+ * that rule and no longer allows every add-on installed in a normal window in
+ * Private windows.
+ *
+ * Builds 0.4.7 to 0.4.16 granted the permission automatically and recorded those
+ * ids in veilfinch.private.extensions.granted. On the first start of 0.4.17 this
+ * script removes those automatic grants once, so an add-on the user never chose
+ * for Private windows stops running there. Add-ons the user allowed in the install
+ * prompt or by hand are not in that list and stay allowed. A user who wants one of
+ * the reset add-ons in Private windows can allow it again in about:addons.
+ *
+ * The rest of this script keeps personal suggestions out of the address bar in
+ * Private windows (0.4.9).
  */
 (function () {
   if (window.__veilfinchPrivateExtensions) {
@@ -20,7 +26,7 @@
   const PB_PERMS = { permissions: ["internal:privateBrowsingAllowed"], origins: [] };
   const GRANTED_PREF = "veilfinch.private.extensions.granted";
   const OPTOUT_PREF = "veilfinch.private.extensions.optedOut";
-  const SWEEP_PREF = "veilfinch.private.extensions.lastSweep";
+  const MIGRATED_PREF = "veilfinch.private.extensions.autoGrantRemoved";
   const SKIP = new Set(["veilfinch-start@veilfinch.local", "uBlock0@raymondhill.net"]);
 
   const { AddonManager } = ChromeUtils.importESModule(
@@ -42,104 +48,50 @@
     Services.prefs.setStringPref(name, JSON.stringify([...set]));
   }
 
-  async function consider(addon, granted, optedOut) {
-    if (!addon || addon.type !== "extension" || !addon.isActive) {
-      return false;
-    }
-    if (SKIP.has(addon.id) || addon.isSystem || addon.isBuiltin) {
-      return false;
-    }
-    if (addon.incognito === "not_allowed") {
-      // The add-on asks never to run in Private windows.
-      return false;
-    }
-    const policy = WebExtensionPolicy.getByID(addon.id);
-    if (!policy || !policy.extension) {
-      return false;
-    }
-    if (policy.privateBrowsingAllowed) {
-      // Already allowed (the permission is stored in the profile). If the user
-      // switched it back on by hand, forget an earlier "switched off" note.
-      if (optedOut.has(addon.id)) {
-        optedOut.delete(addon.id);
-        granted.add(addon.id);
-        writeList(GRANTED_PREF, granted);
-        writeList(OPTOUT_PREF, optedOut);
-      }
-      return false;
-    }
-    if (granted.has(addon.id)) {
-      // Veilfinch allowed it before and it is off now: the user switched it off.
-      granted.delete(addon.id);
-      optedOut.add(addon.id);
-      writeList(GRANTED_PREF, granted);
-      writeList(OPTOUT_PREF, optedOut);
-      return false;
-    }
-    if (optedOut.has(addon.id)) {
-      return false;
-    }
-    await ExtensionPermissions.add(addon.id, PB_PERMS, policy.extension);
-    granted.add(addon.id);
-    writeList(GRANTED_PREF, granted);
-    // A running add-on only learns about the new permission after a reload
-    // (about:addons does the same). Without it the add-on stays out of Private
-    // windows that are already open until the browser restarts.
+  // One-time upgrade step from 0.4.16 and older: remove the private-window
+  // permission from add-ons that Veilfinch granted on its own. Add-ons the user
+  // chose in the install prompt or in about:addons were never in this list.
+  async function removeAutoGrants() {
     try {
-      await addon.reload();
-    } catch (e) {
-      Cu.reportError(e);
-    }
-    return true;
-  }
-
-  async function sweep() {
+      if (Services.prefs.getIntPref(MIGRATED_PREF, 0) >= 2) {
+        return;
+      }
+    } catch (e) {}
     const granted = readList(GRANTED_PREF);
-    const optedOut = readList(OPTOUT_PREF);
-    const addons = await AddonManager.getAddonsByTypes(["extension"]);
-    for (const addon of addons) {
+    if (granted.size) {
+      let addons = [];
       try {
-        await consider(addon, granted, optedOut);
+        addons = await AddonManager.getAddonsByTypes(["extension"]);
       } catch (e) {
         Cu.reportError(e);
       }
-    }
-  }
-
-  function debouncedSweep() {
-    // Whole seconds fit an int pref until 2038 (milliseconds overflowed to a
-    // negative number).
-    const now = Math.floor(Date.now() / 1000);
-    let last = 0;
-    try {
-      last = Services.prefs.getIntPref(SWEEP_PREF, 0);
-    } catch (e) {
-      last = 0;
-    }
-    if (now - last < 15 && now >= last) {
-      return;
-    }
-    Services.prefs.setIntPref(SWEEP_PREF, now);
-    sweep().catch(e => Cu.reportError(e));
-  }
-
-  // Add-ons installed while the browser runs (normal window: permission off by
-  // default; Private window: no checkbox) are allowed as soon as they start.
-  AddonManager.addAddonListener({
-    onInstalled(addon) {
-      (async () => {
-        for (let i = 0; i < 24 && !addon.isActive; i++) {
-          await new Promise(r => setTimeout(r, 250));
+      for (const addon of addons) {
+        if (!addon || !granted.has(addon.id) || SKIP.has(addon.id)) {
+          continue;
         }
-        await new Promise(r => setTimeout(r, 250));
+        if (addon.isSystem || addon.isBuiltin) {
+          continue;
+        }
+        const policy = WebExtensionPolicy.getByID(addon.id);
+        if (!policy || !policy.extension || !policy.privateBrowsingAllowed) {
+          continue;
+        }
         try {
-          await consider(addon, readList(GRANTED_PREF), readList(OPTOUT_PREF));
+          await ExtensionPermissions.remove(addon.id, PB_PERMS, policy.extension);
+          // A running add-on drops out of open Private windows after a reload,
+          // as about:addons does when the switch is turned off.
+          try {
+            await addon.reload();
+          } catch (e) {}
         } catch (e) {
           Cu.reportError(e);
         }
-      })();
-    },
-  });
+      }
+    }
+    writeList(GRANTED_PREF, new Set());
+    writeList(OPTOUT_PREF, new Set());
+    Services.prefs.setIntPref(MIGRATED_PREF, 2);
+  }
 
   /* 0.4.9: Private windows do not offer personal suggestions in the address bar.
    * A Private window must not show history, bookmarks, open tabs, top sites or
@@ -235,10 +187,13 @@
     }
   }
 
-  // At most one sweep per browser start, after the window is usable.
+  // One migration and suggestion sync per browser start, after the window is usable.
   function arm() {
     if (typeof gBrowserInit !== "undefined" && gBrowserInit.delayedStartupFinished) {
-      setTimeout(() => { debouncedSweep(); armSuggestions(); }, 1500);
+      setTimeout(() => {
+        removeAutoGrants().catch((e) => Cu.reportError(e));
+        armSuggestions();
+      }, 1500);
       return;
     }
     const obs = subject => {
@@ -246,12 +201,17 @@
         return;
       }
       Services.obs.removeObserver(obs, "browser-delayed-startup-finished");
-      setTimeout(() => { debouncedSweep(); armSuggestions(); }, 1500);
+      setTimeout(() => {
+        removeAutoGrants().catch((e) => Cu.reportError(e));
+        armSuggestions();
+      }, 1500);
     };
     try {
       Services.obs.addObserver(obs, "browser-delayed-startup-finished");
     } catch (e) {
-      setTimeout(debouncedSweep, 3000);
+      setTimeout(() => {
+        removeAutoGrants().catch((err) => Cu.reportError(err));
+      }, 3000);
     }
   }
 
