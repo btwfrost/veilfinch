@@ -32,7 +32,7 @@
       <header>
         <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
         <h1>Terms of Use</h1>
-        <p class="meta">Effective 29 December 2026 · Applies to veilfinch.com, the Veilfinch prototype builds and their updates</p>
+        <p class="meta">Effective 1 January 2027 · Applies to veilfinch.com, the Veilfinch prototype builds and their updates</p>
         <nav class="links">
           <a href="/">Home</a>
           <a href="/legal/terms.html">Terms of Use</a>
@@ -70,7 +70,7 @@
         Veilfinch's own code (launcher, installer, updater, start page, website) is released
         under the MIT License in the public repository at
         <a href="https://github.com/btwfrost/veilfinch">github.com/btwfrost/veilfinch</a>. The
-        engine and the modifications to it (for example <code>librewolf.cfg</code>,
+        engine and the modifications to it (for example <code>veilfinch.cfg</code>,
         <code>policies.json</code>, <code>browser/omni.ja</code>, <code>omni.ja</code>) remain
         under the Mozilla Public License 2.0. Bundled add-ons keep their own licences: uBlock
         Origin (GPL-3.0-or-later), and fonts under the SIL OFL 1.1. The
@@ -84,27 +84,30 @@
         Veilfinch is an early build offered free of charge. To the fullest extent the law allows,
         it is provided <b>"as is" and "as available", without warranties of any kind</b>, express
         or implied, including merchantability, fitness for a particular purpose, accuracy,
-        security and non-infringement. Known limits at version 0.3 include: the build is not
-        code-signed; it has not had an independent security audit; paid streaming services
-        (Netflix, Spotify and similar) were not tested with an account (the Widevine component
-        downloads and an encrypted test stream played in our test); a small headless benchmark
-        against Firefox found startup and script speed about equal and slower page loads in that
-        test, so no speed win is claimed; and some import features depend on what the source
-        browser allows (in our test the import wizard brought bookmarks and history from Chrome,
-        favorites and history from Edge, and bookmarks, history and form history from Firefox;
-        it imported no cookies, open tabs or Firefox passwords, and LibreWolf is not listed
-        separately; Chrome passwords need its CSV export flow). Test anything you depend on
-        before relying on Veilfinch.
+        security and non-infringement. Known limits at version 0.4.16 include: the build is not
+        code-signed; it has not had an independent security audit; Netflix playback is confirmed
+        working with a real account (maintainer report, 1 January 2027) on the official Firefox
+        ESR 153 engine with Mozilla's Widevine VMP signatures, while other paid streaming services
+        (Spotify, Disney+ and similar) were not tested with an account (our automated checks cover
+        the VMP signature files, the Widevine component and an encrypted test stream); a small
+        headless benchmark against Firefox found startup and script speed about equal and slower
+        page loads in that test, so no speed win is claimed; and some import features depend on
+        what the source browser allows (in our test the import wizard brought bookmarks and
+        history from Chrome, favorites and history from Edge, and bookmarks, history and form
+        history from Firefox; it imported no cookies, open tabs or Firefox passwords, and
+        LibreWolf is not listed separately; Chrome passwords need its CSV export flow). Test
+        anything you depend on before relying on Veilfinch.
       </p>
 
       <h2>5. Updates</h2>
       <p>
-        Veilfinch checks <code>https://veilfinch.com/updates/stable.json</code> for newer
-        versions and may download an update from the URL named in that file (hosted as a GitHub
-        Release asset), verifying its SHA-256 checksum. Updates replace program files and keep
-        your profile. You can stop the check by not keeping the app open, or by blocking that
-        address on your network or hosts file. Because builds are not code-signed, you rely on
-        HTTPS and the published checksum; do not install updates from other sources.
+        Veilfinch checks <code>https://veilfinch.com/updates/stable.json</code> over HTTPS for newer
+        versions and may download an update over HTTPS from the URL named in that file (hosted as a
+        GitHub Release asset), verifying its SHA-256 checksum before it applies the update. Updates
+        replace program files and keep your profile. You can stop the check by not keeping the app
+        open, or by blocking that address on your network or hosts file. Because builds are not
+        code-signed, you rely on HTTPS and the published checksum; do not install updates from
+        other sources.
       </p>
 
       <h2>6. Your responsibilities and acceptable use</h2>
@@ -126,7 +129,28 @@
         when you download. Veilfinch does not hide your IP address from the sites you visit.
       </p>
 
-      <h2>8. Third-party services and links</h2>
+      <h2>8. Security and encryption</h2>
+      <p>
+        Veilfinch does not encrypt your local data itself. The profile folder, history, bookmarks,
+        cookies and saved passwords are readable by anyone who can use your Windows account or open
+        the folder. Saved passwords are stored in <code>logins.db</code> and <code>key4.db</code>
+        and protected only by the engine's built-in password store and your Windows account; use a
+        strong Windows sign-in, turn on BitLocker or Windows device encryption if your PC can be
+        lost or shared, and use a dedicated password manager for important accounts.
+      </p>
+      <p>
+        In transit, Veilfinch turns on HTTPS-Only mode by default, uses the Firefox ESR 153 TLS
+        stack (TLS 1.2 and 1.3, HTTP/3, strict certificate pinning, CRLite and OCSP stapling), and
+        sends DNS queries to Quad9 over DNS-over-HTTPS by default. Veilfinch includes no VPN or
+        relay: websites and your network provider can still see your IP address and connection
+        data, and Private windows do not change that. The build is not code-signed and allows
+        unsigned add-ons; updates are verified with SHA-256 but not digitally signed. Install
+        add-ons only from sources you trust, and do not rely on Veilfinch as protection against a
+        determined local attacker or for high-risk activity until it has had an independent
+        security audit.
+      </p>
+
+      <h2>9. Third-party services and links</h2>
       <p>
         Downloads are hosted by GitHub; the website is hosted on Cloudflare Pages; search uses
         DuckDuckGo; DNS-over-HTTPS uses Quad9. Those services are governed by their own terms and
@@ -134,7 +158,7 @@
         their content, availability or acts.
       </p>
 
-      <h2>9. Limitation of liability</h2>
+      <h2>10. Limitation of liability</h2>
       <p>
         To the fullest extent permitted by applicable law, the Veilfinch project and its
         contributors will not be liable for any indirect, incidental, special, consequential or
@@ -146,7 +170,7 @@
         may not apply to you.
       </p>
 
-      <h2>10. Changes and termination</h2>
+      <h2>11. Changes and termination</h2>
       <p>
         This is a prototype and may change or stop at any time. These terms may be updated; the
         "Effective" date above will change and the current version will stay on this page.
@@ -155,7 +179,7 @@
         <code>%LOCALAPPDATA%\Veilfinch</code>), which removes your local profile with it.
       </p>
 
-      <h2>11. General</h2>
+      <h2>12. General</h2>
       <p>
         If a part of these terms is found unenforceable, the rest stays in effect. These terms
         do not limit rights you have under mandatory consumer law in your country. This page is
@@ -164,7 +188,7 @@
       </p>
 
       <footer>
-        Veilfinch 0.4 prototype · 1 January 2027 · Plain-language template, not legal advice.
+        Veilfinch 0.4.16 prototype · 1 January 2027 · Plain-language template, not legal advice.
         Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>

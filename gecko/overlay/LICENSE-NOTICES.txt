@@ -1,4 +1,4 @@
-VEILFINCH 0.4.15 — THIRD-PARTY NOTICES
+VEILFINCH 0.4.16 — THIRD-PARTY NOTICES
 ======================================
 
 This prototype bundles and builds on the following open-source software.
@@ -12,6 +12,9 @@ Veilfinch is not affiliated with or endorsed by Mozilla or the LibreWolf project
    their .sig files are unmodified Mozilla builds. They keep the Mozilla VMP
    signatures required for Widevine / Netflix. They were not renamed, re-signed
    or patched.
+   and the engine copy veilfinch-engine.exe is a copy of firefox.exe branded
+   with rcedit (Veilfinch bird icon, name and version info) for Windows Task
+   Manager; it is not part of the signed VMP check.
    Modified or added files:
      - application.ini: name fields changed to Veilfinch;
      - veilfinch.cfg: Veilfinch settings layer, built from the LibreWolf settings

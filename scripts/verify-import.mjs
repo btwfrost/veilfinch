@@ -30,7 +30,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
-const ENGINE = join(STAGE, 'engine', 'firefox.exe');
+const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
 const LAUNCHER = join(STAGE, 'Veilfinch.exe');
 const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

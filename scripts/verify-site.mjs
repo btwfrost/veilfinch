@@ -249,7 +249,8 @@ try {
   check('Page copy no longer says history is cleared on close', !/history (is )?cleared (on|on every) close|clear(s)? itself/i.test(bodyText), '');
   check('Page copy covers import from Chrome, Edge and Firefox', /Import browser data/i.test(bodyText) && /Chrome[^\n]*Edge[^\n]*Firefox/i.test(bodyText), '');
   check('Page copy covers Restart to update', /Restart to update/i.test(bodyText), '');
-  check('Page copy is honest that paid streaming services were not tested with an account', /Netflix/.test(bodyText) && /Widevine/i.test(bodyText) && /(did not test|were not tested|no account)/i.test(bodyText), '');
+  check('Page copy says Netflix playback is confirmed working with a real account and keeps Widevine details', /Netflix/.test(bodyText) && /Widevine/i.test(bodyText) && /confirmed working with a real account/i.test(bodyText) && !/paid streaming services were not tested/i.test(bodyText), '');
+  check('Page copy covers security and encryption: HTTPS-Only, TLS, encrypted DNS and that the local profile is not encrypted', /HTTPS-Only/i.test(bodyText) && /TLS/i.test(bodyText) && /DNS-over-HTTPS/i.test(bodyText) && /profile is not encrypted/i.test(bodyText) && /BitLocker/i.test(bodyText), '');
   check('Page copy reports the small benchmark and does not claim a speed win', /benchmark against Firefox/i.test(bodyText) && /do not claim it is faster/i.test(bodyText), '');
   check('Comparison footer asks for wider speed and DRM service tests, not missing DRM', /wider speed and DRM service tests/i.test(bodyText) && !/DRM streaming and a public security audit/i.test(bodyText), '');
   check('No paid plan, Plus price or billing copy on the page', !/Finch Plus|Planned launch price|\$2\.99|\$24\b|billed monthly|per month|\/month|why charge monthly/i.test(bodyText), '');
@@ -267,17 +268,22 @@ try {
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave, dateRe] of [
-    ['/legal/terms.html', /Terms of Use/i, /not legal advice/i, /Effective 29 December 2026/],
-    ['/legal/privacy.html', /Privacy Policy/i, /not legal advice/i, /Effective 31 December 2026/],
+    ['/legal/terms.html', /Terms of Use/i, /not legal advice/i, /Effective 1 January 2027/],
+    ['/legal/privacy.html', /Privacy Policy/i, /not legal advice/i, /Effective 1 January 2027/],
   ]) {
     const res = await context.request.get(`${BASE}${path}`);
     const html = res.ok() ? await res.text() : '';
     check(`Legal page loads: ${path}`, res.ok() && titleRe.test(html) && mustHave.test(html) && dateRe.test(html), `HTTP ${res.status()}`);
+    check(
+      `Legal page covers security and encryption: ${path}`,
+      /HTTPS-Only/i.test(html) && /TLS/i.test(html) && /DNS-over-HTTPS/i.test(html) && /(BitLocker|device encryption)/i.test(html) && /(not encrypt|does not encrypt)/i.test(html) && /SHA-256/.test(html) && /unsigned/i.test(html) && !/0\.3 build|version 0\.3|librewolf\.cfg/i.test(html),
+      ''
+    );
   }
   const feedRes = await context.request.get(`${BASE}/updates/stable.json`);
   let feed = null;
@@ -287,8 +293,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.15',
-    feedRes.ok() && feed && feed.version === '0.4.15' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.16',
+    feedRes.ok() && feed && feed.version === '0.4.16' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -299,15 +305,15 @@ try {
     wingetInstaller = readFileSync(join(repoRoot, 'packaging', 'winget', 'Veilfinch.Veilfinch.installer.yaml'), 'utf8');
   } catch {}
   const bucketPortable = bucket && bucket.architecture && bucket.architecture['64bit'];
-  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.15\/Veilfinch-Portable\.zip$/;
+  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.16\/Veilfinch-Portable\.zip$/;
   const autoUrl = bucket && bucket.autoupdate && bucket.autoupdate.architecture && bucket.autoupdate.architecture['64bit'];
   const wingetHash = (/InstallerSha256:\s*([0-9A-F]{64})/.exec(wingetInstaller) || [])[1];
   check(
-    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.15 with matching hashes',
-    Boolean(bucket) && bucket.version === '0.4.15' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
+    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.16 with matching hashes',
+    Boolean(bucket) && bucket.version === '0.4.16' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
       Boolean(autoUrl) && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v\$version\/Veilfinch-Portable\.zip$/.test(autoUrl.url || '') &&
       /^[0-9a-f]{64}$/.test((bucketPortable && bucketPortable.hash) || '') &&
-      wingetInstaller.includes('PackageVersion: 0.4.15') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.15/Veilfinch-Portable.zip') &&
+      wingetInstaller.includes('PackageVersion: 0.4.16') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.16/Veilfinch-Portable.zip') &&
       wingetHash === String(bucketPortable.hash || '').toUpperCase(),
     bucket ? `bucket ${bucket.version} ${bucketPortable && bucketPortable.url}, winget sha ${String(wingetHash || '').slice(0, 12) || 'missing'}…` : 'metadata unreadable',
   );

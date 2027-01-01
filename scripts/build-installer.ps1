@@ -1,6 +1,6 @@
 # Builds the single-file Veilfinch installer EXE and the update payload from a staged build:
 #   - <StageRoot>\payload.zip                       (app files, no Profiles / updates; also used by the updater)
-#   - public\downloads\Veilfinch-Setup-0.4.15.exe   (installer with payload.zip embedded)
+#   - public\downloads\Veilfinch-Setup-0.4.16.exe   (installer with payload.zip embedded)
 #
 # Usage (usually called by build-gecko.ps1; can be run alone after a build):
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1
@@ -8,7 +8,7 @@
 # Requirements: Windows 10/11 x64, Python 3, .NET Framework csc.exe.
 
 param(
-    [string]$Version = "0.4.15",
+    [string]$Version = "0.4.16",
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [string]$OutFile = ""
 )
@@ -21,8 +21,10 @@ $app = Join-Path $StageRoot "Veilfinch"
 $payload = Join-Path $StageRoot "payload.zip"
 if (-not $OutFile) { $OutFile = Join-Path $root ("public\downloads\Veilfinch-Setup-" + $Version + ".exe") }
 
-if (-not (Test-Path (Join-Path $app "engine\firefox.exe"))) {
-    throw "Stage not found at $app. Run scripts/build-gecko.ps1 first."
+foreach ($required in @("Veilfinch.exe", "engine\veilfinch-engine.exe", "engine\firefox.exe", "engine\firefox.exe.sig")) {
+    if (-not (Test-Path (Join-Path $app $required))) {
+        throw "Stage not found or incomplete at $app ($required missing). Run scripts/build-gecko.ps1 first."
+    }
 }
 
 Write-Host "== Installer 1/3 Pack payload"

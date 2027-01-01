@@ -6,7 +6,7 @@
  *   1. Prepares a fresh profile by running the real launcher (Veilfinch.exe --prepare-only
  *      with VEILFINCH_PROFILE_DIR): policies.json, hidden headless primer -> bundled
  *      add-ons installed, theme copy, user.js with the start page as homepage.
- *   2. Starts the built engine (engine/firefox.exe) through geckodriver.
+ *   2. Starts the built engine (engine/veilfinch-engine.exe) through geckodriver.
  *   3. Checks: add-ons (and that all three are allowed in Private windows), start page,
  *      hardening prefs, normal-mode persistence (history, cookies, cache, search/form
  *      history, migration prefs), UA, password/autofill defaults, video codecs, real
@@ -48,7 +48,10 @@ const ROOT = join(HERE, '..');
 const RESTART_ONLY = process.env.VEILFINCH_VERIFY_RESTART_ONLY === '1';
 const MENU_ONLY = process.env.VEILFINCH_VERIFY_MENU_ONLY === '1';
 const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
-const ENGINE = join(STAGE, 'engine', 'firefox.exe');
+const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
+// Test isolation: fake app folders in temp must not write TaskBarIDs registry values.
+// The real stage launcher runs with VEILFINCH_TASKBAR_REG=1 to test the real entry.
+process.env.VEILFINCH_TASKBAR_REG = '0';
 const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
 const MEDIA_DIR = process.env.VEILFINCH_MEDIA_DIR || join(tmpdir(), 'vf-gecko-cache');
 const START_ID = 'veilfinch-start@veilfinch.local';
@@ -284,7 +287,7 @@ function runLauncherPrepare() {
   const run = spawnSync(LAUNCHER, ['--prepare-only'], {
     timeout: 60000,
     windowsHide: true,
-    env: { ...process.env, VEILFINCH_PROFILE_DIR: profileDir },
+    env: { ...process.env, VEILFINCH_PROFILE_DIR: profileDir, VEILFINCH_TASKBAR_REG: '1' },
   });
   return { status: run.status, ms: Date.now() - started };
 }
@@ -468,6 +471,16 @@ try {
   const prime = await primeProfile();
   check('Launcher first-run setup exits cleanly', prime.status === 0, `exit ${prime.status}`);
   check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondPrefsUnchanged === true && prime.secondMs < 30000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}, prefs.js unchanged=${prime.secondPrefsUnchanged}`);
+  {
+    const engineDirKey = join(STAGE, 'engine');
+    const q1 = spawnSync('reg', ['query', 'HKCU\\Software\\Mozilla\\Veilfinch\\TaskBarIDs', '/v', engineDirKey], { encoding: 'utf8', windowsHide: true });
+    const q2 = spawnSync('reg', ['query', 'HKCU\\Software\\Mozilla\\Firefox\\TaskBarIDs', '/v', engineDirKey], { encoding: 'utf8', windowsHide: true });
+    check(
+      'Taskbar jump list: launcher wrote Veilfinch.Browser under Software\\Mozilla\\{Veilfinch,Firefox}\\TaskBarIDs for the engine folder',
+      q1.status === 0 && /Veilfinch\.Browser/.test(q1.stdout || '') && q2.status === 0 && /Veilfinch\.Browser/.test(q2.stdout || ''),
+      `Veilfinch=${q1.status === 0 ? 'ok' : 'missing'}, Firefox=${q2.status === 0 ? 'ok' : 'missing'}`
+    );
+  }
   const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
   check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
   check('user.js keeps normal-window data and sets the standard Firefox user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("privacy\.clearOnShutdown_v2\.cookiesAndStorage", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:153\.0\) Gecko\/20100101 Firefox\/153\.0"\);/.test(userJs) && !/Veilfinch\//.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
@@ -648,6 +661,16 @@ try {
     'process AUMID + window property/icon watcher in launcher'
   );
   check(
+    'Launcher writes the taskbar jump-list id Veilfinch.Browser for the engine folder under Software\\Mozilla\\{Veilfinch,Firefox}\\TaskBarIDs',
+    /RegisterTaskbarIdentity/.test(launcherSource) && /TaskBarIDs/.test(launcherSource) && /"Veilfinch", "Firefox"/.test(launcherSource) && /VeilfinchWindowBranding\.AppId/.test(launcherSource),
+    ''
+  );
+  check(
+    'Launcher runs the branded engine copy veilfinch-engine.exe and falls back to firefox.exe',
+    /Path\.Combine\(engineDir, "veilfinch-engine\.exe"\)/.test(launcherSource) && /if \(!File\.Exists\(engineExe\)\) engineExe = Path\.Combine\(engineDir, "firefox\.exe"\)/.test(launcherSource),
+    ''
+  );
+  check(
     'In-browser update UI is built into the engine: Help/app-menu item, app-menu banner, update dialog and Settings group',
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
@@ -731,6 +754,36 @@ try {
     vmpSigned,
     ['firefox.exe', 'plugin-container.exe', 'xul.dll'].map((f) => `${f}=${existsSync(join(STAGE, 'engine', f))}/${existsSync(join(STAGE, 'engine', f + '.sig'))}`).join(', ')
   );
+  const brandedExe = join(STAGE, 'engine', 'veilfinch-engine.exe');
+  const psFileInfo = (file) => {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', '$f = Get-Item -LiteralPath $env:VF_EXE; $v = $f.VersionInfo; [Console]::Out.Write(($v.FileDescription + "|" + $v.ProductName + "|" + $v.FileVersion + "|" + $v.InternalName))'], { encoding: 'utf8', timeout: 30000, windowsHide: true, env: { ...process.env, VF_EXE: file } });
+    return r.status === 0 ? r.stdout.trim() : '';
+  };
+  const brandedInfo = existsSync(brandedExe) ? psFileInfo(brandedExe) : '';
+  const signedInfo = existsSync(join(STAGE, 'engine', 'firefox.exe')) ? psFileInfo(join(STAGE, 'engine', 'firefox.exe')) : '';
+  check(
+    'Task Manager branding: engine copy veilfinch-engine.exe reports Veilfinch (description, product, version, internal name); signed firefox.exe stays Mozilla Firefox for VMP',
+    /^Veilfinch\|Veilfinch\|0\.4\.16/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
+    `branded=${brandedInfo}, signed=${signedInfo}`
+  );
+  const iconHash = (file) => {
+    const script = 'Add-Type -AssemblyName System.Drawing; $i = [System.Drawing.Icon]::ExtractAssociatedIcon($env:VF_EXE); $b = $i.ToBitmap(); $m = New-Object IO.MemoryStream; $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Png); $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($m.ToArray()) | ForEach-Object { $_.ToString("x2") }); $b.Dispose(); $m.Dispose(); [Console]::Out.Write($h)';
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30000, windowsHide: true, env: { ...process.env, VF_EXE: file } });
+    return r.status === 0 ? r.stdout.trim() : '';
+  };
+  const brandedIcon = existsSync(brandedExe) ? iconHash(brandedExe) : '';
+  const launcherIcon = iconHash(LAUNCHER);
+  check(
+    'Task Manager branding: veilfinch-engine.exe carries the Veilfinch bird icon (same icon as the launcher)',
+    brandedIcon.length === 64 && brandedIcon === launcherIcon,
+    `engine=${brandedIcon.slice(0, 12) || 'missing'}, launcher=${launcherIcon.slice(0, 12) || 'missing'}`
+  );
+  const engineVisManifest = existsSync(join(STAGE, 'engine', 'veilfinch-engine.VisualElementsManifest.xml')) ? readFileSync(join(STAGE, 'engine', 'veilfinch-engine.VisualElementsManifest.xml'), 'utf8') : '';
+  check(
+    'Branded engine copy has its own VisualElements manifest with Veilfinch tile art and #0c1712',
+    engineVisManifest.includes("BackgroundColor='#0c1712'") && engineVisManifest.includes('VisualElements_150.png'),
+    engineVisManifest ? 'manifest present' : 'manifest missing'
+  );
   const visManifest = existsSync(join(STAGE, 'engine', 'firefox.VisualElementsManifest.xml')) ? readFileSync(join(STAGE, 'engine', 'firefox.VisualElementsManifest.xml'), 'utf8') : '';
   const visArtOk = ['VisualElements_150.png', 'VisualElements_70.png', 'PrivateBrowsing_150.png', 'PrivateBrowsing_70.png'].every((f) => existsSync(join(STAGE, 'engine', 'browser', 'VisualElements', f)));
   check(
@@ -758,7 +811,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.15/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.16/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1226,7 +1279,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.15"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.16"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1265,7 +1318,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.15/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.16/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1302,8 +1355,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.15/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.15/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.16/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.16/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -2149,7 +2202,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.15', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.16', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2201,7 +2254,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.15', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.16', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2320,7 +2373,7 @@ try {
     mkdirSync(join(slipApp, 'updates'), { recursive: true });
     mkdirSync(slipEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(slipApp, 'Veilfinch.exe'));
-    for (const engineFile of ['firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+    for (const engineFile of ['veilfinch-engine.exe', 'firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
       writeFileSync(join(slipEngine, engineFile), 'stub');
     }
     writeFileSync(join(slipApp, 'marker.txt'), 'old');
@@ -2360,7 +2413,7 @@ try {
     mkdirSync(join(staleApp, 'updates'), { recursive: true });
     mkdirSync(join(staleApp, 'engine'), { recursive: true });
     copyFileSync(LAUNCHER, join(staleApp, 'Veilfinch.exe'));
-    for (const engineFile of ['firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+    for (const engineFile of ['veilfinch-engine.exe', 'firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
       writeFileSync(join(staleApp, 'engine', engineFile), 'stub');
     }
     writeFileSync(join(staleApp, 'marker.txt'), 'old');
@@ -2370,7 +2423,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.15',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.16',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2476,7 +2529,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.15' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.16' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2496,7 +2549,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.15',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.16',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2571,7 +2624,7 @@ try {
     mkdirSync(join(restartApp, 'updates'), { recursive: true });
     mkdirSync(join(restartApp, 'engine'), { recursive: true });
     copyFileSync(LAUNCHER, join(restartApp, 'Veilfinch.exe'));
-    writeFileSync(join(restartApp, 'engine', 'firefox.exe'), 'fake engine');
+    writeFileSync(join(restartApp, 'engine', 'veilfinch-engine.exe'), 'fake engine');
     writeFileSync(join(restartApp, 'marker.txt'), 'old');
     writeFileSync(join(restartApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(restartApp, 'updates', 'pending.txt'), '9.9.9');
@@ -2591,9 +2644,9 @@ try {
     mkdirSync(join(lateApp, 'updates'), { recursive: true });
     mkdirSync(lateEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(lateApp, 'Veilfinch.exe'));
-    if (latePing) copyFileSync(pingExe, join(lateEngine, 'firefox.exe'));
-    else writeFileSync(join(lateEngine, 'firefox.exe'), 'fake engine');
-    const lateEngineProc = latePing ? spawn(join(lateEngine, 'firefox.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
+    if (latePing) copyFileSync(pingExe, join(lateEngine, 'veilfinch-engine.exe'));
+    else writeFileSync(join(lateEngine, 'veilfinch-engine.exe'), 'fake engine');
+    const lateEngineProc = latePing ? spawn(join(lateEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
     await sleep(700);
     const rLate = await runLauncher(join(lateApp, 'Veilfinch.exe'), ['--restart-to-update'], { VEILFINCH_NO_RELAUNCH: '1' }, 40000);
     let lateStillRunning = false;
@@ -2613,13 +2666,13 @@ try {
     mkdirSync(join(unconfirmedApp, 'updates'), { recursive: true });
     mkdirSync(unconfirmedEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(unconfirmedApp, 'Veilfinch.exe'));
-    if (latePing) copyFileSync(pingExe, join(unconfirmedEngine, 'firefox.exe'));
+    if (latePing) copyFileSync(pingExe, join(unconfirmedEngine, 'veilfinch-engine.exe'));
     writeFileSync(join(unconfirmedApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(unconfirmedApp, 'updates', 'pending.txt'), '9.9.9');
     writeFileSync(join(unconfirmedApp, 'updates', 'pending.sha256'), sha);
     const request = 'c'.repeat(32);
     const requestFile = join(unconfirmedApp, 'updates', `restart-request-${request}.txt`);
-    const unconfirmedEngineProc = latePing ? spawn(join(unconfirmedEngine, 'firefox.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
+    const unconfirmedEngineProc = latePing ? spawn(join(unconfirmedEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
     await sleep(700);
     const unconfirmedPromise = runLauncher(join(unconfirmedApp, 'Veilfinch.exe'), ['--restart-to-update', `--restart-request=${request}`], { VEILFINCH_NO_RELAUNCH: '1' }, 30000);
     let sawAccepted = false;
@@ -2640,7 +2693,7 @@ try {
     mkdirSync(join(markerApp, 'updates'), { recursive: true });
     mkdirSync(join(markerApp, 'engine'), { recursive: true });
     copyFileSync(LAUNCHER, join(markerApp, 'Veilfinch.exe'));
-    writeFileSync(join(markerApp, 'engine', 'firefox.exe'), 'fake engine');
+    writeFileSync(join(markerApp, 'engine', 'veilfinch-engine.exe'), 'fake engine');
     writeFileSync(join(markerApp, 'marker.txt'), 'old');
     writeFileSync(join(markerApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(markerApp, 'updates', 'pending.txt'), '9.9.9');
@@ -2667,10 +2720,10 @@ try {
     let pingCopied = false;
     const pingSrc = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
     if (existsSync(pingSrc)) {
-      copyFileSync(pingSrc, join(runEngine, 'firefox.exe'));
+      copyFileSync(pingSrc, join(runEngine, 'veilfinch-engine.exe'));
       pingCopied = true;
     } else {
-      writeFileSync(join(runEngine, 'firefox.exe'), 'fake engine');
+      writeFileSync(join(runEngine, 'veilfinch-engine.exe'), 'fake engine');
     }
     writeFileSync(join(runEngine, 'distribution', 'policies.template.json'), JSON.stringify({ policies: {} }));
     mkdirSync(join(runEngine, 'distribution', 'veilfinch', 'extensions'), { recursive: true });
@@ -2682,7 +2735,7 @@ try {
     writeFileSync(join(runProfile, 'extensions.json'), JSON.stringify({ addons: [] }));
     writeFileSync(join(runProfile, 'prefs.js'), 'user_pref("extensions.webextensions.uuids", "{\\"veilfinch-start@veilfinch.local\\":\\"11111111-1111-1111-1111-111111111111\\"}");\n');
     const fakeEngine = pingCopied
-      ? spawn(join(runEngine, 'firefox.exe'), ['-n', '20', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' })
+      ? spawn(join(runEngine, 'veilfinch-engine.exe'), ['-n', '20', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' })
       : null;
     await sleep(700);
     const rStartWhileRunning = await runLauncher(join(runApp, 'Veilfinch.exe'), ['--prepare-only'], { VEILFINCH_PROFILE_DIR: runProfile, VEILFINCH_NO_UPDATE_CHECK: '1', VEILFINCH_SHORTCUT_ROOT: join(updateWork, 'lnk-root') }, 40000);
@@ -2690,7 +2743,7 @@ try {
     await sleep(500);
     const startWhileRunning =
       rStartWhileRunning.status === 0 && readAt(runApp, 'marker.txt') === 'old' && readAt(runApp, 'updates/pending.txt') === '9.9.9' &&
-      existsSync(join(runApp, 'updates', 'pending.zip')) && !/applied 9\.9\.9/.test(readAt(runApp, 'updates/apply.log')) && existsSync(join(runApp, 'engine', 'firefox.exe'));
+      existsSync(join(runApp, 'updates', 'pending.zip')) && !/applied 9\.9\.9/.test(readAt(runApp, 'updates/apply.log')) && existsSync(join(runApp, 'engine', 'veilfinch-engine.exe'));
     const rAfterRun = await runLauncher(join(runApp, 'Veilfinch.exe'), ['--apply-update'], {}, 30000);
     check(
       'Updater: startup does not apply a pending update while a browser from this folder is running; it applies on the next start',
@@ -2740,7 +2793,7 @@ try {
       const value = await wd('POST', '/session', { capabilities: { alwaysMatch: {
         browserName: 'firefox',
         'moz:firefoxOptions': {
-          binary: join(liveApp, 'engine', 'firefox.exe'),
+          binary: join(liveApp, 'engine', 'veilfinch-engine.exe'),
           args: ['-headless', '-profile', liveProfile],
           env: { MOZ_HEADLESS: '1', MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', VEILFINCH_PROFILE_DIR: liveProfile, VEILFINCH_NO_UPDATE_CHECK: '1', VEILFINCH_SHORTCUT_ROOT: join(updateWork, 'lnk-root') },
         },
@@ -3656,6 +3709,9 @@ try {
     }
   }
   server.close();
+  for (const key of ['HKCU\\Software\\Mozilla\\Veilfinch\\TaskBarIDs', 'HKCU\\Software\\Mozilla\\Firefox\\TaskBarIDs']) {
+    try { spawnSync('reg', ['delete', key, '/v', join(STAGE, 'engine'), '/f'], { windowsHide: true, stdio: 'ignore' }); } catch {}
+  }
   for (const dir of [profileDir, updateWork]) {
     if (!dir) continue;
     try {

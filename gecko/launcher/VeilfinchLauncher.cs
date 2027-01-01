@@ -12,20 +12,21 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Veilfinch")]
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.15.0")]
-[assembly: AssemblyVersion("0.4.15.0")]
-[assembly: AssemblyInformationalVersion("0.4.15 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.16.0")]
+[assembly: AssemblyVersion("0.4.16.0")]
+[assembly: AssemblyInformationalVersion("0.4.16 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.15";
+        internal const string AppVersion = "0.4.16";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -37,9 +38,9 @@ namespace Veilfinch
         [STAThread]
         private static int Main(string[] args)
         {
-            // 0.4.15: give the launcher, its helpers and the engine it starts the stable
-            // Veilfinch taskbar identity, even when an update restart inherited the old
-            // Firefox engine group id from the previous process.
+            // Give the launcher, its helpers and the engine it starts the stable
+            // Veilfinch taskbar identity, even when an update restart inherited an old
+            // engine group id from the previous process.
             VeilfinchWindowBranding.SetProcessIdentity();
             // .NET Framework's HttpWebRequest defaults to old TLS versions, which
             // veilfinch.com (Cloudflare) and GitHub refuse. Enable TLS 1.2 and 1.3 first.
@@ -80,7 +81,12 @@ namespace Veilfinch
             DateTime startedAt = DateTime.UtcNow;
             string appDir = AppDomain.CurrentDomain.BaseDirectory;
             string engineDir = Path.Combine(appDir, "engine");
-            string engineExe = Path.Combine(engineDir, "firefox.exe");
+            // 0.4.16: the running browser is the Veilfinch-branded copy
+            // veilfinch-engine.exe (bird icon and Veilfinch version info). The original
+            // signed firefox.exe and its .sig file stay unmodified in engine\ for the
+            // Widevine VMP check (Netflix).
+            string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
+            if (!File.Exists(engineExe)) engineExe = Path.Combine(engineDir, "firefox.exe");
 
             // A previous self-update renamed the old launcher to Veilfinch.exe.old.
             CleanupOldLauncherFiles(appDir);
@@ -104,6 +110,10 @@ namespace Veilfinch
 
             // Remove files and shortcuts left by LibreWolf-branded builds.
             CleanupObsoleteBranding(appDir, engineDir);
+            // 0.4.16: put the taskbar jump list under the same Veilfinch.Browser id
+            // as the taskbar group, so right-click shows New tab, New window, New
+            // private window and recent pages again.
+            RegisterTaskbarIdentity(engineDir);
 
             // --prepare-only does the first-run setup (policies, hidden priming, theme,
             // user.js) and then returns without opening the browser. Used by verify-gecko.mjs.
@@ -111,7 +121,7 @@ namespace Veilfinch
 
             // A downloaded update is applied here, before the browser starts, but only
             // when no browser from this folder is running: copying over a running
-            // engine fails on locked files (xul.dll, firefox.exe) and leaves a
+            // engine fails on locked files (xul.dll, veilfinch-engine.exe) and leaves a
             // half-updated install. With a browser already open, the second launch just
             // forwards its window to that browser and the update waits for a restart.
             // An engine that is still starting or still closing has no visible window yet;
@@ -300,12 +310,15 @@ namespace Veilfinch
             string dirLower;
             try { dirLower = Path.GetFullPath(engineDir).TrimEnd('\\').ToLowerInvariant() + "\\"; }
             catch { return result; }
-            Process[] all;
-            // Stock Firefox engine: the process is firefox.exe. The path check below
-            // limits control to engines inside this app's own engine folder, so a
-            // separately installed Firefox that the user has open is never touched.
-            try { all = Process.GetProcessesByName("firefox"); }
-            catch { return result; }
+            // 0.4.16: the running browser is veilfinch-engine.exe. Also include
+            // firefox.exe from this folder for an update window or an older folder.
+            // The path check below limits control to engines inside this app's own
+            // engine folder, so a separately installed Firefox is never touched.
+            List<Process> all = new List<Process>();
+            foreach (string procName in new string[] { "veilfinch-engine", "firefox" })
+            {
+                try { all.AddRange(Process.GetProcessesByName(procName)); } catch { }
+            }
             foreach (Process p in all)
             {
                 bool mine = false;
@@ -396,10 +409,10 @@ namespace Veilfinch
             }
             try
             {
-                // 0.4.15: also stamp every engine window directly (taskbar group id,
+                // Also stamp every engine window directly (taskbar group id,
                 // relaunch name/command/icon and the bird window icon), so the taskbar
-                // never falls back to the Firefox logo or "Firefox" even if the
-                // in-window brand helper does not run.
+                // never falls back to an old engine logo or name even if the in-window
+                // brand helper does not run.
                 try { VeilfinchWindowBranding.Start(appDir, engineDir); } catch { }
                 string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
                 DateTime nextCheck = DateTime.UtcNow.AddHours(6);
@@ -579,14 +592,11 @@ namespace Veilfinch
             catch { }
             try
             {
-                // Older builds shipped the engine as librewolf.exe or veilfinch-engine.exe;
-                // the launcher now starts firefox.exe, so the old files are unused.
+                // Only the old LibreWolf-named executable is obsolete. Since 0.4.16
+                // veilfinch-engine.exe is the running browser, and the untouched signed
+                // firefox.exe stays in engine\ for the Widevine VMP check.
                 string oldExe = Path.Combine(engineDir, "librewolf.exe");
                 if (File.Exists(oldExe)) File.Delete(oldExe);
-                string oldVeilExe = Path.Combine(engineDir, "veilfinch-engine.exe");
-                if (File.Exists(oldVeilExe)) File.Delete(oldVeilExe);
-                string oldManifest = Path.Combine(engineDir, "veilfinch-engine.VisualElementsManifest.xml");
-                if (File.Exists(oldManifest)) File.Delete(oldManifest);
             }
             catch { }
             try { CleanupOldShortcuts(appDir); } catch { }
@@ -1388,6 +1398,32 @@ namespace Veilfinch
             }
         }
 
+        // 0.4.16: Firefox builds its jump-list id for
+        // Software\Mozilla\<app name>\TaskBarIDs\<engine folder>. Write Veilfinch.Browser
+        // there (under both possible app names) so the right-click jump list matches
+        // the Veilfinch taskbar group instead of an install hash.
+        private static void RegisterTaskbarIdentity(string engineDir)
+        {
+            // Tests set VEILFINCH_TASKBAR_REG=0 so fake temp folders do not write
+            // registry values on the developer PC.
+            if (Environment.GetEnvironmentVariable("VEILFINCH_TASKBAR_REG") == "0") return;
+            try
+            {
+                string enginePath = Path.GetFullPath(engineDir).TrimEnd('\\');
+                foreach (string appName in new string[] { "Veilfinch", "Firefox" })
+                {
+                    using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Mozilla\" + appName + @"\TaskBarIDs"))
+                    {
+                        if (key != null) key.SetValue(enginePath, VeilfinchWindowBranding.AppId, RegistryValueKind.String);
+                    }
+                }
+            }
+            catch
+            {
+                // Best effort: the launcher still sets window properties and icons.
+            }
+        }
+
         // Core engine files Windows locks while a browser from this folder runs. If one
         // of them cannot be opened for writing, an update must not start copying: a
         // failed copy would leave the install half old and half new.
@@ -1395,7 +1431,7 @@ namespace Veilfinch
         {
             lockedName = null;
             string engineDir = Path.Combine(appDir, "engine");
-            string[] names = { "firefox.exe", "xul.dll", "CoreMessagingXP.dll", "nss3.dll", "gkcodecs.dll", "mozavcodec.dll" };
+            string[] names = { "veilfinch-engine.exe", "firefox.exe", "xul.dll", "CoreMessagingXP.dll", "nss3.dll", "gkcodecs.dll", "mozavcodec.dll" };
             foreach (string name in names)
             {
                 string path = Path.Combine(engineDir, name);
@@ -2688,7 +2724,7 @@ namespace Veilfinch
         }
     }
 
-    // 0.4.15: keeps the Veilfinch identity on every engine window while the launcher
+    // 0.4.16: keeps the Veilfinch identity on every engine window while the launcher
     // runs. It is a safety net for the in-window veilfinch-brand.js helper and also
     // covers processes that inherited an old engine AppUserModelID during an update.
     internal static class VeilfinchWindowBranding
@@ -2803,19 +2839,22 @@ namespace Veilfinch
 
         private static bool IsEngineAlive(string engineRoot)
         {
-            try
+            foreach (string procName in new string[] { "veilfinch-engine", "firefox" })
             {
-                foreach (Process p in Process.GetProcessesByName("firefox"))
+                try
                 {
-                    try
+                    foreach (Process p in Process.GetProcessesByName(procName))
                     {
-                        if (p.MainModule.FileName.ToLowerInvariant().StartsWith(engineRoot, StringComparison.Ordinal)) return true;
+                        try
+                        {
+                            if (p.MainModule.FileName.ToLowerInvariant().StartsWith(engineRoot, StringComparison.Ordinal)) return true;
+                        }
+                        catch { }
+                        finally { try { p.Dispose(); } catch { } }
                     }
-                    catch { }
-                    finally { try { p.Dispose(); } catch { } }
                 }
+                catch { }
             }
-            catch { }
             return false;
         }
 

@@ -1,12 +1,15 @@
-# Builds Veilfinch 0.4.15 on the official Firefox ESR engine:
+# Builds Veilfinch 0.4.16 on the official Firefox ESR engine:
 #   - downloads the official Firefox ESR installer (verified SHA-256), the signed AMO
-#     add-on uBlock Origin, and the test dependencies used by scripts/verify-gecko.mjs
-#     (geckodriver + two CC0 sample videos)
+#     add-on uBlock Origin, rcedit (brands the engine copy) and the test dependencies
+#     used by scripts/verify-gecko.mjs (geckodriver + two CC0 sample videos)
 #   - assembles a Veilfinch folder with a branded launcher (updater + Restart to update),
 #     the unmodified Firefox ESR engine (keeps Mozilla VMP signatures for Widevine),
 #     Veilfinch prefs, a local start-page extension and policies
-#   - patches engine UI branding (icons, Settings / error-page / about text). The signed
-#     engine binaries and their .sig files are never edited, so VMP stays valid.
+#   - copies firefox.exe to veilfinch-engine.exe and brands the copy (bird icon,
+#     Veilfinch name and version info) with rcedit, so Windows Task Manager shows
+#     Veilfinch. The original signed firefox.exe and its .sig stay byte-identical for
+#     the Widevine VMP check (Netflix); the .sig files are never edited.
+#   - patches engine UI branding (icons, Settings / error-page / about text)
 #   - builds the single-file installer EXE (payload.zip + Veilfinch-Setup-<version>.exe)
 #     and the portable ZIP
 #
@@ -19,7 +22,7 @@
 
 param(
     [string]$EngineVersion = "153.9.0esr",
-    [string]$AppVersion = "0.4.15",
+    [string]$AppVersion = "0.4.16",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,
@@ -41,6 +44,8 @@ $firefoxSha = "7d63bd167a5bd61fb3a2b3ce2e49f56c6f56a1a28472bb4284d63bfbefa002c0"
 $ublockUrl = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
 $geckodriverVersion = "0.36.0"
 $geckodriverUrl = "https://github.com/mozilla/geckodriver/releases/download/v$geckodriverVersion/geckodriver-v$geckodriverVersion-win64.zip"
+$rceditVersion = "2.0.0"
+$rceditUrl = "https://github.com/electron/rcedit/releases/download/v$rceditVersion/rcedit-x64.exe"
 $mediaBase = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos"
 
 New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
@@ -62,6 +67,7 @@ $actualSha = (Get-FileHash $firefoxSetup -Algorithm SHA256).Hash.ToLowerInvarian
 if ($actualSha -ne $firefoxSha) { throw "Firefox ESR installer checksum mismatch: $actualSha" }
 Write-Host "Firefox ESR SHA-256 OK ($actualSha)"
 $ublockXpi = Get-Cached $ublockUrl "ublock-origin.xpi"
+$rcedit = Get-Cached $rceditUrl "rcedit-x64.exe"
 
 # Test dependencies for scripts/verify-gecko.mjs (not part of the distribution).
 $geckodriver = Join-Path $CacheDir "geckodriver.exe"
@@ -95,6 +101,26 @@ Move-Item $srcEngine $engine
 Write-Host "== 3/11 Brand the engine UI (files, app info, taskbar art; signed binaries unchanged)"
 Copy-Item (Join-Path $brand "favicon.ico") (Join-Path $engine "veilfinch.ico") -Force
 
+# 0.4.16: Windows Task Manager takes the process name and icon from the running
+# executable's resources. Copy the signed Mozilla firefox.exe to veilfinch-engine.exe
+# and stamp the copy with the Veilfinch bird icon, name and version info (rcedit).
+# The launcher runs the copy. The original firefox.exe and firefox.exe.sig stay
+# byte-identical in engine\ because Firefox's Widevine VMP check (Netflix) reads them.
+$brandedExe = Join-Path $engine "veilfinch-engine.exe"
+Copy-Item (Join-Path $engine "firefox.exe") $brandedExe -Force
+& $rcedit $brandedExe `
+    --set-icon (Join-Path $brand "favicon.ico") `
+    --set-file-version ("${AppVersion}.0") `
+    --set-product-version $AppVersion `
+    --set-version-string "CompanyName" "Veilfinch prototype" `
+    --set-version-string "FileDescription" "Veilfinch" `
+    --set-version-string "InternalName" "veilfinch-engine" `
+    --set-version-string "LegalCopyright" "Veilfinch prototype. Engine: Firefox ESR $EngineVersion by Mozilla, MPL-2.0." `
+    --set-version-string "OriginalFilename" "veilfinch-engine.exe" `
+    --set-version-string "ProductName" "Veilfinch" `
+    --set-version-string "Comments" "Veilfinch browser (Firefox ESR engine)"
+if ($LASTEXITCODE -ne 0) { throw "rcedit could not brand veilfinch-engine.exe." }
+
 # application.ini is what the launcher reads for the engine version; patch the name
 # fields for our profile store. Do not edit firefox.exe, xul.dll or plugin-container.exe:
 # their Mozilla VMP signatures (.sig files) are required for Netflix / Widevine.
@@ -124,6 +150,8 @@ foreach ($manifest in @("firefox.VisualElementsManifest.xml", "private_browsing.
         [IO.File]::WriteAllText($mp, $xml, (New-Object Text.UTF8Encoding($false)))
     }
 }
+# Windows looks for <exe name>.VisualElementsManifest.xml for Start tile art.
+Copy-Item (Join-Path $engine "firefox.VisualElementsManifest.xml") (Join-Path $engine "veilfinch-engine.VisualElementsManifest.xml") -Force
 Write-Host "== 4/11 Add Veilfinch preferences and extensions"
 # The hardened preference base comes from LibreWolf settings (saved as
 # gecko/overlay/veilfinch-base.cfg) and works as a Firefox autoconfig file.
@@ -193,7 +221,7 @@ New-Item -ItemType Directory -Path (Join-Path $app "Profiles\Default") -Force | 
 Write-Host "== 8/11 Clean up staging helpers"
 Remove-Item $unpack -Recurse -Force
 
-$exeSizeMb = [math]::Round((Get-Item (Join-Path $engine "firefox.exe")).Length / 1MB, 1)
+$exeSizeMb = [math]::Round((Get-Item $brandedExe).Length / 1MB, 1)
 $launcherSizeKb = [math]::Round((Get-Item (Join-Path $app "Veilfinch.exe")).Length / 1KB, 1)
 Write-Host "Staged at $app (engine exe $exeSizeMb MB, launcher $launcherSizeKb KB)"
 
@@ -215,7 +243,7 @@ if (-not $SkipZip) {
 }
 
 Write-Host "== 11/11 Build summary"
-Write-Host "App version $AppVersion, engine Firefox ESR $EngineVersion (VMP-signed, unmodified binaries)."
+Write-Host "App version $AppVersion, engine Firefox ESR $EngineVersion (signed Mozilla binaries unmodified; branded copy veilfinch-engine.exe)."
 if (Test-Path $setupOut) { Write-Host ("Installer: " + $setupOut + " (" + [math]::Round((Get-Item $setupOut).Length / 1MB, 1) + " MB)") }
 if (Test-Path $zipOut) { Write-Host ("Portable ZIP: " + $zipOut + " (" + [math]::Round((Get-Item $zipOut).Length / 1MB, 1) + " MB)") }
 if (Test-Path (Join-Path $StageRoot "payload.zip")) { Write-Host ("Update payload: " + (Join-Path $StageRoot "payload.zip")) }

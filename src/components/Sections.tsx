@@ -262,7 +262,8 @@ export function Features() {
                 switches the disk cache back on (500 MB) and saves the session once a minute
                 instead of every 15 seconds. That is tuning, not a new engine: in our small
                 benchmark startup was about equal to Firefox and page loads were slower. MP4,
-                WebM and YouTube play; Widevine DRM works in our encrypted-stream test.
+                WebM and YouTube play; Widevine DRM works, and Netflix plays with a real account
+                (maintainer report, 1 January 2027).
               </p>
 
               <div className="keys-demo" aria-hidden="true">
@@ -304,7 +305,7 @@ export function Features() {
         </Reveal>
         <p className="roadmap-line">
           <b>Roadmap:</b> code signing and an independent security audit
-          before version 1.0. Next: more DRM service tests and wider speed tests.
+          before version 1.0. Next: wider speed tests and DRM tests for more services.
         </p>
       </div>
     </section>
@@ -468,8 +469,8 @@ export function Compare() {
             </table>
           </div>
           <p className="table-note">
-            The Veilfinch column describes the 0.3 Firefox-engine prototype. Desktop defaults as
-            of December 2026. Private windows or add-ons change results for other browsers.
+            The Veilfinch column describes the 0.4 Firefox-engine prototype. Desktop defaults as
+            of January 2027. Private windows or add-ons change results for other browsers.
             Brave VPN prices from{' '}
             <a href="https://brave.com/premium/" target="_blank" rel="noreferrer">
               brave.com
@@ -541,6 +542,12 @@ const PRIVACY_CARDS = [
     title: 'Private leaves nothing',
     body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Add-ons you install yourself (for example a cookie-banner blocker) run in Private windows too, as in Firefox. To stop one in Private windows, open Add-ons and themes > the add-on > Run in Private Windows > Don\'t Allow.',
   },
+  {
+    number: '04',
+    icon: LockKeyhole,
+    title: 'Encryption and security',
+    body: 'HTTPS-Only mode and TLS in the official Firefox ESR 153 engine protect pages in transit, and DNS queries go to Quad9 over encrypted DNS (DNS-over-HTTPS) by default. Updates arrive over HTTPS and are checked with SHA-256. Your local profile is not encrypted by Veilfinch: anyone who can use your Windows account can read it, so use a strong Windows password and turn on BitLocker or Windows device encryption. The build is unsigned and has no independent audit yet.',
+  },
 ];
 
 const LIMITS = [
@@ -567,7 +574,7 @@ const LIMITS = [
   {
     icon: LockKeyhole,
     title: 'DRM streaming (Netflix and similar)',
-    body: 'Paid streaming needs Widevine DRM. In our test the engine downloaded Widevine and played an encrypted demo stream, but we did not test Netflix, Spotify or Disney+ with an account. Veilfinch uses the engine\'s Standard tracking protection settings (uBlock Origin blocks the filter lists), keeps site cookies and logins in normal windows, and turns Resist Fingerprinting off by default. Veilfinch 0.4.2 clears old netflix.com cookies, site data and cached files once after the update; sign in again and pick your profile. Netflix\'s help gives the same step for its \'Something\'s not quite right\' profile error, and Netflix changed its profile-switch path on 23 December 2026. We did not test Netflix with an account. Check your service before you rely on it. YouTube plays.',
+    body: 'Paid streaming needs Widevine DRM. Veilfinch uses the official Firefox ESR 153 engine with Mozilla\'s VMP signatures, and Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). Our automated checks cover the VMP signature files and the Widevine component, not a paid account. Other paid services such as Spotify or Disney+ were not tested with an account. Check your service before you rely on it. YouTube plays.',
   },
   {
     icon: Monitor,
@@ -654,7 +661,7 @@ export function PrivacyPromise() {
           </ul>
           <p className="limits-foot">
             <b>Before version 1.0:</b> code signing, deeper engine work of our own, wider speed
-            and DRM service tests and an independent security audit. The 0.3 prototype runs on the
+            and DRM service tests and an independent security audit. The 0.4.16 prototype runs on the
             Firefox ESR 153 engine (official Mozilla build), carries Veilfinch branding throughout and has had
             no audit yet.
           </p>
@@ -671,7 +678,7 @@ export function PrivacyPromise() {
 const FAQS = [
   {
     q: 'Can I use Veilfinch today?',
-    a: 'Yes. Download the 0.3 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. It is not a finished product: it is unsigned, paid streaming services were not tested with an account, and it has not had an independent security audit.',
+    a: 'Yes. Download the 0.4.16 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
   },
   {
     q: 'What is the difference between normal and Private windows?',
@@ -683,7 +690,7 @@ const FAQS = [
   },
   {
     q: 'Is it really better than Chrome or Firefox?',
-    a: 'In some ways, yes: uBlock Origin is on by default and runs in Private windows too, tracking protection uses the Standard category with uBlock Origin on, normal and Private modes are clearly separated, importing from Chrome, Edge and Firefox is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), paid streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
+    a: 'In some ways, yes: uBlock Origin is on by default and runs in Private windows too, tracking protection uses the Standard category with uBlock Origin on, normal and Private modes are clearly separated, importing from Chrome, Edge and Firefox is built in, there is no ad business, and Firefox add-ons still work. In other ways, not yet: in our small benchmark it started about as fast as Firefox but loaded test pages slower (it is the same engine with tuned settings), some other streaming services were not tested with an account, Chrome has a much larger extension library, and Chrome, Firefox and Brave have more years of security testing, cross-device sync and certified streaming. Version 1.0 has to earn the wider claim.',
   },
   {
     q: 'How do updates work?',
@@ -703,7 +710,7 @@ const FAQS = [
   },
   {
     q: 'Will YouTube, Netflix, my bank and extensions work?',
-    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. For paid streaming, Widevine DRM is on and worked in our test: the engine downloaded Widevine and played an encrypted demo stream (Shaka). Veilfinch uses the Standard tracking protection category with uBlock Origin on, adds no link cleaner (ClearURLs, which stripped Netflix\'s jbv episode and season link parameter, was removed in 0.3.8), keeps Referer as in Firefox, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox user agent. The engine\'s own list still removes common tracking tags such as utm_* from top-level links; it keeps jbv. We could not test Netflix, Spotify or Disney+ with an account. 0.4.2 clears old netflix.com cookies, site data and cached files once after the update, because Netflix\'s help says to clear them for its \'Something\'s not quite right\' profile error and Netflix changed its profile-switch path on 23 December 2026; sign in again after updating and pick your profile. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin is bundled). Chrome extensions do not run.'
+    a: 'YouTube plays: in our check a live YouTube video played in the built browser. Standard websites and sign-in, including banks, should work; test your must-use sites first. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027) on the VMP-signed Firefox ESR 153 engine. Our automated checks cover the VMP signature files, the Widevine component and an encrypted demo stream (Shaka), not a paid account; Spotify and Disney+ were not tested with an account. Veilfinch uses the Standard tracking protection category with uBlock Origin on, adds no link cleaner (ClearURLs, which stripped Netflix\'s jbv episode and season link parameter, was removed in 0.3.8), keeps Referer as in Firefox, keeps cookies and site logins in normal windows when the browser closes, and uses the standard Firefox 153 user agent. The engine\'s own list still removes common tracking tags such as utm_* from top-level links; it keeps jbv. Older builds cleared old netflix.com data once after an update (0.4.2 to 0.4.9); current builds keep your Netflix session. Firefox add-ons from addons.mozilla.org install as in Firefox (uBlock Origin is bundled). Chrome extensions do not run.'
   },
   {
     q: 'When will version 1.0 launch?',

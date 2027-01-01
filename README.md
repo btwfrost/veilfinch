@@ -19,14 +19,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.15) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.16) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `fea16876b2f351202142ffdf742c7d6130b2af24c92f0715f0c8b503d1159418` |
-| `Veilfinch-Portable.zip` | `f230ca0f2d8c9447f33d1fa31df4226efb59962b9da2143f0797e1428a97942b` |
-| `Veilfinch-Update.zip` | `0163505dfc6d95fbad4e6d5266c0cd455be125d12b2e9c6c7e84dc3c8058a160` |
+| `Veilfinch-Setup.exe` | `54ab0fe20da8a0999cb61d79bc53113e0ddbca1451240af36e8373062c216711` |
+| `Veilfinch-Portable.zip` | `7cc4b2102a6fc750c5c549fda90f654930458bc33b0a9f051315c200ae5dd4b1` |
+| `Veilfinch-Update.zip` | `0cecf74afdba86bf4bec601c9bef7a6723119531882b6852c6b200ab7460e88c` |
 
 ## Upgrade notes (read first)
 
@@ -55,8 +55,8 @@ these SHA-256 checksums:
   cached files **once per profile**, then writes a fixed mark (`Q7111`, never
   the app version) so later starts and updates keep the session. Sign in once
   after updating to 0.4.9. `netflix.com` stays a trusted site for uBlock
-  Origin. Real account sign-in, refresh and playback are still not tested here
-  (no account is used).
+  Origin. Netflix playback with a real account is confirmed working since the
+  0.4.11 engine switch (maintainer report, 1 January 2027).
 - **Firefox bookmarks import:** open **Settings > General > Import browser
   data**, choose **Firefox** and pick your Firefox profile. 0.4.5 fixes profile
   discovery for real Windows `profiles.ini` files. The wizard merges bookmarks,
@@ -80,6 +80,41 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.16
+
+- **Task Manager shows Veilfinch with the bird logo, no Firefox process.**
+  Windows Task Manager shows the process name and icon from the running
+  executable's own resources. The launcher now runs a branded copy,
+  `engine\veilfinch-engine.exe`, stamped with rcedit: Veilfinch bird icon,
+  FileDescription and ProductName `Veilfinch`, and Veilfinch version info.
+  The original Mozilla-signed `firefox.exe`, `plugin-container.exe`, `xul.dll`
+  and their `.sig` files stay byte-identical in `engine\` for the Widevine VMP
+  check (Netflix).
+- **Taskbar right-click menu restored.** Firefox builds its jump-list id from
+  `Software\Mozilla\<app name>\TaskBarIDs\<engine folder>`, which did not match
+  the `Veilfinch.Browser` taskbar group, so right-click showed no New tab, New
+  window, New private window or recent pages. The launcher now writes
+  `Veilfinch.Browser` to `HKCU\Software\Mozilla\Veilfinch\TaskBarIDs` and the
+  `Firefox` key fallback for the engine folder. The jump-list items still start
+  `Veilfinch.exe`, so they use the real profile.
+- **Netflix confirmed working.** Playback with a real account is confirmed
+  working (maintainer report, 1 January 2027) on the official Firefox ESR 153
+  engine with Mozilla's VMP signatures. Automated checks still cover the VMP
+  signature files and Widevine, not a paid account.
+- **Docs and site updated.** Terms of Use and Privacy Policy now cover security
+  and encryption: HTTPS-Only, TLS, Quad9 DNS-over-HTTPS, SHA-256 update checks,
+  no VPN, local profile not encrypted by Veilfinch, unsigned build and add-ons,
+  and BitLocker/device encryption advice. Both pages use the current copy, the
+  Firefox ESR 153 user agent, `veilfinch.cfg` and an Effective date of
+  1 January 2027. veilfinch.com no longer says 0.3 or that paid streaming was
+  not tested.
+- **Checks:** `scripts/verify-gecko.mjs` checks the branded `veilfinch-engine.exe`
+  (bird icon, Veilfinch FileDescription and version info), untouched signed
+  engine files with `.sig` files, the taskbar registry entry, both engine and
+  launcher update flows, and version 0.4.16. `verify-installer.mjs` checks the
+  new engine files in Setup; `verify-site.mjs` checks the new copy and legal
+  pages.
 
 ## What is new in 0.4.15
 
@@ -1285,7 +1320,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.15.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.16.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

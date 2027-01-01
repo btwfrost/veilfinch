@@ -89,7 +89,7 @@ try {
   mkdirSync(join(runTarget, 'engine'), { recursive: true });
   writeFileSync(join(runTarget, 'marker.txt'), 'old');
   const ping = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
-  const runningEngine = join(runTarget, 'engine', 'firefox.exe');
+  const runningEngine = join(runTarget, 'engine', 'veilfinch-engine.exe');
   copyFileSync(ping, runningEngine);
   const pingProc = spawn(runningEngine, ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' });
   await sleep(800);
@@ -128,7 +128,7 @@ try {
     Array.isArray(cleanPolicy.policies?.['3rdparty']?.Extensions?.['uBlock0@raymondhill.net']?.toAdd?.trustedSiteDirectives) &&
     cleanPolicy.policies['3rdparty'].Extensions['uBlock0@raymondhill.net'].toAdd.trustedSiteDirectives.includes('netflix.com') &&
     cleanPolicy.policies?.ExtensionSettings?.['uBlock0@raymondhill.net']?.private_browsing === true;
-  check('Setup clean install exits 0, extracts browser files, and writes the nested Netflix uBlock policy', cleanRun.status === 0 && existsSync(join(clean, 'Veilfinch.exe')) && existsSync(join(clean, 'engine', 'firefox.exe')) && cleanPolicyOk, `exit ${cleanRun.status}, policy=${Boolean(cleanPolicyOk)}`);
+  check('Setup clean install exits 0, extracts browser files (branded engine + signed engine files), and writes the nested Netflix uBlock policy', cleanRun.status === 0 && existsSync(join(clean, 'Veilfinch.exe')) && existsSync(join(clean, 'engine', 'veilfinch-engine.exe')) && existsSync(join(clean, 'engine', 'firefox.exe')) && existsSync(join(clean, 'engine', 'firefox.exe.sig')) && cleanPolicyOk, `exit ${cleanRun.status}, policy=${Boolean(cleanPolicyOk)}`);
 
   // Synthetic old 0.4.3 layout: old exe/engine/policy plus user Profiles and updates.
   const upgrade = join(WORK, 'upgrade-target');
@@ -137,6 +137,7 @@ try {
   mkdirSync(join(upgrade, 'updates'), { recursive: true });
   writeFileSync(join(upgrade, 'Veilfinch.exe'), 'old-launcher-0.4.3');
   writeFileSync(join(upgrade, 'engine', 'firefox.exe'), 'old-engine-0.4.3');
+  writeFileSync(join(upgrade, 'engine', 'veilfinch-engine.exe'), 'old-branded-engine-0.4.3');
   writeFileSync(join(upgrade, 'engine', 'xul.dll'), 'old-xul-0.4.3');
   writeFileSync(join(upgrade, 'engine', 'distribution', 'policies.json'), JSON.stringify({ policies: { DisableAppUpdate: true } }));
   writeFileSync(join(upgrade, 'Profiles', 'Default', 'prefs.js'), 'user_pref("browser.startup.homepage", "old");\n');
@@ -148,10 +149,12 @@ try {
   const upgradePolicyOk = Boolean(upgradePolicy?.policies?.['3rdparty']?.Extensions?.['uBlock0@raymondhill.net']?.toAdd?.trustedSiteDirectives?.includes('netflix.com'));
   const exeMatches = existsSync(join(upgrade, 'Veilfinch.exe')) && readFileSync(join(upgrade, 'Veilfinch.exe')).equals(readFileSync(join(clean, 'Veilfinch.exe')));
   const engineMatches = existsSync(join(upgrade, 'engine', 'firefox.exe')) && readFileSync(join(upgrade, 'engine', 'firefox.exe')).equals(readFileSync(join(clean, 'engine', 'firefox.exe')));
+  const brandedMatches = existsSync(join(upgrade, 'engine', 'veilfinch-engine.exe')) && readFileSync(join(upgrade, 'engine', 'veilfinch-engine.exe')).equals(readFileSync(join(clean, 'engine', 'veilfinch-engine.exe')));
+  const sigKept = existsSync(join(upgrade, 'engine', 'firefox.exe.sig')) && existsSync(join(clean, 'engine', 'firefox.exe.sig')) && readFileSync(join(upgrade, 'engine', 'firefox.exe.sig')).equals(readFileSync(join(clean, 'engine', 'firefox.exe.sig')));
   const xulMatches = existsSync(join(upgrade, 'engine', 'xul.dll')) && readFileSync(join(upgrade, 'engine', 'xul.dll')).equals(readFileSync(join(clean, 'engine', 'xul.dll')));
   const profileKept = readFileSync(join(upgrade, 'Profiles', 'Default', 'prefs.js'), 'utf8').includes('browser.startup.homepage') && readFileSync(join(upgrade, 'Profiles', 'Default', 'keep.txt'), 'utf8') === 'keep-profile';
   const updatesKept = readFileSync(join(upgrade, 'updates', 'status.txt'), 'utf8') === 'uptodate:0.4.3' && readFileSync(join(upgrade, 'updates', 'keep.txt'), 'utf8') === 'keep-updates';
-  check('Setup upgrade over a synthetic 0.4.3 folder exits 0, replaces engine/launcher and updates the policy', upgradeRun.status === 0 && exeMatches && engineMatches && xulMatches && upgradePolicyOk, `exit ${upgradeRun.status}, exe=${exeMatches}, engine=${engineMatches}, xul=${xulMatches}, policy=${upgradePolicyOk}`);
+  check('Setup upgrade over a synthetic 0.4.3 folder exits 0, replaces engine/launcher, adds the branded engine copy, keeps the signed files and updates the policy', upgradeRun.status === 0 && exeMatches && engineMatches && brandedMatches && sigKept && xulMatches && upgradePolicyOk, `exit ${upgradeRun.status}, exe=${exeMatches}, engine=${engineMatches}, branded=${brandedMatches}, sig=${sigKept}, xul=${xulMatches}, policy=${upgradePolicyOk}`);
   check('Setup upgrade keeps existing Profiles and updates untouched', profileKept && updatesKept, `profiles=${profileKept}, updates=${updatesKept}`);
 
   mkdirSync(join(clean, 'Profiles', 'Default'), { recursive: true });

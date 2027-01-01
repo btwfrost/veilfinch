@@ -1,13 +1,13 @@
-/* Veilfinch 0.4.14 - set the Veilfinch icon and taskbar identity on every window.
+/* Veilfinch 0.4.16 - set the Veilfinch icon and taskbar identity on every window.
  *
- * The engine is the unmodified, Mozilla VMP-signed firefox.exe for Netflix
- * Widevine, so its embedded executable icon stays the Firefox logo. On Windows
- * a browser window started from Veilfinch.exe had no window icon of its own,
- * and Windows showed the firefox.exe icon in the taskbar and the notification
- * area for the running Veilfinch window. Private windows also got Firefox's
- * separate private group id and private icon from the engine at startup. This
- * script gives every Veilfinch window, normal and Private, the Veilfinch bird
- * icon and one stable taskbar group id that matches the Veilfinch shortcuts.
+ * 0.4.16 runs the branded engine copy veilfinch-engine.exe (bird icon and
+ * Veilfinch version info), while the original Mozilla VMP-signed firefox.exe
+ * and its .sig stay unmodified in engine\ for the Netflix Widevine check.
+ * Windows still gives a browser window no icon of its own in some cases, and
+ * Private windows got Firefox's separate private group id from the engine at
+ * startup. This script gives every Veilfinch window, normal and Private, the
+ * Veilfinch bird icon and one stable taskbar group id that matches the
+ * Veilfinch shortcuts.
  */
 (function () {
   if (window.__veilfinchBrandIcon) {

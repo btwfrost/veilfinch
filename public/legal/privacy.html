@@ -34,7 +34,7 @@
       <header>
         <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
         <h1>Privacy Policy</h1>
-        <p class="meta">Effective 31 December 2026 · Covers the Veilfinch prototype (Windows) and veilfinch.com</p>
+        <p class="meta">Effective 1 January 2027 · Covers the Veilfinch prototype (Windows) and veilfinch.com</p>
         <nav class="links">
           <a href="/">Home</a>
           <a href="/legal/terms.html">Terms of Use</a>
@@ -46,7 +46,7 @@
       <div class="notice">
         <b>Plain-language notice, not legal advice.</b> This policy is a template for a free
         early prototype with no company, no accounts and no analytics. It describes what the
-        0.3 build actually does. It is not legal advice and does not by itself make the project
+        current 0.4 prototype actually does. It is not legal advice and does not by itself make the project
         compliant with every privacy law (for example GDPR or CCPA). Have a qualified lawyer
         review it before any commercial launch.
       </div>
@@ -72,11 +72,11 @@
 
       <h2>3. What leaves your PC when you use the browser</h2>
       <ul>
-        <li><b>Websites you visit</b> receive your IP address, the usual request data and anything you type. Veilfinch does not hide your IP address and includes no VPN or relay. The browser sends the standard Firefox 162 user agent (no extra Veilfinch token), and its built-in fingerprinting protection sends a common, non-unique set of browser characteristics (Resist Fingerprinting is off by default so sign-ins on streaming sites are not rejected). Private windows also send the Global Privacy Control opt-out header (<code>Sec-GPC: 1</code>), as Firefox 162 does; normal windows do not. The toolbar button <b>Forget this site</b> clears cookies, site storage and cache for the active site only, on your PC; it sends nothing. In a Private window it clears that window's cookies at once; private-window site storage clears when the window closes.</li>
+        <li><b>Websites you visit</b> receive your IP address, the usual request data and anything you type. Veilfinch does not hide your IP address and includes no VPN or relay. The browser sends the standard Firefox ESR 153 user agent (no extra Veilfinch token), and its built-in fingerprinting protection sends a common, non-unique set of browser characteristics (Resist Fingerprinting is off by default so sign-ins on streaming sites are not rejected). Private windows also send the Global Privacy Control opt-out header (<code>Sec-GPC: 1</code>), as Firefox does; normal windows do not. The toolbar button <b>Forget this site</b> clears cookies, site storage and cache for the active site only, on your PC; it sends nothing. In a Private window it clears that window's cookies at once; private-window site storage clears when the window closes.</li>
         <li><b>DNS:</b> the engine uses DNS-over-HTTPS to Quad9 (<code>dns.quad9.net</code>) with system fallback. You can change or disable it in Settings.</li>
         <li><b>Search:</b> the start page and address bar use DuckDuckGo. In normal windows, search suggestions send what you type to DuckDuckGo as you type; you can turn suggestions off. In Private windows suggestions are off. DuckDuckGo's own privacy policy applies.</li>
-        <li><b>Update check:</b> when Veilfinch starts, and again every 6 hours while it stays open, a small helper process (<code>Veilfinch.exe --download-update</code>) requests <code>https://veilfinch.com/updates/stable.json</code> and, when a newer version exists, downloads it from GitHub. The same check runs when you choose <b>Check for Updates…</b> in the Help menu, the application menu or Settings &gt; About Veilfinch. The helper may keep running after you close the browser until the download finishes; the next start, or <b>Restart to Update</b>, installs it. The request includes your IP address and a <code>Veilfinch-Updater/0.4.15</code> user agent. It contains no browsing data or identifier. You can block the address to stop checks.</li>
-        <li><b>Netflix data:</b> 0.4.9 clears <code>netflix.com</code> cookies, site storage, service worker and cached files one time on your PC, once per profile, to repair Netflix error Q7111 (the error happens when data stored on the device is broken). The HTTP cache step clears all sites because the browser cannot clear it for one site only. The one-time mark is fixed, not tied to the app version, so later updates never clear Netflix data again and the session stays. To clear Netflix data by hand, use <b>Forget this site</b> or Settings &gt; Privacy &amp; Security; this happens on your PC only and nothing is sent anywhere.</li>
+        <li><b>Update check:</b> when Veilfinch starts, and again every 6 hours while it stays open, a small helper process (<code>Veilfinch.exe --download-update</code>) requests <code>https://veilfinch.com/updates/stable.json</code> and, when a newer version exists, downloads it from GitHub. The same check runs when you choose <b>Check for Updates…</b> in the Help menu, the application menu or Settings &gt; About Veilfinch. The helper may keep running after you close the browser until the download finishes; the next start, or <b>Restart to Update</b>, installs it. The request includes your IP address and a <code>Veilfinch-Updater/0.4.16</code> user agent. It contains no browsing data or identifier. You can block the address to stop checks.</li>
+        <li><b>Netflix data:</b> the one-time reset added in 0.4.9 cleared <code>netflix.com</code> cookies, site storage, service worker and cached files once per profile on your PC, to repair Netflix error Q7111 (the error happens when data stored on the device is broken). Its mark is fixed, not tied to the app version, so later updates never clear Netflix data again and the session stays. Netflix playback with a real account is confirmed working since the 0.4.11 engine switch (maintainer report, 1 January 2027). To clear Netflix data by hand, use <b>Forget this site</b> or Settings &gt; Privacy &amp; Security; this happens on your PC only and nothing is sent anywhere.</li>
         <li><b>Add-ons:</b> uBlock Origin downloads filter lists from its usual sources; Veilfinch Start is bundled. Other add-ons you install act under their own policies.</li>
         <li><b>Not sent:</b> Veilfinch adds no analytics, no crash reporting, no account and no usage tracking. Mozilla telemetry, studies, Firefox Accounts and Sync are off, telemetry is disabled by policy, and Mozilla Safe Browsing address lookups are off (so page addresses are not sent to Google for phishing checks). Mozilla breach-alert lookups for saved logins are off.</li>
       </ul>
@@ -110,13 +110,31 @@
         minimum age in your country). It does not knowingly collect personal data from anyone.
       </p>
 
-      <h2>7. Security and retention</h2>
+      <h2>7. Security, encryption and retention</h2>
       <p>
-        The build is unsigned and has not had an independent security audit. Local data is
-        protected only by your Windows user account and, for passwords, the engine's built-in
-        password store. Keep your Windows account protected and consider a dedicated password
-        manager for important accounts. Data stays on your PC until you delete it; website and
-        download host logs are kept under Cloudflare's and GitHub's policies.
+        <b>In transit:</b> Veilfinch turns on HTTPS-Only mode by default and uses the official
+        Firefox ESR 153 engine's TLS stack (TLS 1.2 and 1.3, HTTP/3, strict certificate pinning,
+        no auto-trusted enterprise roots, CRLite and OCSP stapling). DNS queries go to Quad9 over
+        encrypted DNS (DNS-over-HTTPS) by default, with system fallback; you can change or
+        disable it in Settings. Veilfinch includes no VPN or relay, so it does not hide your IP
+        address or your traffic from websites, your internet provider or your network.
+      </p>
+      <p>
+        <b>On your PC:</b> Veilfinch does not encrypt your profile folder. History, cookies,
+        bookmarks and other profile data are readable by anyone who can use your Windows account
+        or open the folder. Saved passwords are stored in <code>logins.db</code> / <code>key4.db</code>
+        and protected only by the engine's built-in password store and your Windows account. Use
+        a strong Windows sign-in and turn on BitLocker or Windows device encryption if your PC
+        can be lost or shared, and consider a dedicated password manager for important accounts.
+      </p>
+      <p>
+        <b>Updates and add-ons:</b> update checks and downloads use HTTPS, and Veilfinch verifies
+        the SHA-256 checksum of each update before it is applied. The build is not code-signed and
+        has not had an independent security audit, and unsigned add-ons are allowed; install add-ons
+        only from sources you trust. Private windows keep no local history, cookies or site data
+        after they close, but they do not hide your IP address or your traffic from the network.
+        Data stays on your PC until you delete it; website and download host logs are kept under
+        Cloudflare's and GitHub's policies.
       </p>
 
       <h2>8. Changes</h2>
@@ -127,7 +145,7 @@
       </p>
 
       <footer>
-        Veilfinch 0.4 prototype · 1 January 2027 · Plain-language template, not legal advice.
+        Veilfinch 0.4.16 prototype · 1 January 2027 · Plain-language template, not legal advice.
         Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>

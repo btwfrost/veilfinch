@@ -46,6 +46,18 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-16">
+        <h2>0.4.16</h2>
+        <p class="meta">1 January 2027 · Veilfinch name and bird logo in Task Manager, taskbar right-click menu restored, Netflix confirmed working in docs and site, security wording added</p>
+        <ul>
+          <li><b>Task Manager shows Veilfinch with the bird logo, no Firefox process:</b> Windows Task Manager takes the process name and icon from the running executable's own resources. The launcher now runs a branded copy, <code>veilfinch-engine.exe</code>, stamped with the Veilfinch bird icon, the name Veilfinch and Veilfinch version info. The original Mozilla-signed <code>firefox.exe</code>, <code>plugin-container.exe</code>, <code>xul.dll</code> and their <code>.sig</code> files stay byte-identical in the engine folder, because Firefox's Widevine VMP check (Netflix) reads them.</li>
+          <li><b>Taskbar right-click menu is back:</b> the jump list (New tab, New window, New private window and recent pages) used a different taskbar id from the Veilfinch taskbar group, so the right-click menu disappeared. The launcher now writes <code>Veilfinch.Browser</code> to <code>HKCU\Software\Mozilla\Veilfinch\TaskBarIDs</code> (and the Firefox key fallback) for the engine folder, and the jump-list items still start <code>Veilfinch.exe</code> so they use the real profile.</li>
+          <li><b>Netflix:</b> playback with a real account is confirmed working (maintainer report, 1 January 2027) on the official Firefox ESR 153 engine with Mozilla's VMP signatures. Our automated checks cover the VMP signature files and Widevine, not a paid account.</li>
+          <li><b>Docs and site:</b> Netflix is now described as working instead of untested. Terms of Use and Privacy Policy now cover security and encryption (HTTPS-Only, TLS, Quad9 DNS-over-HTTPS, SHA-256 updates, no VPN, local profile not encrypted by Veilfinch, unsigned build and add-ons), use the current 0.4.16 copy, the Firefox ESR 153 user agent and the <code>veilfinch.cfg</code> filename, and carry an Effective date of 1 January 2027. veilfinch.com no longer says 0.3 or that paid streaming was not tested.</li>
+          <li><b>Checks:</b> the build is checked for the branded <code>veilfinch-engine.exe</code> (bird icon, Veilfinch name and version info), untouched signed engine files with <code>.sig</code> files, the taskbar registry entry, both engine and launcher update flows, the installer, the updater library and the site pages.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-15">
         <h2>0.4.15</h2>
         <p class="meta">1 January 2027 · Themed address bar, Veilfinch bird in Private windows, taskbar identity kept after updates</p>
@@ -267,7 +279,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.15 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.16 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>
