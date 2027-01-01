@@ -41,9 +41,14 @@
     if (!tab) return;
     // Open the real page first. If the browser refuses, the helper tab stays and
     // shows its manual hint text.
+    // Firefox ESR 153 opens about:preferences#home with the pane still hidden until
+    // the category changes once. For the Home pane open General first, then switch
+    // the hash to #home after the page has loaded (same result as clicking Home in
+    // the sidebar, which shows the Default browser control).
     let opened = null;
+    const startPane = pane === "home" ? "general" : pane;
     try {
-      opened = gb.addTab("about:preferences#" + pane, {
+      opened = gb.addTab("about:preferences#" + startPane, {
         triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
       });
     } catch (e) {
@@ -53,6 +58,33 @@
     try {
       gb.removeTab(tab);
     } catch (e) {}
+    if (pane === "home") {
+      let tries = 0;
+      const timer = setInterval(() => {
+        tries++;
+        let doc = null;
+        try {
+          doc = opened.linkedBrowser && opened.linkedBrowser.contentDocument;
+        } catch (e) {
+          doc = null;
+        }
+        if (doc && doc.location && doc.getElementById("categories") && doc.readyState === "complete") {
+          clearInterval(timer);
+          // about:preferences takes about a second to finish its pane setup on a
+          // fresh profile. Changing the URL earlier sets the hash but leaves the
+          // old pane visible, so wait a little longer before switching to Home.
+          setTimeout(() => {
+            try {
+              opened.linkedBrowser.loadURI(Services.io.newURI("about:preferences#home"), {
+                triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+              });
+            } catch (e) {}
+          }, 1800);
+        } else if (tries >= 100) {
+          clearInterval(timer);
+        }
+      }, 150);
+    }
   }
 
   function init() {

@@ -46,6 +46,17 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-11">
+        <h2>0.4.11</h2>
+        <p class="meta">1 January 2027 · Netflix playback fixed: official Firefox ESR engine with valid Widevine VMP signatures</p>
+        <ul>
+          <li><b>Netflix playback:</b> Netflix on Windows requires Widevine VMP-signed browser binaries. 0.4.10 was built from LibreWolf files, which have no VMP signature, so Netflix refused the Widevine license and showed <i>Your Netflix session has expired</i> (error F7111-1957-205064) even after sign-out, sign-in and in Private windows. Veilfinch now uses the official Firefox ESR 153.9.0 engine, which includes Mozilla's VMP signatures. The signed binaries (<code>firefox.exe</code>, <code>plugin-container.exe</code>, <code>xul.dll</code>) and their <code>.sig</code> files are not renamed or modified.</li>
+          <li><b>Why sign-out did not help:</b> the error came from the browser binary being refused by the license server, not from a stale Netflix session. Signing out, signing in again or using a Private window could not change that. Other open-source browsers work when they are built from VMP-signed Firefox binaries or have their own VMP signing; LibreWolf builds are not VMP-signed.</li>
+          <li><b>Branding and features stay:</b> Veilfinch window and start page, uBlock Origin, privacy defaults, launcher, installer and Restart to update. Some internal engine labels still say Firefox because the signed binary is unmodified.</li>
+          <li><b>Not tested here:</b> real Netflix playback with a paid account. Checks cover the VMP signature files, Widevine EME/CDM startup and the full-screen API; Netflix full-screen is not tested without an account.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-10">
         <h2>0.4.10</h2>
         <p class="meta">31 December 2026 · Start page loads again after Restart to update</p>

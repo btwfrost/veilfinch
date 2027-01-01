@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.10.0")]
-[assembly: AssemblyVersion("0.4.10.0")]
-[assembly: AssemblyInformationalVersion("0.4.10 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.11.0")]
+[assembly: AssemblyVersion("0.4.11.0")]
+[assembly: AssemblyInformationalVersion("0.4.11 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.10";
+        internal const string AppVersion = "0.4.11";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -75,7 +75,7 @@ namespace Veilfinch
             DateTime startedAt = DateTime.UtcNow;
             string appDir = AppDomain.CurrentDomain.BaseDirectory;
             string engineDir = Path.Combine(appDir, "engine");
-            string engineExe = Path.Combine(engineDir, "veilfinch-engine.exe");
+            string engineExe = Path.Combine(engineDir, "firefox.exe");
 
             // A previous self-update renamed the old launcher to Veilfinch.exe.old.
             CleanupOldLauncherFiles(appDir);
@@ -106,7 +106,7 @@ namespace Veilfinch
 
             // A downloaded update is applied here, before the browser starts, but only
             // when no browser from this folder is running: copying over a running
-            // engine fails on locked files (xul.dll, veilfinch-engine.exe) and leaves a
+            // engine fails on locked files (xul.dll, firefox.exe) and leaves a
             // half-updated install. With a browser already open, the second launch just
             // forwards its window to that browser and the update waits for a restart.
             // An engine that is still starting or still closing has no visible window yet;
@@ -149,7 +149,7 @@ namespace Veilfinch
             // build dropped: remove the old ClearURLs XPI from the engine folder.
             RemoveObsoleteBundledFiles(engineDir);
             WritePolicies(engineDir);
-            // 0.4.8: a launch of veilfinch-engine.exe without -profile (taskbar jump list,
+            // 0.4.8: a launch of the engine without -profile (taskbar jump list,
             // direct start) must open this same profile, not a second empty one.
             SyncDefaultProfileStore(appDir, profileDir);
 
@@ -281,7 +281,10 @@ namespace Veilfinch
             try { dirLower = Path.GetFullPath(engineDir).TrimEnd('\\').ToLowerInvariant() + "\\"; }
             catch { return result; }
             Process[] all;
-            try { all = Process.GetProcessesByName("veilfinch-engine"); }
+            // Stock Firefox ESR engine: the process is firefox.exe. The path check below
+            // limits control to engines inside this app's own engine folder, so a
+            // separately installed Firefox that the user has open is never touched.
+            try { all = Process.GetProcessesByName("firefox"); }
             catch { return result; }
             foreach (Process p in all)
             {
@@ -551,10 +554,14 @@ namespace Veilfinch
             catch { }
             try
             {
-                // Older builds shipped the engine as librewolf.exe; the launcher now starts
-                // veilfinch-engine.exe, so the old file is unused.
+                // Older builds shipped the engine as librewolf.exe or veilfinch-engine.exe;
+                // the launcher now starts firefox.exe, so the old files are unused.
                 string oldExe = Path.Combine(engineDir, "librewolf.exe");
                 if (File.Exists(oldExe)) File.Delete(oldExe);
+                string oldVeilExe = Path.Combine(engineDir, "veilfinch-engine.exe");
+                if (File.Exists(oldVeilExe)) File.Delete(oldVeilExe);
+                string oldManifest = Path.Combine(engineDir, "veilfinch-engine.VisualElementsManifest.xml");
+                if (File.Exists(oldManifest)) File.Delete(oldManifest);
             }
             catch { }
             try { CleanupOldShortcuts(appDir); } catch { }
@@ -1360,7 +1367,7 @@ namespace Veilfinch
         {
             lockedName = null;
             string engineDir = Path.Combine(appDir, "engine");
-            string[] names = { "veilfinch-engine.exe", "xul.dll", "CoreMessagingXP.dll", "nss3.dll", "gkcodecs.dll", "mozavcodec.dll" };
+            string[] names = { "firefox.exe", "xul.dll", "CoreMessagingXP.dll", "nss3.dll", "gkcodecs.dll", "mozavcodec.dll" };
             foreach (string name in names)
             {
                 string path = Path.Combine(engineDir, name);
@@ -1632,7 +1639,7 @@ namespace Veilfinch
         // Every Veilfinch window must use one profile. The launcher always passes
         // "-profile <appDir>\Profiles\Default", but the engine also has its own default
         // profile store in %APPDATA%\veilfinch (LibreWolf's application.ini Profile name).
-        // A launch of veilfinch-engine.exe without -profile - the taskbar jump list in
+        // A launch of the engine without -profile - the taskbar jump list in
         // 0.4.7 and older, a shortcut to the engine, a command line - used that store
         // and opened a second profile with no bookmarks, logins or add-ons, which looks
         // like a fresh browser. Point the default store at the real profile: the engine
@@ -1858,7 +1865,7 @@ namespace Veilfinch
             }
         }
 
-        // Reads the Gecko version from engine/application.ini (for example 162.0.1).
+        // Reads the Gecko version from engine/application.ini (for example 153.9.0).
         private static string ReadEngineVersion(string engineDir)
         {
             try
@@ -1876,18 +1883,19 @@ namespace Veilfinch
 
         // Browser name shown by websites comes from the user agent. Veilfinch sends the
         // standard Firefox user agent (no extra product token), so streaming services and
-        // sign-in pages treat it exactly like Firefox 162:
-        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0
-        // The Veilfinch name is still used in the window title, taskbar/Start pin, About
-        // window and the application name.
+        // sign-in pages treat it exactly like Firefox ESR 153:
+        //   Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0
+        // In Firefox user agents rv is always major.0, also for ESR point releases
+        // such as 153.9.0. The Veilfinch name is still used in the window title,
+        // taskbar/Start pin and About window.
         private static string BuildUserAgent(string engineDir)
         {
             string engineVersion = ReadEngineVersion(engineDir);
-            string rv = "162.0";
+            string rv = "153.0";
             if (!string.IsNullOrEmpty(engineVersion))
             {
                 string[] parts = engineVersion.Split('.');
-                if (parts.Length >= 2) rv = parts[0] + "." + parts[1];
+                if (parts.Length >= 1 && parts[0].Length > 0) rv = parts[0] + ".0";
             }
             return "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:" + rv + ") Gecko/20100101 Firefox/" + rv;
         }

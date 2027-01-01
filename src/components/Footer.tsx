@@ -99,7 +99,7 @@ export function Footer() {
         <div className="footer-bottom">
           <span>© 2026 Veilfinch. Free prototype, not a public release.</span>
           <span>
-            Windows 10 &amp; 11 · Engine: Firefox 162 via LibreWolf (MPL-2.0) · Code: MIT · One
+            Windows 10 &amp; 11 · Engine: Firefox ESR 153 (Mozilla, MPL-2.0) · Code: MIT · One
             finch, two veils, zero watchers.
           </span>
         </div>

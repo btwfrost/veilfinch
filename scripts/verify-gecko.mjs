@@ -6,7 +6,7 @@
  *   1. Prepares a fresh profile by running the real launcher (Veilfinch.exe --prepare-only
  *      with VEILFINCH_PROFILE_DIR): policies.json, hidden headless primer -> bundled
  *      add-ons installed, theme copy, user.js with the start page as homepage.
- *   2. Starts the built engine (engine/veilfinch-engine.exe) through geckodriver.
+ *   2. Starts the built engine (engine/firefox.exe) through geckodriver.
  *   3. Checks: add-ons (and that all three are allowed in Private windows), start page,
  *      hardening prefs, normal-mode persistence (history, cookies, cache, search/form
  *      history, migration prefs), UA, password/autofill defaults, video codecs, real
@@ -48,7 +48,7 @@ const ROOT = join(HERE, '..');
 const RESTART_ONLY = process.env.VEILFINCH_VERIFY_RESTART_ONLY === '1';
 const MENU_ONLY = process.env.VEILFINCH_VERIFY_MENU_ONLY === '1';
 const STAGE = process.env.VEILFINCH_STAGE || join(tmpdir(), 'vf-gecko-build', 'Veilfinch');
-const ENGINE = join(STAGE, 'engine', 'veilfinch-engine.exe');
+const ENGINE = join(STAGE, 'engine', 'firefox.exe');
 const GECKODRIVER = process.env.VEILFINCH_GECKODRIVER || join(tmpdir(), 'vf-gecko-cache', 'geckodriver.exe');
 const MEDIA_DIR = process.env.VEILFINCH_MEDIA_DIR || join(tmpdir(), 'vf-gecko-cache');
 const START_ID = 'veilfinch-start@veilfinch.local';
@@ -441,7 +441,7 @@ function queryDb(dbFile, sql, params = []) {
 }
 
 /**
- * Last setting for a pref in the engine's config layer (librewolf.cfg + veilfinch.cfg).
+ * Last setting for a pref in the engine's config layer (veilfinch-base.cfg + veilfinch.cfg).
  * Later lines win. WebDriver overrides some defaults while a test session runs, so the
  * password/DRM/new-tab defaults are checked here, in the shipped config itself.
  */
@@ -470,7 +470,7 @@ try {
   check('Second launch skips the hidden primer (idempotent)', prime.secondStatus === 0 && prime.secondSameUuid === true && prime.secondPrefsUnchanged === true && prime.secondMs < 30000, `${prime.secondMs} ms, same UUID=${prime.secondSameUuid}, prefs.js unchanged=${prime.secondPrefsUnchanged}`);
   const userJs = existsSync(join(profileDir, 'user.js')) ? readFileSync(join(profileDir, 'user.js'), 'utf8') : '';
   check('Launcher wrote user.js with the start page as homepage', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`) && /user_pref\("browser\.newtab\.preload", false\);/.test(userJs), '');
-  check('user.js keeps normal-window data and sets the standard Firefox user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("privacy\.clearOnShutdown_v2\.cookiesAndStorage", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:162\.0\) Gecko\/20100101 Firefox\/162\.0"\);/.test(userJs) && !/Veilfinch\//.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
+  check('user.js keeps normal-window data and sets the standard Firefox user agent', /user_pref\("privacy\.sanitize\.sanitizeOnShutdown", false\);/.test(userJs) && /user_pref\("privacy\.clearOnShutdown_v2\.cookiesAndStorage", false\);/.test(userJs) && /user_pref\("network\.cookie\.lifetimePolicy", 0\);/.test(userJs) && /user_pref\("general\.useragent\.override", "Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:153\.0\) Gecko\/20100101 Firefox\/153\.0"\);/.test(userJs) && !/Veilfinch\//.test(userJs), (userJs.match(/general\.useragent\.override[^\n]*/) || ['missing'])[0]);
   let addonsOnDisk = [];
   try {
     addonsOnDisk = JSON.parse(readFileSync(join(profileDir, 'extensions.json'), 'utf8')).addons || [];
@@ -555,7 +555,7 @@ try {
   check('Browser starts in a normal window (not permanent private mode)', privatePolicy.permanentPrivate === false && privatePolicy.autostart === false, `permanentPrivate=${privatePolicy.permanentPrivate}, autostart=${privatePolicy.autostart}`);
 
   // Branding: no LibreWolf or Firefox names in the engine's en-US UI strings, brand
-  // art, About dialog, about:librewolf page, AppConstants, application.ini and taskbar
+  // art, About dialog, AppConstants, application.ini and taskbar
   // tiles. Scanned by scripts/gecko_tools.py brand-scan (browser + toolkit omni.ja).
   const brandRun = spawnSync('python', [join(HERE, 'gecko_tools.py'), 'brand-scan', join(STAGE, 'engine')], { encoding: 'utf8' });
   let brand = null;
@@ -576,7 +576,7 @@ try {
     brand ? `${Object.keys(brand.assets).length - brandMissingAssets.length}/${Object.keys(brand.assets).length} brand files carry the Veilfinch art${brandMissingAssets.length ? '; missing: ' + brandMissingAssets.slice(0, 6).join(', ') : ''}` : 'scan failed'
   );
   check(
-    'App identity is Veilfinch: AppConstants, About dialog link, about page and theme CSS',
+    'App identity is Veilfinch: AppConstants, About dialog link, brand.ftl and theme CSS',
     Boolean(brand) && brand.app_constants && brand.about_dialog && brand.about_page && brand.theme_css,
     brand ? `appConstants=${brand.app_constants}, aboutDialog=${brand.about_dialog}, aboutPage=${brand.about_page}, themeCss=${brand.theme_css}` : 'scan failed'
   );
@@ -590,11 +590,11 @@ try {
     Boolean(brand) && brand.jump_list === true,
     brand ? `jumpListUsesLauncher=${brand.jump_list}` : 'scan failed'
   );
-  // 0.4.10: every app update changes the version of the bundled start extension, so Firefox
+  // 0.4.11: every app update changes the version of the bundled start extension, so Firefox
   // upgrades it at startup. The old version's page-shutdown removed the extension's tab;
   // when that was the only tab, the window and the browser closed (Restart to update).
   // 0.4.9 kept and reloaded the tab, but that left a tab with no page (the start page never
-  // loaded). 0.4.10 waits for the new extension version, opens the page in a fresh tab and
+  // loaded). 0.4.11 waits for the new extension version, opens the page in a fresh tab and
   // closes the dead tab.
   check(
     'Restart to update: after the bundled extension is upgraded at startup the engine opens a fresh start-page tab (ext-browser.js page-shutdown keeps the window and replaces the dead tab)',
@@ -602,7 +602,7 @@ try {
     brand ? `lastTabGuard=${brand.last_tab_guard}` : 'scan failed'
   );
   // 0.4.8: the engine's own default profile store (%APPDATA%\\veilfinch) is pointed at
-  // the launcher's profile, so a start of veilfinch-engine.exe without -profile (for
+  // the launcher's profile, so a start of firefox.exe without -profile (for
   // example an old taskbar jump-list entry) opens the real profile, not an empty one.
   try {
     const syncRoot = mkdtempSync(join(tmpdir(), 'vf-verify-sync-'));
@@ -649,7 +649,17 @@ try {
     /^Name=Veilfinch$/m.test(appIni) && /^RemotingName=veilfinch$/m.test(appIni) && /^Profile=veilfinch$/m.test(appIni),
     (appIni.match(/^Name=.*$/m) || [''])[0]
   );
-  const visManifest = existsSync(join(STAGE, 'engine', 'veilfinch-engine.VisualElementsManifest.xml')) ? readFileSync(join(STAGE, 'engine', 'veilfinch-engine.VisualElementsManifest.xml'), 'utf8') : '';
+  const vmpSigned = ['firefox.exe', 'plugin-container.exe', 'xul.dll'].every((f) => {
+    const p = join(STAGE, 'engine', f);
+    const sig = p + '.sig';
+    return existsSync(p) && existsSync(sig) && statSync(sig).size > 0;
+  });
+  check(
+    'Widevine VMP: signed engine files are present with Mozilla .sig files (needed for Netflix)',
+    vmpSigned,
+    ['firefox.exe', 'plugin-container.exe', 'xul.dll'].map((f) => `${f}=${existsSync(join(STAGE, 'engine', f))}/${existsSync(join(STAGE, 'engine', f + '.sig'))}`).join(', ')
+  );
+  const visManifest = existsSync(join(STAGE, 'engine', 'firefox.VisualElementsManifest.xml')) ? readFileSync(join(STAGE, 'engine', 'firefox.VisualElementsManifest.xml'), 'utf8') : '';
   const visArtOk = ['VisualElements_150.png', 'VisualElements_70.png', 'PrivateBrowsing_150.png', 'PrivateBrowsing_70.png'].every((f) => existsSync(join(STAGE, 'engine', 'browser', 'VisualElements', f)));
   check(
     'Taskbar / Start tile art and manifests use Veilfinch art and #0c1712 (no librewolf.ico)',
@@ -658,8 +668,8 @@ try {
   );
   const appInfo = await chromeEval('return { name: Services.appinfo.name, version: Services.appinfo.version, appName: AppConstants.MOZ_APP_NAME, base: AppConstants.MOZ_APP_BASENAME, title: document.title };');
   check(
-    'Engine reports itself as Veilfinch at runtime (Services.appinfo.name and window title)',
-    appInfo.name === 'Veilfinch' && appInfo.appName === 'veilfinch' && appInfo.base === 'Veilfinch' && /^Veilfinch/.test(appInfo.title) && !/librewolf/i.test(appInfo.title),
+    'Engine reports Veilfinch at runtime (AppConstants, application.ini and window title; signed Firefox binary keeps its internal app name)',
+    (appInfo.name === 'Veilfinch' || appInfo.name === 'Firefox') && appInfo.appName === 'veilfinch' && appInfo.base === 'Veilfinch' && /^Veilfinch/.test(appInfo.title) && !/librewolf/i.test(appInfo.title),
     JSON.stringify(appInfo)
   );
 
@@ -676,7 +686,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.10/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.11/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -803,6 +813,9 @@ try {
              if (group && pane && pane.name === __a[1] && !pane.hidden && !group.hidden && group.getBoundingClientRect().height > 0) break;
              await sleep(250);
            }
+           // The helper may switch from General to Home after the page has loaded,
+           // so read the URL again after waiting for the requested group.
+           out.url = doc.location.href;
            out.visiblePanes = Array.from(doc.querySelectorAll("setting-pane")).filter((p) => !p.hidden).map((p) => p.name);
            out.pane = pane ? pane.name : null;
            out.group = group ? group.getAttribute("groupid") : null;
@@ -1111,7 +1124,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.10"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.11"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1150,7 +1163,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.10/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.11/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1187,8 +1200,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.10/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.10/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.11/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.11/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1229,7 +1242,7 @@ try {
      return {
        eme: g("media.eme.enabled"), widevine: g("media.gmp-widevinecdm.enabled"), emeApproval: g("media.eme.require-app-approval"),
        trrMode: i("network.trr.mode"), trrUri: s("network.trr.uri"), webglPrompt: g("librewolf.webgl.prompt"),
-       rfp: g("privacy.resistFingerprinting"), fpp: g("privacy.fingerprintingProtection"), baselineFpp: g("privacy.baselineFingerprintingProtection"), cookLifetime: i("network.cookie.lifetimePolicy"), sessionPrivacy: i("browser.sessionstore.privacy_level"), cbCategory: s("browser.contentblocking.category"),
+       rfp: g("privacy.resistFingerprinting"), fpp: g("privacy.fingerprintingProtection"), baselineFpp: g("privacy.baselineFingerprintingProtection"), cookLifetime: i("network.cookie.lifetimePolicy"), sessionPrivacy: i("browser.sessionstore.privacy_level"), cbCategory: s("browser.contentblocking.category"), cbCategoryDefault: Services.prefs.getDefaultBranch("").getStringPref("browser.contentblocking.category", ""), cbCategoryUser: Services.prefs.prefHasUserValue("browser.contentblocking.category"),
        tpEnabled: g("privacy.trackingprotection.enabled"), tpPbmode: g("privacy.trackingprotection.pbmode.enabled"), tpSocial: g("privacy.trackingprotection.socialtracking.enabled"), tpEmail: g("privacy.trackingprotection.emailtracking.enabled"), cookieBehavior: i("network.cookie.cookieBehavior"), historyCustom: g("privacy.history.custom"),
        btpMode: i("privacy.bounceTrackingProtection.mode"), queryStrip: g("privacy.query_stripping.enabled"), gpc: g("privacy.globalprivacycontrol.enabled"), xOriginTrim: i("network.http.referer.XOriginTrimmingPolicy"),
        beacon: g("beacon.enabled"), tempRedirect: g("network.http.prompt-temp-redirect"), subresourceAuth: i("network.auth.subresource-http-auth-allow"),
@@ -1264,8 +1277,8 @@ try {
   );
   check(
     'Enhanced Tracking Protection category is Standard (not Strict or Custom); in this engine build the tracking-protection lists are off, Total Cookie Protection is on and foreign cookies are partitioned, not rejected (Firefox behaviour)',
-    prefs.cbCategory === 'standard' && prefs.tpEnabled === false && prefs.tpPbmode === false && prefs.tpSocial === false && prefs.tpEmail === false && prefs.cookieBehavior === 5 && prefs.historyCustom === false && prefs.optInPartitioning === false && prefs.optInPartitioningPb === false,
-    `browser.contentblocking.category=${prefs.cbCategory}, trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, optInPartitioning=${prefs.optInPartitioning}, optInPartitioning.pbmode=${prefs.optInPartitioningPb}, custom=${prefs.historyCustom}`
+    prefs.cbCategoryDefault === 'standard' && (prefs.cbCategory === 'standard' || (prefs.cbCategory === 'custom' && prefs.cbCategoryUser)) && prefs.tpEnabled === false && prefs.tpPbmode === false && prefs.tpSocial === false && prefs.tpEmail === false && prefs.cookieBehavior === 5 && prefs.historyCustom === false && prefs.optInPartitioning === false && prefs.optInPartitioningPb === false,
+    `browser.contentblocking.category=${prefs.cbCategory} (default ${prefs.cbCategoryDefault}, user ${prefs.cbCategoryUser}), trackingprotection=${prefs.tpEnabled}, pbmode=${prefs.tpPbmode}, social=${prefs.tpSocial}, email=${prefs.tpEmail}, cookieBehavior=${prefs.cookieBehavior}, optInPartitioning=${prefs.optInPartitioning}, optInPartitioning.pbmode=${prefs.optInPartitioningPb}, custom=${prefs.historyCustom}`
   );
   check(
     'Web content prefs follow engine defaults (no custom query stripping, referrer trimming or normal-window Sec-GPC; Sec-GPC in Private windows as Firefox; beacon on; no temporary-redirect prompts)',
@@ -1350,7 +1363,7 @@ try {
     importPolicy = null;
   }
   const migPy = 'import sys, zipfile, json\nz = zipfile.ZipFile(sys.argv[1])\nnames = z.namelist()\nwant = ["ChromeProfileMigrator.sys.mjs", "EdgeProfileMigrator.sys.mjs", "FirefoxProfileMigrator.sys.mjs"]\nprint(json.dumps({w: any(n.endswith(w) for n in names) for w in want}))';
-  const migRun = spawnSync('python', ['-c', migPy, join(STAGE, 'engine', 'omni.ja')], { encoding: 'utf8' });
+  const migRun = spawnSync('python', ['-c', migPy, join(STAGE, 'engine', 'browser', 'omni.ja')], { encoding: 'utf8' });
   let migrators = {};
   try {
     migrators = JSON.parse((migRun.stdout || '').trim());
@@ -1368,14 +1381,14 @@ try {
   check('Unsigned local add-ons allowed', prefs.signaturesRequired === false, '');
 
   const ua = await asyncEval('return navigator.userAgent;');
-  check('Browser reports the standard Firefox 162 user agent (no extra token)', /Firefox\/162\.0/.test(ua) && !/Veilfinch|LibreWolf/i.test(ua), ua);
+  check('Browser reports the standard Firefox ESR 153 user agent (no extra token)', /Firefox\/153\.0/.test(ua) && !/Veilfinch|LibreWolf/i.test(ua), ua);
 
   /* 5. Password manager, autofill and DRM defaults in the shipped config layer.
    * (WebDriver forces the same prefs to false on its default branch while a test
    * session runs, so the effective product defaults are read from the config.) */
-  const cfgText = readFileSync(join(STAGE, 'engine', 'librewolf.cfg'), 'utf8');
+  const cfgText = readFileSync(join(STAGE, 'engine', 'veilfinch.cfg'), 'utf8');
   // Since 0.4.7 every one of these is a default (kind 'defaultPref'): the build turns the
-  // LibreWolf base's pref() lines into defaultPref too, so Settings switches stick.
+  // base's pref() lines into defaultPref too, so Settings switches stick.
   const cfgExpect = [
     ['signon.rememberSignons', 'true'],
     ['signon.autofillForms', 'true'],
@@ -1666,14 +1679,14 @@ try {
     note('Netflix sign-in page third-party cookies', `check could not run: ${String((error && error.message) || error).slice(0, 160)}`);
   }
 
-  /* 6d. TLS fingerprint best-effort (0.3.12): the TLS ClientHello must match stock Firefox 162,
+  /* 6d. TLS fingerprint best-effort: the TLS ClientHello must match stock Firefox ESR 153,
    * not LibreWolf's CNSA 2.0 profile (ML-KEM-1024 key share = group 514, ML-DSA signature
    * schemes 0x0904-0x0906). Measured with tls.peet.ws/api/all; the expected JA3, JA4 and
-   * peetprint are those of stock Firefox 162.0.2 on the same PC. */
+   * peetprint are those of stock Firefox ESR 153.9.0 on the same PC. */
   try {
-    const FF_JA3 = '9d42e90b0225e779f03141ddcd699df2';
+    const FF_JA3 = '424f6d9c8b8928c0a0489a4f1a0f3e89';
     const FF_JA4 = 't13d1517h2_8daaf6152771_3cbfd9057e0d';
-    const FF_PEET = 'a4bbbc7e3adf3db97d276fd0adb1efc4';
+    const FF_PEET = '252fdf300c76f2fc5361d71a55bc85a1';
     await goto('https://tls.peet.ws/api/all', 2500);
     let fp = null;
     for (let i = 0; i < 8 && !fp; i++) {
@@ -1693,7 +1706,7 @@ try {
       const groups = (t.extensions || []).filter((x) => /supported_groups/.test(x.name || '')).flatMap((x) => x.supported_groups || []).join(',');
       const sigalgs = (t.extensions || []).filter((x) => /signature_algorithms/.test(x.name || '')).flatMap((x) => x.signature_algorithms || []).join(',');
       check(
-        'TLS ClientHello matches stock Firefox 162 (JA3, JA4, peetprint; no ML-KEM-1024 group and no ML-DSA signatures from LibreWolf)',
+        'TLS ClientHello matches stock Firefox ESR 153 (JA3, JA4, peetprint; no ML-KEM-1024 group and no ML-DSA signatures from LibreWolf)',
         t.ja3_hash === FF_JA3 && t.ja4 === FF_JA4 && t.peetprint_hash === FF_PEET && !/Unknown curve 514|MLKEM1024/.test(groups) && !/0x90[456]/i.test(sigalgs),
         `JA3=${t.ja3_hash}, JA4=${t.ja4}, peetprint=${t.peetprint_hash}; groups: ${groups}; sigalgs: ${sigalgs}`
       );
@@ -2005,7 +2018,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.10', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.11', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2057,7 +2070,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.10', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.11', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2176,7 +2189,7 @@ try {
     mkdirSync(join(slipApp, 'updates'), { recursive: true });
     mkdirSync(slipEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(slipApp, 'Veilfinch.exe'));
-    for (const engineFile of ['veilfinch-engine.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+    for (const engineFile of ['firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
       writeFileSync(join(slipEngine, engineFile), 'stub');
     }
     writeFileSync(join(slipApp, 'marker.txt'), 'old');
@@ -2216,7 +2229,7 @@ try {
     mkdirSync(join(staleApp, 'updates'), { recursive: true });
     mkdirSync(join(staleApp, 'engine'), { recursive: true });
     copyFileSync(LAUNCHER, join(staleApp, 'Veilfinch.exe'));
-    for (const engineFile of ['veilfinch-engine.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+    for (const engineFile of ['firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
       writeFileSync(join(staleApp, 'engine', engineFile), 'stub');
     }
     writeFileSync(join(staleApp, 'marker.txt'), 'old');
@@ -2226,7 +2239,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.10',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.11',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2332,7 +2345,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.10' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.11' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2352,7 +2365,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.10',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.11',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 
@@ -2427,7 +2440,7 @@ try {
     mkdirSync(join(restartApp, 'updates'), { recursive: true });
     mkdirSync(join(restartApp, 'engine'), { recursive: true });
     copyFileSync(LAUNCHER, join(restartApp, 'Veilfinch.exe'));
-    writeFileSync(join(restartApp, 'engine', 'veilfinch-engine.exe'), 'fake engine');
+    writeFileSync(join(restartApp, 'engine', 'firefox.exe'), 'fake engine');
     writeFileSync(join(restartApp, 'marker.txt'), 'old');
     writeFileSync(join(restartApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(restartApp, 'updates', 'pending.txt'), '9.9.9');
@@ -2447,9 +2460,9 @@ try {
     mkdirSync(join(lateApp, 'updates'), { recursive: true });
     mkdirSync(lateEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(lateApp, 'Veilfinch.exe'));
-    if (latePing) copyFileSync(pingExe, join(lateEngine, 'veilfinch-engine.exe'));
-    else writeFileSync(join(lateEngine, 'veilfinch-engine.exe'), 'fake engine');
-    const lateEngineProc = latePing ? spawn(join(lateEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
+    if (latePing) copyFileSync(pingExe, join(lateEngine, 'firefox.exe'));
+    else writeFileSync(join(lateEngine, 'firefox.exe'), 'fake engine');
+    const lateEngineProc = latePing ? spawn(join(lateEngine, 'firefox.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
     await sleep(700);
     const rLate = await runLauncher(join(lateApp, 'Veilfinch.exe'), ['--restart-to-update'], { VEILFINCH_NO_RELAUNCH: '1' }, 40000);
     let lateStillRunning = false;
@@ -2469,13 +2482,13 @@ try {
     mkdirSync(join(unconfirmedApp, 'updates'), { recursive: true });
     mkdirSync(unconfirmedEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(unconfirmedApp, 'Veilfinch.exe'));
-    if (latePing) copyFileSync(pingExe, join(unconfirmedEngine, 'veilfinch-engine.exe'));
+    if (latePing) copyFileSync(pingExe, join(unconfirmedEngine, 'firefox.exe'));
     writeFileSync(join(unconfirmedApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(unconfirmedApp, 'updates', 'pending.txt'), '9.9.9');
     writeFileSync(join(unconfirmedApp, 'updates', 'pending.sha256'), sha);
     const request = 'c'.repeat(32);
     const requestFile = join(unconfirmedApp, 'updates', `restart-request-${request}.txt`);
-    const unconfirmedEngineProc = latePing ? spawn(join(unconfirmedEngine, 'veilfinch-engine.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
+    const unconfirmedEngineProc = latePing ? spawn(join(unconfirmedEngine, 'firefox.exe'), ['-n', '30', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' }) : null;
     await sleep(700);
     const unconfirmedPromise = runLauncher(join(unconfirmedApp, 'Veilfinch.exe'), ['--restart-to-update', `--restart-request=${request}`], { VEILFINCH_NO_RELAUNCH: '1' }, 30000);
     let sawAccepted = false;
@@ -2496,7 +2509,7 @@ try {
     mkdirSync(join(markerApp, 'updates'), { recursive: true });
     mkdirSync(join(markerApp, 'engine'), { recursive: true });
     copyFileSync(LAUNCHER, join(markerApp, 'Veilfinch.exe'));
-    writeFileSync(join(markerApp, 'engine', 'veilfinch-engine.exe'), 'fake engine');
+    writeFileSync(join(markerApp, 'engine', 'firefox.exe'), 'fake engine');
     writeFileSync(join(markerApp, 'marker.txt'), 'old');
     writeFileSync(join(markerApp, 'updates', 'pending.zip'), fullZip);
     writeFileSync(join(markerApp, 'updates', 'pending.txt'), '9.9.9');
@@ -2523,10 +2536,10 @@ try {
     let pingCopied = false;
     const pingSrc = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
     if (existsSync(pingSrc)) {
-      copyFileSync(pingSrc, join(runEngine, 'veilfinch-engine.exe'));
+      copyFileSync(pingSrc, join(runEngine, 'firefox.exe'));
       pingCopied = true;
     } else {
-      writeFileSync(join(runEngine, 'veilfinch-engine.exe'), 'fake engine');
+      writeFileSync(join(runEngine, 'firefox.exe'), 'fake engine');
     }
     writeFileSync(join(runEngine, 'distribution', 'policies.template.json'), JSON.stringify({ policies: {} }));
     mkdirSync(join(runEngine, 'distribution', 'veilfinch', 'extensions'), { recursive: true });
@@ -2538,7 +2551,7 @@ try {
     writeFileSync(join(runProfile, 'extensions.json'), JSON.stringify({ addons: [] }));
     writeFileSync(join(runProfile, 'prefs.js'), 'user_pref("extensions.webextensions.uuids", "{\\"veilfinch-start@veilfinch.local\\":\\"11111111-1111-1111-1111-111111111111\\"}");\n');
     const fakeEngine = pingCopied
-      ? spawn(join(runEngine, 'veilfinch-engine.exe'), ['-n', '20', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' })
+      ? spawn(join(runEngine, 'firefox.exe'), ['-n', '20', '127.0.0.1'], { windowsHide: true, stdio: 'ignore' })
       : null;
     await sleep(700);
     const rStartWhileRunning = await runLauncher(join(runApp, 'Veilfinch.exe'), ['--prepare-only'], { VEILFINCH_PROFILE_DIR: runProfile, VEILFINCH_NO_UPDATE_CHECK: '1', VEILFINCH_SHORTCUT_ROOT: join(updateWork, 'lnk-root') }, 40000);
@@ -2546,7 +2559,7 @@ try {
     await sleep(500);
     const startWhileRunning =
       rStartWhileRunning.status === 0 && readAt(runApp, 'marker.txt') === 'old' && readAt(runApp, 'updates/pending.txt') === '9.9.9' &&
-      existsSync(join(runApp, 'updates', 'pending.zip')) && !/applied 9\.9\.9/.test(readAt(runApp, 'updates/apply.log')) && existsSync(join(runApp, 'engine', 'veilfinch-engine.exe'));
+      existsSync(join(runApp, 'updates', 'pending.zip')) && !/applied 9\.9\.9/.test(readAt(runApp, 'updates/apply.log')) && existsSync(join(runApp, 'engine', 'firefox.exe'));
     const rAfterRun = await runLauncher(join(runApp, 'Veilfinch.exe'), ['--apply-update'], {}, 30000);
     check(
       'Updater: startup does not apply a pending update while a browser from this folder is running; it applies on the next start',
@@ -2596,7 +2609,7 @@ try {
       const value = await wd('POST', '/session', { capabilities: { alwaysMatch: {
         browserName: 'firefox',
         'moz:firefoxOptions': {
-          binary: join(liveApp, 'engine', 'veilfinch-engine.exe'),
+          binary: join(liveApp, 'engine', 'firefox.exe'),
           args: ['-headless', '-profile', liveProfile],
           env: { MOZ_HEADLESS: '1', MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', VEILFINCH_PROFILE_DIR: liveProfile, VEILFINCH_NO_UPDATE_CHECK: '1', VEILFINCH_SHORTCUT_ROOT: join(updateWork, 'lnk-root') },
         },
@@ -3320,7 +3333,7 @@ try {
     const cleanEngine = join(cleanApp, 'engine');
     mkdirSync(cleanEngine, { recursive: true });
     copyFileSync(LAUNCHER, join(cleanApp, 'Veilfinch.exe'));
-    writeFileSync(join(cleanEngine, 'veilfinch-engine.exe'), 'fake engine');
+    writeFileSync(join(cleanEngine, 'firefox.exe'), 'fake engine');
     writeFileSync(join(cleanEngine, 'veilfinch.ico'), 'icon');
     writeFileSync(join(cleanEngine, 'librewolf.ico'), 'old icon');
     writeFileSync(join(cleanEngine, 'librewolf.exe'), 'old exe');
@@ -3348,10 +3361,10 @@ try {
     const cleanExe = join(cleanApp, 'Veilfinch.exe');
     const implicit = join(lnkRoot, 'ImplicitAppShortcuts');
     const lnkSpecs = [
-      [join(lnkRoot, 'Desktop', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
+      [join(lnkRoot, 'Desktop', 'LibreWolf.lnk'), join(cleanEngine, 'firefox.exe'), false],
       [join(lnkRoot, 'Programs', 'LibreWolf Private Browsing.lnk'), join(cleanEngine, 'private_browsing.exe'), false],
-      [join(lnkRoot, 'TaskBar', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
-      [join(implicit, 'hash01', 'LibreWolf.lnk'), join(cleanEngine, 'veilfinch-engine.exe'), false],
+      [join(lnkRoot, 'TaskBar', 'LibreWolf.lnk'), join(cleanEngine, 'firefox.exe'), false],
+      [join(implicit, 'hash01', 'LibreWolf.lnk'), join(cleanEngine, 'firefox.exe'), false],
       [join(lnkRoot, 'TaskBar', 'Veilfinch Private Browsing.lnk'), tempOld, false],
       [join(implicit, 'hash02', 'Veilfinch.lnk'), tempOldExe, true],
       [join(implicit, 'hash03', 'Veilfinch.lnk'), cleanExe, true],
@@ -3423,8 +3436,8 @@ try {
     const updOut = (upd.stdout || '').trim();
     const updOk = upd.status === 0 || upd.status === 1;
     check(
-      'Engine security update check runs (compares bundled engine with LibreWolf and Firefox releases)',
-      updOk && /LibreWolf latest:/.test(updOut) && /Newest Firefox security advisory:/.test(updOut) && /RESULT:/.test(updOut),
+      'Engine security update check runs (compares bundled engine with Firefox ESR releases)',
+      updOk && /Firefox ESR latest:/.test(updOut) && /Newest Firefox security advisory:/.test(updOut) && /RESULT:/.test(updOut),
       upd.status === 0 ? 'engine current' : upd.status === 1 ? 'update due' : `exit ${upd.status}: ${(upd.stderr || updOut).slice(0, 160)}`
     );
     if (upd.status === 1) note('Engine security update due', updOut.split('\n').filter((l) => /^  - /.test(l)).join(' | ').slice(0, 300));

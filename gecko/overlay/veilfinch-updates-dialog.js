@@ -58,7 +58,7 @@
 
   async function init() {
     $("vf-upd-version").textContent =
-      "Veilfinch " + U.APP_VERSION + " \u00b7 Firefox 162 engine";
+      "Veilfinch " + U.APP_VERSION + " \u00b7 Firefox ESR 153 engine";
     const notesTitle = $("vf-upd-notes-title");
     if (notesTitle) notesTitle.textContent = U.WHATS_NEW_TITLE;
     const list = $("vf-upd-notes");

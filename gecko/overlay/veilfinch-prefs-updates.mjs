@@ -25,7 +25,7 @@ class VeilfinchUpdatesCard extends MozLitElement {
     // Preferences runs in its own browser context, not the browser chrome window.
     this.lib = window.VeilfinchUpdateLib ||
       Services.wm.getMostRecentWindow("navigator:browser")?.VeilfinchUpdateLib || null;
-    this.version = this.lib ? this.lib.APP_VERSION : "0.4.10";
+    this.version = this.lib ? this.lib.APP_VERSION : "0.4.11";
     this.notes = this.lib ? this.lib.WHATS_NEW : [];
     this.statusText = IDLE_TEXT;
     this.statusState = "idle";
@@ -112,7 +112,7 @@ class VeilfinchUpdatesCard extends MozLitElement {
       <div class="vf-upd-card">
         <p class="vf-upd-line">
           <strong>Veilfinch ${this.version}</strong>
-          <span class="vf-upd-sub"> \u00b7 Firefox 162 engine</span>
+          <span class="vf-upd-sub"> \u00b7 Firefox ESR 153 engine</span>
         </p>
         <p class="vf-upd-line" id="veilfinch-updates-status" data-state=${this.statusState} role="status">
           ${this.statusText}

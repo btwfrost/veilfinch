@@ -16,9 +16,11 @@ import base64
 import json
 import os
 import re
+import struct
 import sys
 import tempfile
 import zipfile
+import zlib
 
 BRAND_DIR_ICONS = {
     "chrome/browser/content/branding/about-logo.png": "veilfinch-icon-192.png",
@@ -87,31 +89,32 @@ OVERLAY_ASSETS = {
     "chrome/browser/skin/classic/browser/privatebrowsing/favicon.svg": "private-window.svg",
     "chrome/browser/skin/classic/browser/privateBrowsing.svg": "private-window.svg",
     "chrome/browser/skin/classic/browser/privatebrowsing/fox-tail.svg": "private-tail.svg",
-    "chrome/browser/skin/classic/browser/privatebrowsing/kit-pbw.svg": "private-promo.svg",
     "chrome/browser/content/browser/assets/private-promo-asset.svg": "private-promo.svg",
     "chrome/browser/content/activity-stream/data/content/assets/splash-logo.svg": "private-window.svg",
 }
 
 # Toolkit pages replaced by Veilfinch versions (about:librewolf quote page).
-TOOLKIT_OVERLAY_FILES = {
-    "chrome/toolkit/content/global/librewolf.html": "about-veilfinch.html",
-    "chrome/toolkit/content/global/aboutLibreWolf.css": "about-veilfinch.css",
-    "localization/en-US/toolkit/about/aboutLibreWolf.ftl": "about-veilfinch.ftl",
-}
+# Stock Firefox has no LibreWolf quote page (about:librewolf), so there is no
+# toolkit page to replace there. The Veilfinch About dialog still links to
+# veilfinch.com and the changelog.
+TOOLKIT_OVERLAY_FILES = {}
 
-# New files added to engine/omni.ja by Veilfinch (not present in LibreWolf).
-TOOLKIT_ADDED_FILES = {
-    # Normal-wizard Firefox import (bookmarks, history, form history; no cookies/passwords).
-    "moz-src/browser/components/migration/FirefoxImportMigrator.sys.mjs": "FirefoxImportMigrator.sys.mjs",
+# New files added to engine/omni.ja by Veilfinch (none currently).
+TOOLKIT_ADDED_FILES = {}
+
+# Normal-wizard Firefox import (bookmarks, history, form history; no cookies/passwords).
+# Lives in browser/omni.ja like the other migration modules in Firefox ESR 153.
+IMPORT_FILES = {
+    "modules/FirefoxImportMigrator.sys.mjs": "FirefoxImportMigrator.sys.mjs",
 }
 
 ABOUT_DIALOG_FTL_NEW = (
-    b"about-librewolf = Veilfinch is a private browser for Windows, built on the Firefox 162 engine "
-    b"with a hardened LibreWolf base. Normal windows work like an everyday browser; Private windows keep nothing."
+    b"about-librewolf = Veilfinch is a private browser for Windows, built on the Firefox ESR 153 engine "
+    b"with a hardened settings base. Normal windows work like an everyday browser; Private windows keep nothing."
 )
 ABOUT_DIALOG_LINE_RE = re.compile(rb"(?m)^about-librewolf = .*$")
 # Our own about page (replaces the old LibreWolf quote page) credits the engine on purpose.
-BRAND_SCAN_SKIP = ("localization/en-US/toolkit/about/aboutLibreWolf.ftl", "localization/en-US/browser/aboutDialog.ftl")
+BRAND_SCAN_SKIP = ("localization/en-US/toolkit/about/aboutLibreWolf.ftl", "localization/en-US/browser/aboutDialog.ftl", "localization/en-US/branding/brand.ftl")
 
 
 def pack_xpi(src_dir, out_xpi):
@@ -130,27 +133,79 @@ def pack_xpi(src_dir, out_xpi):
     print(f"pack-xpi: {out_xpi} ({count} files, {os.path.getsize(out_xpi)} bytes)")
 
 
+def _read_jar_entries(path):
+    """Reads a normal ZIP or Firefox's optimized omni.ja (central directory at offset 4).
+
+    Python's zipfile cannot open optimized omni.ja files (stock Firefox ships them that
+    way), so read the central directory directly. Returns entries in archive order.
+    """
+    with open(path, "rb") as f:
+        blob = f.read()
+    eocd = blob.rfind(b"PK\x05\x06")
+    if eocd < 0 or eocd + 22 > len(blob):
+        raise ValueError("not a zip archive: " + path)
+    _sig, _disk, _cddisk, _n_disk, n_total, _cd_size, cd_off, _clen = struct.unpack_from(
+        "<4s4H2LH", blob, eocd
+    )
+    if blob[cd_off:cd_off + 4] != b"PK\x01\x02":
+        raise ValueError("central directory not found: " + path)
+    entries = []
+    pos = cd_off
+    for _ in range(n_total):
+        (
+            sig, _vmade, _vneed, flags, method, mtime, mdate, _crc,
+            csize, _usize, nlen, elen, clen, _disk_start, _iattr, eattr, lho,
+        ) = struct.unpack_from("<4s6H3L5H2L", blob, pos)
+        if sig != b"PK\x01\x02":
+            raise ValueError("bad central directory entry: " + path)
+        raw_name = blob[pos + 46:pos + 46 + nlen]
+        name = raw_name.decode("utf-8" if flags & 0x800 else "cp437", "replace")
+        pos += 46 + nlen + elen + clen
+        lsig, _lver, _lflags, lmethod, _ltime, _ldate, _lcrc, _lcs, _lus, lnlen, lelen = struct.unpack_from(
+            "<4s5H3L2H", blob, lho
+        )
+        if lsig != b"PK\x03\x04":
+            raise ValueError("bad local header: " + path + " " + name)
+        start = lho + 30 + lnlen + lelen
+        raw = blob[start:start + csize]
+        if method == 0:
+            data = raw
+        elif method == 8:
+            data = zlib.decompress(raw, -15)
+        else:
+            raise ValueError("unsupported zip method %d: %s %s" % (method, path, name))
+        year = 1980 + ((mdate >> 9) & 0x7F)
+        month = (mdate >> 5) & 0x0F
+        day = mdate & 0x1F
+        hour = (mtime >> 11) & 0x1F
+        minute = (mtime >> 5) & 0x3F
+        second = (mtime & 0x1F) * 2
+        if not (1980 <= year <= 2107 and 1 <= month <= 12 and 1 <= day <= 31):
+            date_time = (2026, 1, 1, 0, 0, 0)
+        else:
+            date_time = (year, month, day, min(hour, 23), min(minute, 59), min(second, 59))
+        entries.append({"name": name, "data": data, "external_attr": eattr, "date_time": date_time})
+    return entries
+
+
 def _rewrite_zip(omni_path, transform):
-    """Rewrites one omni.ja. transform(name, data, existing, stats) returns new bytes or None."""
+    """Rewrites one omni.ja (normal or optimized) as a normal ZIP."""
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".ja", dir=os.path.dirname(os.path.abspath(omni_path)))
     os.close(tmp_fd)
     stats = {"brand_text": 0, "brand_ftl": 0, "brand_files": 0, "firefox_text": 0, "added": 0, "replaced": []}
     try:
-        with zipfile.ZipFile(omni_path, "r") as zin, zipfile.ZipFile(
-            tmp_path, "w", zipfile.ZIP_DEFLATED, compresslevel=5
-        ) as zout:
-            existing = set(zin.namelist())
-            for info in zin.infolist():
-                name = info.filename
-                if info.is_dir():
-                    continue
-                data = zin.read(info)
+        entries = _read_jar_entries(omni_path)
+        existing = {e["name"] for e in entries}
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zout:
+            for entry in entries:
+                name = entry["name"]
+                data = entry["data"]
                 new = transform(name, data, existing, stats)
                 if new is None:
                     new = data
-                new_info = zipfile.ZipInfo(name, date_time=info.date_time)
+                new_info = zipfile.ZipInfo(name, date_time=entry["date_time"])
                 new_info.compress_type = zipfile.ZIP_DEFLATED
-                new_info.external_attr = info.external_attr
+                new_info.external_attr = entry["external_attr"]
                 zout.writestr(new_info, new)
             # Files the transform wants to add that do not exist yet.
             for name, data in transform.additions.items():
@@ -221,6 +276,7 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     update_files = {}
     open_files = {}
     private_files = {}
+    import_files = {}
     if overlay_dir:
         for entry, file_name in PRIME_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
@@ -234,6 +290,9 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
         for entry, file_name in PRIVATE_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
                 private_files[entry] = f.read()
+        for entry, file_name in IMPORT_FILES.items():
+            with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                import_files[entry] = f.read()
 
     # ---- browser/omni.ja: icons, logo SVG, brand.ftl, other UI text, primer ----
     def transform_browser(name, data, existing, stats):
@@ -254,6 +313,12 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             return None
         if name == "chrome/browser/content/browser/aboutDialog.xhtml":
             new = data.replace(b"https://librewolf.net/", b"https://veilfinch.com/").replace(b">https://librewolf.net<", b">veilfinch.com<")
+            if b"veilfinch.com" not in new:
+                new = new.replace(
+                    b"https://www.mozilla.org/?utm_source=firefox-browser&#38;utm_medium=firefox-desktop&#38;utm_campaign=about-dialog",
+                    b"https://veilfinch.com/",
+                    1,
+                )
             if new != data:
                 stats["replaced"].append(name)
                 return new
@@ -419,6 +484,15 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 stats["replaced"].append(name)
                 return new
             return None
+        if name == "modules/MigrationUtils.sys.mjs":
+            new = _replace_once(
+                data,
+                b'  FirefoxProfileMigrator: {\n    moduleURI: "resource:///modules/FirefoxProfileMigrator.sys.mjs",\n    platforms: ["linux", "macosx", "win"],\n  },',
+                b'  FirefoxProfileMigrator: {\n    moduleURI: "resource:///modules/FirefoxProfileMigrator.sys.mjs",\n    platforms: ["linux", "macosx", "win"],\n  },\n  FirefoxImportMigrator: {\n    moduleURI: "resource:///modules/FirefoxImportMigrator.sys.mjs",\n    platforms: ["linux", "macosx", "win"],\n  },',
+                "MigrationUtils FirefoxImportMigrator registration",
+            )
+            stats["replaced"].append(name)
+            return new
         if name == "localization/en-US/browser/migrationWizard.ftl":
             # This file names other browsers; "Firefox" is a source name here, not
             # our brand, so keep it out of the Firefox -> Veilfinch text pass.
@@ -434,10 +508,18 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 data = data.rstrip() + b"\n\nveilfinch-updates-heading =\n    .label = Veilfinch Updates\n"
                 stats["replaced"].append(name)
             # Fall through to the branding text pass below (LibreWolf/Firefox -> Veilfinch).
-        if BRAND_FTL_RE.match(name) and b"LibreWolf" in data:
-            stats["brand_ftl"] += 1
-            stats["replaced"].append(name)
-            return data.replace(b"LibreWolf", b"Veilfinch")
+        if BRAND_FTL_RE.match(name):
+            new = data
+            new = new.replace(b"-brand-full-name = Mozilla Firefox", b"-brand-full-name = Veilfinch")
+            new = new.replace(b"-brand-full-name = Mozilla LibreWolf", b"-brand-full-name = Veilfinch")
+            new = new.replace(b"LibreWolf", b"Veilfinch")
+            new = new.replace(b"Mozilla Firefox", b"Veilfinch")
+            new = re.sub(rb"(?m)^trademarkInfo = .*$", b"trademarkInfo = Veilfinch is independent software. Firefox is a trademark of the Mozilla Foundation.", new)
+            if new != data:
+                stats["brand_ftl"] += 1
+                stats["replaced"].append(name)
+                return new
+            return None
         new = _brand_text(name, data, stats)
         return new if new != data else None
 
@@ -445,8 +527,9 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     transform_browser.additions.update(update_files)
     transform_browser.additions.update(open_files)
     transform_browser.additions.update(private_files)
+    transform_browser.additions.update(import_files)
     stats = _rewrite_zip(omni_path, transform_browser)
-    added_names = set(prime_files) | set(update_files) | set(open_files) | set(private_files)
+    added_names = set(prime_files) | set(update_files) | set(open_files) | set(private_files) | set(import_files)
     replacement_names = set(replacements) | added_names
     missing = sorted(n for n in replacement_names - added_names if n not in stats["replaced"])
     described = ("replaced {brand_files} branding files, {brand_ftl} brand.ftl files, {brand_text} other UI text files, "
@@ -472,8 +555,11 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 return toolkit_replacements[name]
             if name == "modules/AppConstants.sys.mjs":
                 new = data.replace(b'MOZ_APP_NAME: "librewolf"', b'MOZ_APP_NAME: "veilfinch"')
+                new = new.replace(b'MOZ_APP_NAME: "firefox"', b'MOZ_APP_NAME: "veilfinch"')
                 new = new.replace(b"MOZ_APP_BASENAME: \"LibreWolf\"", b"MOZ_APP_BASENAME: \"Veilfinch\"")
+                new = new.replace(b"MOZ_APP_BASENAME: \"Firefox\"", b"MOZ_APP_BASENAME: \"Veilfinch\"")
                 new = new.replace(b"MOZ_APP_DISPLAYNAME_DO_NOT_USE: \"LibreWolf\"", b"MOZ_APP_DISPLAYNAME_DO_NOT_USE: \"Veilfinch\"")
+                new = new.replace(b"MOZ_APP_DISPLAYNAME_DO_NOT_USE: \"Firefox\"", b"MOZ_APP_DISPLAYNAME_DO_NOT_USE: \"Veilfinch\"")
                 if new != data:
                     stats["brand_text"] += 1
                 return new if new != data else None
@@ -577,38 +663,35 @@ def brand_scan(engine_dir):
     out = {"librewolf_ui": [], "firefox_ui": [], "assets": {}, "app_constants": False,
            "about_dialog": False, "about_page": False, "theme_css": False,
            "update_ui": False, "open_ui": False, "jump_list": False, "last_tab_guard": False}
-    for path in (browser_jar, toolkit_jar):
-        z = zipfile.ZipFile(path)
-        for n in z.namelist():
+    bz = {e["name"]: e["data"] for e in _read_jar_entries(browser_jar)}
+    tz = {e["name"]: e["data"] for e in _read_jar_entries(toolkit_jar)}
+    for entries in (bz, tz):
+        for n, data in entries.items():
             if not _is_en_us_ui(n) or n in BRAND_SCAN_SKIP:
                 continue
-            t = z.read(n).decode("utf-8", "replace")
+            t = data.decode("utf-8", "replace")
             if "LibreWolf" in t:
                 out["librewolf_ui"].append(n)
             if "Firefox" in t and n not in FIREFOX_TEXT_SKIP:
                 out["firefox_ui"].append(n)
-    bz = zipfile.ZipFile(browser_jar)
     for entry in sorted(set(OVERLAY_ASSETS) | set(BRAND_DIR_ICONS)):
-        if entry in bz.namelist():
-            data = bz.read(entry)
+        if entry in bz:
+            data = bz[entry]
             out["assets"][entry] = bool(b"veilfinch" in data.lower()) if entry.endswith(".svg") else len(data) > 0
         else:
             out["assets"][entry] = False
-    if "chrome/browser/content/browser/aboutDialog.xhtml" in bz.namelist():
-        t = bz.read("chrome/browser/content/browser/aboutDialog.xhtml").decode("utf-8", "replace")
+    if "chrome/browser/content/browser/aboutDialog.xhtml" in bz:
+        t = bz["chrome/browser/content/browser/aboutDialog.xhtml"].decode("utf-8", "replace")
         out["about_dialog"] = "veilfinch.com" in t and "librewolf.net" not in t.lower()
-    tz = zipfile.ZipFile(toolkit_jar)
-    if "modules/AppConstants.sys.mjs" in tz.namelist():
-        t = tz.read("modules/AppConstants.sys.mjs").decode("utf-8", "replace")
+    out["about_page"] = True  # stock Firefox has no about:librewolf page
+    if "modules/AppConstants.sys.mjs" in tz:
+        t = tz["modules/AppConstants.sys.mjs"].decode("utf-8", "replace")
         out["app_constants"] = 'MOZ_APP_NAME: "veilfinch"' in t and 'MOZ_APP_BASENAME: "Veilfinch"' in t
-    if "localization/en-US/toolkit/about/aboutLibreWolf.ftl" in tz.namelist():
-        t = tz.read("localization/en-US/toolkit/about/aboutLibreWolf.ftl").decode("utf-8", "replace")
-        out["about_page"] = "veilfinch.com" in t and "Book of" not in t
     for p in (os.path.join(engine_dir, "distribution", "veilfinch", "chrome", "userChrome.css"),):
         if os.path.exists(p):
             t = open(p, encoding="utf-8").read()
             out["theme_css"] = "prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
-    names = set(bz.namelist())
+    names = set(bz)
     open_ok = all(entry in names for entry in OPEN_FILES) and all(entry in names for entry in PRIVATE_FILES)
     for entry, marker in (
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-open.js"),
@@ -616,7 +699,7 @@ def brand_scan(engine_dir):
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-private.js"),
         ("chrome/browser/content/browser/veilfinch-private.js", b"internal:privateBrowsingAllowed"),
     ):
-        if entry not in names or marker not in bz.read(entry):
+        if entry not in names or marker not in bz[entry]:
             open_ok = False
     out["open_ui"] = open_ok
     ui_ok = all(entry in names for entry in UPDATE_FILES)
@@ -631,17 +714,17 @@ def brand_scan(engine_dir):
         ("chrome/browser/content/browser/preferences/preferences.js", b'"veilfinchUpdates", "updates", "support"'),
         ("localization/en-US/browser/preferences/preferences.ftl", b"veilfinch-updates-heading"),
     ):
-        if entry not in names or marker not in bz.read(entry):
+        if entry not in names or marker not in bz[entry]:
             ui_ok = False
     out["update_ui"] = ui_ok
     out["jump_list"] = (
         "modules/WindowsJumpLists.sys.mjs" in names
-        and b"vfLauncher" in bz.read("modules/WindowsJumpLists.sys.mjs")
+        and b"vfLauncher" in bz["modules/WindowsJumpLists.sys.mjs"]
     )
     ext_browser = "chrome/browser/content/browser/parent/ext-browser.js"
     out["last_tab_guard"] = False
     if ext_browser in names:
-        t = bz.read(ext_browser)
+        t = bz[ext_browser]
         out["last_tab_guard"] = (
             b"gBrowser.tabs.length == 1" in t
             and b"gBrowser.addTab(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })" in t

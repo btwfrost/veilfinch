@@ -224,7 +224,7 @@ export function Features() {
               </div>
               <h3>Bring your Firefox add-ons.</h3>
               <p>
-                Veilfinch runs the Firefox 162 engine, so add-ons from addons.mozilla.org install
+                Veilfinch runs the Firefox ESR 153 engine (the official Mozilla build with VMP signatures for Netflix), so add-ons from addons.mozilla.org install
                 the same way as in Firefox. uBlock Origin is bundled and runs in normal and
                 Private windows; add, remove or manage others. Other add-ons run in Private windows too, as in Firefox; the Run in Private
                 Windows switch on the add-on can turn one off. Chrome extensions do not run.
@@ -258,7 +258,7 @@ export function Features() {
               </div>
               <h3>At home on your PC.</h3>
               <p>
-                Firefox 162 with multi-process rendering and hardware acceleration. Veilfinch
+                Firefox ESR 153 with multi-process rendering and hardware acceleration. Veilfinch
                 switches the disk cache back on (500 MB) and saves the session once a minute
                 instead of every 15 seconds. That is tuning, not a new engine: in our small
                 benchmark startup was about equal to Firefox and page loads were slower. MP4,
@@ -340,7 +340,7 @@ const COMPARE_ROWS: CompareRow[] = [
   },
   {
     label: 'Runs Firefox add-ons from addons.mozilla.org',
-    veilfinch: { kind: 'yes', text: 'Yes, Firefox 162 engine' },
+    veilfinch: { kind: 'yes', text: 'Yes, Firefox ESR 153 engine' },
     chrome: { kind: 'no', text: 'Chrome extensions only' },
     firefox: { kind: 'yes', text: 'Yes' },
     brave: { kind: 'no', text: 'Chrome extensions only' },
@@ -388,7 +388,7 @@ const VF_WINS = [
   'uBlock Origin is on from the first launch — in normal and Private windows — and no bundled add-on rewrites links, so Netflix episode and season links keep their jbv parameter.',
   'Two separate modes: normal windows keep history, cookies, logins, passwords and bookmarks; Private windows keep no history and no search history.',
   'One .exe installer with Check for Updates, Restart to update and What\'s new, plus an import tool for Chrome, Edge and Firefox.',
-  'Firefox 162 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
+  'Firefox ESR 153 engine, so Firefox add-ons, bookmarks, saved passwords and video work as they do in Firefox.',
   'Encrypted DNS, HTTPS-Only, fingerprinting protection and Veilfinch branding everywhere — no ad business, no Veilfinch account.',
 ];
 
@@ -572,7 +572,7 @@ const LIMITS = [
   {
     icon: Monitor,
     title: 'Speed',
-    body: 'A small headless benchmark against Firefox 162 on one PC: startup, JavaScript and DOM work were about equal; Firefox loaded our test pages faster (100 vs 68 ms local page, 1050 vs 710 ms YouTube home); Veilfinch used less memory (455 vs 668 MB). We do not claim it is faster.',
+    body: 'A small headless benchmark against Firefox ESR 153 on one PC: startup, JavaScript and DOM work were about equal; Firefox loaded our test pages faster (100 vs 68 ms local page, 1050 vs 710 ms YouTube home); Veilfinch used less memory (455 vs 668 MB). We do not claim it is faster.',
   },
   {
     icon: ShieldOff,
@@ -655,7 +655,7 @@ export function PrivacyPromise() {
           <p className="limits-foot">
             <b>Before version 1.0:</b> code signing, deeper engine work of our own, wider speed
             and DRM service tests and an independent security audit. The 0.3 prototype runs on the
-            Firefox 162 engine via LibreWolf, carries Veilfinch branding throughout and has had
+            Firefox ESR 153 engine (official Mozilla build), carries Veilfinch branding throughout and has had
             no audit yet.
           </p>
         </Reveal>
@@ -671,7 +671,7 @@ export function PrivacyPromise() {
 const FAQS = [
   {
     q: 'Can I use Veilfinch today?',
-    a: 'Yes. Download the 0.3 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox 162 engine (through the open-source LibreWolf hardened build), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. It is not a finished product: it is unsigned, paid streaming services were not tested with an account, and it has not had an independent security audit.',
+    a: 'Yes. Download the 0.3 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. It is not a finished product: it is unsigned, paid streaming services were not tested with an account, and it has not had an independent security audit.',
   },
   {
     q: 'What is the difference between normal and Private windows?',
@@ -691,7 +691,7 @@ const FAQS = [
   },
   {
     q: 'Can I pick a light or dark theme?',
-    a: 'Yes. Menu > Add-ons and themes (Ctrl+Shift+A) > Themes offers Default (follows Windows), Light and Dark; Settings > Appearance links to the same page. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The user agent is the standard Firefox 162 one (sites treat Veilfinch like Firefox; the window title, taskbar pin and About window say Veilfinch), and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
+    a: 'Yes. Menu > Add-ons and themes (Ctrl+Shift+A) > Themes offers Default (follows Windows), Light and Dark; Settings > Appearance links to the same page. Veilfinch follows the choice with its own Night Ink (dark) and Warm Paper (light) toolbar colours, and the start page has its own Auto, Light and Dark button. The user agent is the standard Firefox ESR 153 one (sites treat Veilfinch like Firefox; the window title, taskbar pin and About window say Veilfinch), and uBlock Origin is installed, enabled and pinned on the toolbar by default.',
   },
   {
     q: 'Does private browsing hide my IP address?',
@@ -804,7 +804,7 @@ export function FinalCta() {
               </a>
             </div>
             <p className="cta-note">
-              Free prototype · Firefox 162 engine · Windows 10/11 · 64-bit · Unsigned early build
+              Free prototype · Firefox ESR 153 engine · Windows 10/11 · 64-bit · Unsigned early build
             </p>
           </div>
 

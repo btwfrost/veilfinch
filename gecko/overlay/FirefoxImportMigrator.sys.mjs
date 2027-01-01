@@ -10,8 +10,8 @@
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-import { MigrationUtils } from "moz-src:///browser/components/migration/MigrationUtils.sys.mjs";
-import { MigratorBase } from "moz-src:///browser/components/migration/MigratorBase.sys.mjs";
+import { MigrationUtils } from "resource:///modules/MigrationUtils.sys.mjs";
+import { MigratorBase } from "resource:///modules/MigratorBase.sys.mjs";
 
 const lazy = {};
 
@@ -519,7 +519,7 @@ async function createFormDataResource(sourceDirPath) {
           });
         }
         if (addOps.length) {
-          await MigrationUtils.insertFormHistoryWrapper(addOps);
+          await lazy.FormHistory.update(addOps);
         }
       })().then(
         () => aCallback(true),
@@ -534,7 +534,7 @@ async function createFormDataResource(sourceDirPath) {
 
 export class FirefoxImportMigrator extends MigratorBase {
   static get key() {
-    return "firefox";
+    return "firefox-import";
   }
 
   static get displayNameL10nID() {

@@ -1,12 +1,12 @@
 {
-  "version": "0.4.10",
+  "version": "0.4.11",
   "description": "Private browser for Windows on the Firefox engine: normal and Private windows, uBlock Origin in both, encrypted DNS (Quad9), HTTPS-Only, no telemetry.",
   "homepage": "https://veilfinch.com",
   "license": "MPL-2.0|MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/btwfrost/veilfinch/releases/download/v0.4.10/Veilfinch-Portable.zip",
-      "hash": "476d90024c8006fb452d67bb433b48cab2a2a224abfeb5e6d8d41b090e4827b1"
+      "url": "https://github.com/btwfrost/veilfinch/releases/download/v0.4.11/Veilfinch-Portable.zip",
+      "hash": "03ec88ac44aa21b474e34d33187c49735f9fbe9322d265c38240fd1ae1f83bae"
     }
   },
   "extract_dir": "Veilfinch",

@@ -2,15 +2,16 @@
 /**
  * Engine security update check for Veilfinch.
  *
- * Compares the engine pinned in scripts/build-gecko.ps1 ($EngineVersion and $lwSha)
- * with:
- *   - the latest LibreWolf release (tag and Windows portable ZIP SHA-256)
- *   - the latest Firefox release (product-details.mozilla.org)
- *   - the newest Mozilla security advisories (mozilla.org/en-US/security/advisories/)
+ * The engine is the official Firefox ESR build pinned in scripts/build-gecko.ps1
+ * ($EngineVersion and $firefoxSha). This script compares that pin with:
+ *   - the current Firefox ESR version and Windows en-US installer SHA-256
+ *     (archive.mozilla.org)
+ *   - the newest Firefox ESR security advisory
+ *     (mozilla.org/en-US/security/advisories/)
  *
  * Exit codes:
  *   0  engine is current (or only a non-security Firefox release is newer)
- *   1  a LibreWolf/Firefox security update is due (or the pinned SHA is wrong)
+ *   1  a Firefox ESR security update is due (or the pinned SHA is wrong)
  *   2  the check could not finish and no update was confirmed (network or page format error)
  *
  * Usage: node scripts/check-engine-updates.mjs [--json]
@@ -26,22 +27,19 @@ const ROOT = join(HERE, '..');
 const BUILD_SCRIPT = join(ROOT, 'scripts', 'build-gecko.ps1');
 
 const URLS = {
-  libreWolfLatest: 'https://librewolf.dev/api/v1/repos/librewolf/bsys6/releases/latest',
-  // librewolf.dev sits behind a CDN that sometimes answers 403 to Node's HTTP client.
-  // Codeberg hosts the same bsys6 repository and returns the same Gitea release JSON.
-  libreWolfLatestFallbacks: ['https://codeberg.org/api/v1/repos/librewolf/bsys6/releases/latest'],
-  libreWolfSha: (tag) => `https://dl.librewolf.net/librewolf/${tag}/librewolf-${tag}-windows-x86_64-portable.zip.sha256sum`,
   firefoxVersions: 'https://product-details.mozilla.org/1.0/firefox_versions.json',
   firefoxReleases: 'https://product-details.mozilla.org/1.0/firefox.json',
   advisories: 'https://www.mozilla.org/en-US/security/advisories/',
+  esrShaSums: (esr) => `https://archive.mozilla.org/pub/firefox/releases/${esr}/SHA256SUMS`,
 };
 
 const jsonMode = process.argv.includes('--json');
+const norm = (v) => String(v || '').replace(/esr$/i, '').trim();
 
-/** Numeric version compare: "162.0.1" vs "162.0.2" -> -1. Build suffix ignored. */
+/** Numeric version compare: "153.9.0" vs "153.10.0" -> -1. */
 function cmpVersion(a, b) {
-  const pa = String(a).split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b).split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const pa = norm(a).split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = norm(b).split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
   const n = Math.max(pa.length, pb.length);
   for (let i = 0; i < n; i++) {
     const va = pa[i] || 0;
@@ -51,20 +49,11 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-/** Compares "162.0.1-1" with "162.0.2-1": base first, then the -N build number. */
-function cmpEngineVersion(a, b) {
-  const base = cmpVersion(a, b);
-  if (base !== 0) return base;
-  const sa = parseInt((String(a).split('-')[1] || '0'), 10) || 0;
-  const sb = parseInt((String(b).split('-')[1] || '0'), 10) || 0;
-  return sa === sb ? 0 : sa < sb ? -1 : 1;
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function fetchText(url, what, options = {}) {
   const attempts = options.attempts || 2;
-  const timeoutMs = options.timeoutMs || 12000;
+  const timeoutMs = options.timeoutMs || 15000;
   let lastError = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     let res;
@@ -72,7 +61,7 @@ async function fetchText(url, what, options = {}) {
       res = await fetch(url, {
         headers: {
           'User-Agent': 'Veilfinch-EngineCheck/1.0 (+https://veilfinch.com)',
-          'Accept': 'application/json, text/html, */*',
+          'Accept': 'application/json, text/html, text/plain, */*',
         },
         redirect: 'follow',
         signal: AbortSignal.timeout(timeoutMs),
@@ -87,7 +76,6 @@ async function fetchText(url, what, options = {}) {
     }
     if (res.ok) return res.text();
     lastError = new Error(`${what}: ${url} returned HTTP ${res.status}`);
-    // A CDN 403/429 or a short server error is often transient: retry once.
     const retryable = res.status === 403 || res.status === 408 || res.status === 425 || res.status === 429 || res.status >= 500;
     if (retryable && attempt < attempts) {
       await sleep(500 * attempt);
@@ -98,41 +86,45 @@ async function fetchText(url, what, options = {}) {
   throw lastError || new Error(`${what}: ${url} failed`);
 }
 
-async function fetchLibreWolfLatest() {
-  const sources = [URLS.libreWolfLatest, ...URLS.libreWolfLatestFallbacks];
-  let lastError = null;
-  for (let i = 0; i < sources.length; i++) {
-    const url = sources[i];
-    try {
-      const text = await fetchText(url, `LibreWolf latest release${i ? ' (Codeberg fallback)' : ''}`);
-      const latest = JSON.parse(text);
-      const tag = latest.tag_name || latest.name || latest.tag;
-      if (!tag) throw new Error('LibreWolf latest release: no tag_name in API response');
-      return { latest, source: url, usedFallback: i > 0 };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError || new Error('LibreWolf latest release: all sources failed');
-}
-
 function readPinnedEngine() {
   const ps1 = readFileSync(BUILD_SCRIPT, 'utf8');
   const engine = /^\s*(?:\[[^\]]+\])?\$EngineVersion\s*=\s*"([^"]+)"/m.exec(ps1);
-  const sha = /^\s*(?:\[[^\]]+\])?\$lwSha\s*=\s*"([0-9a-fA-F]{64})"/m.exec(ps1);
-  if (!engine || !sha) throw new Error(`could not find $EngineVersion / $lwSha in ${BUILD_SCRIPT}`);
-  return { engineVersion: engine[1], lwSha: sha[1].toLowerCase(), baseFirefox: engine[1].split('-')[0] };
+  const sha = /^\s*(?:\[[^\]]+\])?\$firefoxSha\s*=\s*"([0-9a-fA-F]{64})"/m.exec(ps1);
+  if (!engine || !sha) throw new Error(`could not find $EngineVersion / $firefoxSha in ${BUILD_SCRIPT}`);
+  return {
+    engineVersion: engine[1],
+    firefoxSha: sha[1].toLowerCase(),
+    baseFirefox: norm(engine[1]),
+  };
 }
 
 function parseAdvisories(html) {
-  // Titles look like: "Security Vulnerabilities fixed in Firefox 162.0.1"
-  // (ESR and Thunderbird advisories are ignored; the stable Firefox line is tracked.)
-  const versions = new Set();
-  const re = /Security Vulnerabilities fixed in Firefox (\d+(?:\.\d+)*)/g;
+  // Titles look like "Security Vulnerabilities fixed in Firefox ESR 153.9"
+  // and "Security Vulnerabilities fixed in Firefox 162.0.1".
+  const esr = new Set();
+  const stable = new Set();
   let m;
-  while ((m = re.exec(html))) versions.add(m[1]);
-  const sorted = [...versions].sort(cmpVersion);
-  return { latestFirefoxAdvisory: sorted[sorted.length - 1] || null, advisoriesSeen: sorted.slice(-5).reverse() };
+  const reEsr = /Security Vulnerabilities fixed in Firefox ESR (\d+(?:\.\d+)*)/g;
+  while ((m = reEsr.exec(html))) esr.add(m[1]);
+  const reStable = /Security Vulnerabilities fixed in Firefox (\d+(?:\.\d+)*)/g;
+  while ((m = reStable.exec(html))) stable.add(m[1]);
+  const esrSorted = [...esr].sort(cmpVersion);
+  const stableSorted = [...stable].sort(cmpVersion);
+  return {
+    latestEsrAdvisory: esrSorted[esrSorted.length - 1] || null,
+    esrAdvisoriesSeen: esrSorted.slice(-5).reverse(),
+    latestFirefoxAdvisory: stableSorted[stableSorted.length - 1] || null,
+    advisoriesSeen: stableSorted.slice(-5).reverse(),
+  };
+}
+
+function esrInstallerSha(sumText, esrVersion) {
+  const wanted = `win64/en-US/Firefox Setup ${esrVersion}.exe`;
+  for (const line of sumText.split(/\r?\n/)) {
+    const m = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(line.trim());
+    if (m && m[2].trim() === wanted) return m[1].toLowerCase();
+  }
+  return null;
 }
 
 async function main() {
@@ -140,56 +132,23 @@ async function main() {
   const result = {
     checkedAt: new Date().toISOString(),
     pinned,
-    libreWolf: { latestTag: null, expectedSha: null, shaMatches: null, error: null },
     firefox: { latestRelease: null, latestSecurityDriven: null, esr: null, error: null },
-    advisories: { latestFirefoxAdvisory: null, advisoriesSeen: [], error: null },
+    firefoxEsr: { latest: null, expectedSha: null, shaMatches: null, error: null },
+    advisories: { latestEsrAdvisory: null, esrAdvisoriesSeen: [], latestFirefoxAdvisory: null, advisoriesSeen: [], error: null },
     updateDue: false,
     securityUpdateDue: false,
-    libreWolfUpdateDue: false,
+    esrUpdateDue: false,
     reasons: [],
     notes: [],
   };
   let fetchFailed = false;
-
-  // --- LibreWolf latest release + portable ZIP checksum ---
-  try {
-    const release = await fetchLibreWolfLatest();
-    const latest = release.latest;
-    const tag = latest.tag_name || latest.name || latest.tag;
-    result.libreWolf.latestSource = release.source;
-    if (release.usedFallback) {
-      result.notes.push('LibreWolf latest release was read from the Codeberg fallback (librewolf.dev did not answer).');
-    }
-    result.libreWolf.latestTag = String(tag);
-    const sumText = await fetchText(URLS.libreWolfSha(result.libreWolf.latestTag), 'LibreWolf SHA-256 file');
-    const shaMatch = /([0-9a-fA-F]{64})/.exec(sumText);
-    if (!shaMatch) throw new Error('LibreWolf SHA-256 file: no 64-character hash found');
-    result.libreWolf.expectedSha = shaMatch[1].toLowerCase();
-    result.libreWolf.shaMatches = result.libreWolf.expectedSha === pinned.lwSha;
-    if (cmpEngineVersion(result.libreWolf.latestTag, pinned.engineVersion) > 0) {
-      result.libreWolfUpdateDue = true;
-      result.reasons.push(
-        `LibreWolf ${result.libreWolf.latestTag} is newer than the pinned engine ${pinned.engineVersion} (includes Firefox ${result.libreWolf.latestTag.split('-')[0]}).`
-      );
-      if (!result.libreWolf.shaMatches) {
-        result.reasons.push(`Pinned $lwSha also differs from the published SHA-256 for ${result.libreWolf.latestTag}.`);
-      }
-    } else if (!result.libreWolf.shaMatches) {
-      result.libreWolfUpdateDue = true;
-      result.reasons.push(
-        `Pinned $lwSha does not match the published SHA-256 for LibreWolf ${result.libreWolf.latestTag}: expected ${result.libreWolf.expectedSha}, pinned ${pinned.lwSha}.`
-      );
-    }
-  } catch (error) {
-    fetchFailed = true;
-    result.libreWolf.error = String((error && error.message) || error);
-  }
 
   // --- Firefox versions + security-driven flag ---
   try {
     const versions = JSON.parse(await fetchText(URLS.firefoxVersions, 'Firefox versions'));
     result.firefox.latestRelease = versions.LATEST_FIREFOX_VERSION || null;
     result.firefox.esr = versions.FIREFOX_ESR || null;
+    result.firefoxEsr.latest = result.firefox.esr ? norm(result.firefox.esr) : null;
     try {
       const releases = JSON.parse(await fetchText(URLS.firefoxReleases, 'Firefox release metadata'));
       const entry = releases.releases && releases.releases[`firefox-${result.firefox.latestRelease}`];
@@ -202,17 +161,46 @@ async function main() {
     result.firefox.error = String((error && error.message) || error);
   }
 
+  // --- Firefox ESR latest version + Windows installer SHA-256 ---
+  try {
+    if (!result.firefoxEsr.latest) throw new Error('Firefox versions: FIREFOX_ESR missing');
+    const sumText = await fetchText(URLS.esrShaSums(result.firefoxEsr.latest + 'esr'), 'Firefox ESR SHA256SUMS');
+    const sha = esrInstallerSha(sumText, result.firefoxEsr.latest + 'esr');
+    if (!sha) throw new Error('Firefox ESR SHA256SUMS: Windows en-US installer entry not found');
+    result.firefoxEsr.expectedSha = sha;
+    result.firefoxEsr.shaMatches = sha === pinned.firefoxSha;
+    if (cmpVersion(result.firefoxEsr.latest, pinned.baseFirefox) > 0) {
+      result.esrUpdateDue = true;
+      result.reasons.push(
+        `Firefox ESR ${result.firefoxEsr.latest} is newer than the pinned engine ${pinned.engineVersion} (includes Firefox ${result.firefoxEsr.latest}).`
+      );
+    }
+    if (!result.firefoxEsr.shaMatches) {
+      result.esrUpdateDue = true;
+      result.reasons.push(
+        `Pinned $firefoxSha does not match the published SHA-256 for Firefox ESR ${result.firefoxEsr.latest}: expected ${result.firefoxEsr.expectedSha}, pinned ${pinned.firefoxSha}.`
+      );
+    }
+  } catch (error) {
+    fetchFailed = true;
+    result.firefoxEsr.error = String((error && error.message) || error);
+  }
+
   // --- Mozilla security advisories ---
   try {
     const html = await fetchText(URLS.advisories, 'Mozilla security advisories');
     const parsed = parseAdvisories(html);
+    result.advisories.latestEsrAdvisory = parsed.latestEsrAdvisory;
+    result.advisories.esrAdvisoriesSeen = parsed.esrAdvisoriesSeen;
     result.advisories.latestFirefoxAdvisory = parsed.latestFirefoxAdvisory;
     result.advisories.advisoriesSeen = parsed.advisoriesSeen;
-    if (!parsed.latestFirefoxAdvisory) throw new Error('Mozilla advisories page: no "Security Vulnerabilities fixed in Firefox X" titles found');
-    if (cmpVersion(parsed.latestFirefoxAdvisory, pinned.baseFirefox) > 0) {
+    if (!parsed.latestFirefoxAdvisory && !parsed.latestEsrAdvisory) {
+      throw new Error('Mozilla advisories page: no "Security Vulnerabilities fixed in Firefox..." titles found');
+    }
+    if (parsed.latestEsrAdvisory && cmpVersion(parsed.latestEsrAdvisory, pinned.baseFirefox) > 0) {
       result.securityUpdateDue = true;
       result.reasons.push(
-        `Mozilla advisory for Firefox ${parsed.latestFirefoxAdvisory} is newer than the bundled Firefox ${pinned.baseFirefox}.`
+        `Mozilla advisory for Firefox ESR ${parsed.latestEsrAdvisory} is newer than the bundled Firefox ESR ${pinned.baseFirefox}.`
       );
     }
   } catch (error) {
@@ -220,45 +208,40 @@ async function main() {
     result.advisories.error = String((error && error.message) || error);
   }
 
-  // Newer stable Firefox release without a newer security advisory yet.
+  // Newer stable Firefox release without a newer ESR advisory: informational only.
   if (
     result.firefox.latestRelease &&
     cmpVersion(result.firefox.latestRelease, pinned.baseFirefox) > 0 &&
     !result.securityUpdateDue
   ) {
     result.notes.push(
-      `Firefox ${result.firefox.latestRelease} is released${result.firefox.latestSecurityDriven === true ? ' (flagged security-driven)' : ''}, but the newest Firefox security advisory is for ${result.advisories.latestFirefoxAdvisory || 'an older version'} (already in the bundled Firefox ${pinned.baseFirefox}). No security update is due from Mozilla; update when LibreWolf ships ${result.firefox.latestRelease}.`
+      `Firefox ${result.firefox.latestRelease} is released${result.firefox.latestSecurityDriven === true ? ' (flagged security-driven)' : ''}, but Veilfinch uses the ESR line; the newest Firefox ESR security advisory is for ${result.advisories.latestEsrAdvisory || 'an older version'} (already in the bundled Firefox ESR ${pinned.baseFirefox}).`
     );
-  }
-  // Newer LibreWolf is already counted above.
-  if (result.libreWolfUpdateDue && result.libreWolf.latestTag && !result.securityUpdateDue) {
-    result.notes.push(`LibreWolf ${result.libreWolf.latestTag} includes Firefox ${result.libreWolf.latestTag.split('-')[0]}; it is a regular engine update, not a newer security advisory.`);
   }
   if (result.updateDue && fetchFailed) {
     result.notes.push('One or more sources could not be read, but an update is already confirmed from the sources that answered; fix the failed source separately.');
   }
 
-  result.updateDue = result.libreWolfUpdateDue || result.securityUpdateDue;
-  // A confirmed update wins over a failed source: 1 = update due, 2 = nothing confirmed but the check is incomplete.
+  result.updateDue = result.esrUpdateDue || result.securityUpdateDue;
   result.exitCode = result.updateDue ? 1 : fetchFailed ? 2 : 0;
 
   const lines = [];
   lines.push(`Veilfinch engine security update check — ${result.checkedAt}`);
-  lines.push(`Bundled engine: LibreWolf ${pinned.engineVersion} (Firefox ${pinned.baseFirefox}), pinned SHA-256 ${pinned.lwSha}`);
-  lines.push(`LibreWolf latest: ${result.libreWolf.latestTag || 'unknown'}` + (result.libreWolf.expectedSha ? `, published SHA-256 ${result.libreWolf.expectedSha} (${result.libreWolf.shaMatches ? 'matches the pin' : 'DIFFERS from the pin'})` : ''));
+  lines.push(`Bundled engine: Firefox ESR ${pinned.engineVersion} (Gecko ${pinned.baseFirefox}), pinned SHA-256 ${pinned.firefoxSha}`);
+  lines.push(`Firefox ESR latest: ${result.firefoxEsr.latest || 'unknown'}` + (result.firefoxEsr.expectedSha ? `, published SHA-256 ${result.firefoxEsr.expectedSha} (${result.firefoxEsr.shaMatches ? 'matches the pin' : 'DIFFERS from the pin'})` : ''));
   lines.push(`Firefox latest: ${result.firefox.latestRelease || 'unknown'}${result.firefox.latestSecurityDriven === true ? ' (security-driven)' : ''}; ESR ${result.firefox.esr || 'unknown'}`);
-  lines.push(`Newest Firefox security advisory: ${result.advisories.latestFirefoxAdvisory || 'unknown'}${result.advisories.advisoriesSeen.length ? ` (latest advisories seen: Firefox ${result.advisories.advisoriesSeen.join(', ')})` : ''}`);
-  if (result.libreWolf.error) lines.push(`ERROR LibreWolf: ${result.libreWolf.error}`);
+  lines.push(`Newest Firefox security advisory: ${result.advisories.latestFirefoxAdvisory || 'unknown'}` + (result.advisories.latestEsrAdvisory ? `; ESR ${result.advisories.latestEsrAdvisory}` : '') + (result.advisories.advisoriesSeen.length ? ` (latest advisories seen: Firefox ${result.advisories.advisoriesSeen.join(', ')})` : ''));
   if (result.firefox.error) lines.push(`ERROR Firefox versions: ${result.firefox.error}`);
+  if (result.firefoxEsr.error) lines.push(`ERROR Firefox ESR: ${result.firefoxEsr.error}`);
   if (result.advisories.error) lines.push(`ERROR Mozilla advisories: ${result.advisories.error}`);
   if (result.updateDue) {
     lines.push('RESULT: ENGINE UPDATE DUE');
     for (const r of result.reasons) lines.push(`  - ${r}`);
-    lines.push('  Follow docs/engine-updates.md: bump $EngineVersion and $lwSha in scripts/build-gecko.ps1, rebuild, run the checks, then publish.');
+    lines.push('  Follow docs/engine-updates.md: bump $EngineVersion and $firefoxSha in scripts/build-gecko.ps1, rebuild, run the checks, then publish.');
   } else if (fetchFailed) {
     lines.push('RESULT: CHECK INCOMPLETE (one or more sources could not be read; no update confirmed)');
   } else {
-    lines.push(`RESULT: ENGINE CURRENT — no newer LibreWolf build, no newer Firefox security advisory, pinned SHA-256 matches.`);
+    lines.push('RESULT: ENGINE CURRENT — no newer Firefox ESR build, no newer Firefox ESR security advisory, pinned SHA-256 matches.');
   }
   for (const n of result.notes) lines.push(`NOTE: ${n}`);
 

@@ -1,5 +1,5 @@
 PackageIdentifier: Veilfinch.Veilfinch
-PackageVersion: 0.4.10
+PackageVersion: 0.4.11
 PackageLocale: en-US
 Publisher: Veilfinch
 PublisherUrl: https://veilfinch.com
@@ -11,7 +11,7 @@ License: MPL-2.0 AND MIT
 LicenseUrl: https://github.com/btwfrost/veilfinch/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Veilfinch contributors
 ShortDescription: Private browser for Windows on the Firefox engine, with Private windows, uBlock Origin and encrypted DNS.
-Description: Veilfinch is a free early-build browser for Windows 10 and 11 built on the Firefox 162 engine (LibreWolf base). Normal windows keep history, cookies, logins and bookmarks; Private windows keep nothing and still run uBlock Origin. It ships encrypted DNS (Quad9), HTTPS-Only mode, no telemetry and no account. This is the portable build; the installer is on GitHub Releases. The build is unsigned.
+Description: Veilfinch is a free early-build browser for Windows 10 and 11 built on the official Firefox ESR 153 engine (VMP-signed for Netflix). Normal windows keep history, cookies, logins and bookmarks; Private windows keep nothing and still run uBlock Origin. It ships encrypted DNS (Quad9), HTTPS-Only mode, no telemetry and no account. This is the portable build; the installer is on GitHub Releases. The build is unsigned.
 Moniker: veilfinch
 Tags:
   - browser
