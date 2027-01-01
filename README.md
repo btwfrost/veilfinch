@@ -19,14 +19,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.12) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.13) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `cb319358c11d34f6b96e0f4b1831a938d0fd87c70268d99229438045220978b2` |
-| `Veilfinch-Portable.zip` | `e2588a5a4be515a3c957eeae9237f0efe74fcadbbe72fc2d3670608d6464a97a` |
-| `Veilfinch-Update.zip` | `bcb6c888235f337c7ff34399da537282c3c4fd608b2a52ba1d9509e4a58da48e` |
+| `Veilfinch-Setup.exe` | `23b759b4ff2de5222ac2d1252528ea39616587517a527297167ed485c7d3123e` |
+| `Veilfinch-Portable.zip` | `8dfa9110aa1a5d23aed521fc823e4c9a9a1a93097750875c1de7e3656241d133` |
+| `Veilfinch-Update.zip` | `4611adfa37d6a12650d3b95f9415be40906d576c2f652b4788336f13911eb0c8` |
 
 ## Upgrade notes (read first)
 
@@ -72,6 +72,35 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.13
+
+- **Last Firefox names fixed.** The engine's short brand names (window title,
+  menus, Settings, About) now say Veilfinch. Toolbar labels such as Firefox
+  View, Firefox Suggest, Firefox Labs and Firefox Home now say Veilfinch, and
+  the support pages and extension messages that showed Firefox now say
+  Veilfinch. Mozilla's legal trademark line, the migration wizard's Firefox
+  source entry and the "Firefox ESR 153 engine" notes stay, because they must
+  name Firefox.
+- **Taskbar window icon fixed.** On Windows the taskbar, Alt-Tab and window
+  switcher showed the Firefox icon of the signed `firefox.exe` for the running
+  Veilfinch window. Each browser window now sets the Veilfinch bird icon from
+  the branded icon files. The tray icon and shortcuts already use the bird.
+  The signed engine file itself keeps its internal name and icon for Netflix
+  Widevine.
+- **Private windows are green, not purple.** The Private window background and
+  the about:privatebrowsing page now use the Veilfinch Night Ink green colours
+  and lime accents instead of Firefox's purple gradient.
+- **Welcome card stays hidden.** "Welcome to Veilfinch / Three quick steps" and
+  "Got it, hide this" now save in the start page's local storage first, so the
+  card stays hidden when you open a new tab or reload. Older profiles where
+  extension storage fails to read now keep the choice too. If an existing
+  profile shows the card once after this update, click "Got it, hide this" one
+  time.
+- **Checks:** `verify-gecko.mjs` checks the brand names, brand art, private
+  window green styles, window icon script, the welcome card after a new tab,
+  and the existing profile, add-on, updater and Widevine checks. Real Netflix
+  playback with a paid account is still not tested here.
 
 ## What is new in 0.4.12
 
@@ -1190,7 +1219,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.12.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.13.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

@@ -43,11 +43,36 @@ BRAND_FTL_RE = re.compile(r"^localization/[^/]+/branding/brand\.ftl$")
 # Lower-case identifiers (librewolf.cfg, librewolf.* prefs) stay untouched.
 BRAND_TEXT_EXTS = (".ftl", ".dtd", ".properties", ".html", ".xhtml", ".js", ".mjs", ".css")
 BRAND_TEXT_SKIP = ("chrome/toolkit/content/global/librewolf.html",)
-# Files where the public Mozilla product names stay (Mozilla Relay, Mozilla VPN...).
+# The migration wizard lists Firefox as a source browser to import from.
 FIREFOX_TEXT_SKIP = (
-    "localization/en-US/toolkit/branding/brandings.ftl",
-    # The migration wizard lists Firefox as a source browser to import from.
     "localization/en-US/browser/migrationWizard.ftl",
+)
+
+# English support pages outside a localization folder that show the old name.
+FIREFOX_UI_HTML = (
+    "chrome/toolkit/content/global/buildconfig.html",
+    "chrome/toolkit/content/global/neterror/supportpages/connection-not-secure.html",
+    "chrome/toolkit/content/global/neterror/supportpages/time-errors.html",
+)
+
+# Private-window browser chrome and page colours: purple -> Veilfinch Night Ink.
+PRIVATE_CSS_REPLACEMENTS = (
+    (b"linear-gradient(45deg, #722291 0%, #45278d 50%, #393473 100%)",
+     b"linear-gradient(45deg, #0c1712 0%, #143021 50%, #1f4a35 100%)"),
+    (b"#25003e", b"#0c1712"),
+    (b"#321c64", b"#10201a"),
+    (b"#722291", b"#0c1712"),
+    (b"#45278d", b"#143021"),
+    (b"#393473", b"#1f4a35"),
+    (b"rgba(149, 43, 185, 0.5)", b"rgba(215, 243, 106, 0.32)"),
+    (b"rgb(149, 43, 185)", b"rgb(215, 243, 106)"),
+    (b"rgb(0, 221, 255)", b"rgb(215, 243, 106)"),
+    (b"rgb(128, 235, 255)", b"rgb(229, 251, 132)"),
+    (b"rgb(170, 242, 255)", b"rgb(238, 247, 184)"),
+    (b"rgb(43, 42, 51)", b"rgb(11, 21, 16)"),
+    (b"var(--color-violet-desaturated-70)", b"#10201a"),
+    (b"var(--color-violet-desaturated-50)", b"#d7f36a"),
+    (b"--background-color-canvas: light-dark(var(--color-gray-0), var(--color-gray-90));", b"--background-color-canvas: #0c1712;"),
 )
 
 # Chrome-privileged helper page the launcher loads once to prepare a new profile.
@@ -79,6 +104,11 @@ OPEN_FILES = {
 # add-ons "Run in Private Windows" automatically (0.4.7).
 PRIVATE_FILES = {
     "chrome/browser/content/browser/veilfinch-private.js": "veilfinch-private.js",
+}
+
+# Browser-window branding helper: taskbar / Alt-Tab window icon (Windows).
+BRAND_WINDOW_FILES = {
+    "chrome/browser/content/browser/veilfinch-brand.js": "veilfinch-brand.js",
 }
 
 # Veilfinch artwork that replaces LibreWolf/Firefox logos and private-window art.
@@ -253,6 +283,9 @@ def _brand_text(name, data, stats):
     if _is_en_us_ui(name) and name not in FIREFOX_TEXT_SKIP and b"Firefox" in out:
         out = out.replace(b"Firefox", b"Veilfinch")
         stats["firefox_text"] += 1
+    if name in FIREFOX_UI_HTML and b"Firefox" in out:
+        out = out.replace(b"Firefox", b"Veilfinch")
+        stats["firefox_text"] += 1
     return out
 
 
@@ -276,6 +309,7 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     update_files = {}
     open_files = {}
     private_files = {}
+    brand_window_files = {}
     import_files = {}
     if overlay_dir:
         for entry, file_name in PRIME_FILES.items():
@@ -290,6 +324,9 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
         for entry, file_name in PRIVATE_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
                 private_files[entry] = f.read()
+        for entry, file_name in BRAND_WINDOW_FILES.items():
+            with open(os.path.join(overlay_dir, file_name), "rb") as f:
+                brand_window_files[entry] = f.read()
         for entry, file_name in IMPORT_FILES.items():
             with open(os.path.join(overlay_dir, file_name), "rb") as f:
                 import_files[entry] = f.read()
@@ -329,8 +366,18 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 stats["brand_text"] += 1
                 return new
             return None
-        if name == "chrome/browser/skin/classic/browser/privatebrowsing/aboutPrivateBrowsing.css":
-            new = data.replace(b"#25003e", b"#0c1712")
+        if name in (
+            "chrome/browser/skin/classic/browser/privatebrowsing/aboutPrivateBrowsing.css",
+            "chrome/browser/skin/classic/browser/tabbrowser/content-area.css",
+        ):
+            new = data
+            for old, repl in PRIVATE_CSS_REPLACEMENTS:
+                new = new.replace(old, repl)
+            if name.endswith("aboutPrivateBrowsing.css"):
+                new = new.replace(
+                    b"html.private {\n",
+                    b"html.private {\n  --color-accent-primary: #d7f36a;\n  --color-accent-primary-hover: #e5fb84;\n  --color-accent-primary-active: #bfe24c;\n",
+                )
             if new != data:
                 stats["brand_text"] += 1
                 return new
@@ -433,7 +480,7 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             new = _replace_once(
                 new,
                 b'<script src="chrome://browser/content/browser-menubar.js" />',
-                b'<script src="chrome://browser/content/browser-menubar.js" />\n<script src="chrome://browser/content/veilfinch-update-lib.js" />\n<script src="chrome://browser/content/veilfinch-updates.js" />\n<script src="chrome://browser/content/veilfinch-open.js" />\n<script src="chrome://browser/content/veilfinch-private.js" />',
+                b'<script src="chrome://browser/content/browser-menubar.js" />\n<script src="chrome://browser/content/veilfinch-update-lib.js" />\n<script src="chrome://browser/content/veilfinch-updates.js" />\n<script src="chrome://browser/content/veilfinch-open.js" />\n<script src="chrome://browser/content/veilfinch-private.js" />\n<script src="chrome://browser/content/veilfinch-brand.js" />',
                 "browser.xhtml update script",
             )
             stats["replaced"].append(name)
@@ -518,6 +565,14 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             # Fall through to the branding text pass below (LibreWolf/Firefox -> Veilfinch).
         if BRAND_FTL_RE.match(name):
             new = data
+            # 0.4.13: stock Firefox has -brand-short-name = Firefox and the other
+            # short names were never replaced, so menus, Settings, window titles
+            # and the About dialog still said Firefox. Replace every -brand-* name.
+            new = re.sub(
+                rb"(?m)^(-brand-[a-z-]+) = (?:Mozilla )?(?:Firefox|LibreWolf)[ \t]*$",
+                rb"\1 = Veilfinch",
+                new,
+            )
             new = new.replace(b"-brand-full-name = Mozilla Firefox", b"-brand-full-name = Veilfinch")
             new = new.replace(b"-brand-full-name = Mozilla LibreWolf", b"-brand-full-name = Veilfinch")
             new = new.replace(b"LibreWolf", b"Veilfinch")
@@ -535,9 +590,10 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
     transform_browser.additions.update(update_files)
     transform_browser.additions.update(open_files)
     transform_browser.additions.update(private_files)
+    transform_browser.additions.update(brand_window_files)
     transform_browser.additions.update(import_files)
     stats = _rewrite_zip(omni_path, transform_browser)
-    added_names = set(prime_files) | set(update_files) | set(open_files) | set(private_files) | set(import_files)
+    added_names = set(prime_files) | set(update_files) | set(open_files) | set(private_files) | set(brand_window_files) | set(import_files)
     replacement_names = set(replacements) | added_names
     missing = sorted(n for n in replacement_names - added_names if n not in stats["replaced"])
     described = ("replaced {brand_files} branding files, {brand_ftl} brand.ftl files, {brand_text} other UI text files, "
@@ -580,6 +636,12 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
                 )
                 stats["replaced"].append(name)
                 return new
+            if name == "chrome/toolkit/content/extensions/parent/ext-browsingData.js":
+                new = data.replace(b"Firefox does not support", b"Veilfinch does not support")
+                if new != data:
+                    stats["firefox_text"] += 1
+                    return new
+                return None
             if name == "defaults/pref/local-settings.js":
                 return None
             new = _brand_text(name, data, stats)
@@ -670,7 +732,7 @@ def brand_scan(engine_dir):
     toolkit_jar = os.path.join(engine_dir, "omni.ja")
     out = {"librewolf_ui": [], "firefox_ui": [], "assets": {}, "app_constants": False,
            "about_dialog": False, "about_page": False, "theme_css": False,
-           "update_ui": False, "open_ui": False, "jump_list": False, "last_tab_guard": False}
+           "update_ui": False, "open_ui": False, "window_icon": False, "jump_list": False, "last_tab_guard": False}
     bz = {e["name"]: e["data"] for e in _read_jar_entries(browser_jar)}
     tz = {e["name"]: e["data"] for e in _read_jar_entries(toolkit_jar)}
     for entries in (bz, tz):
@@ -710,6 +772,23 @@ def brand_scan(engine_dir):
         if entry not in names or marker not in bz[entry]:
             open_ok = False
     out["open_ui"] = open_ok
+    out["window_icon"] = all(
+        entry in names and marker in bz[entry]
+        for entry, marker in (
+            ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-brand.js"),
+            ("chrome/browser/content/browser/veilfinch-brand.js", b"nsIWindowsUIUtils"),
+            ("chrome/browser/content/browser/veilfinch-brand.js", b"setWindowIcon"),
+        )
+    )
+    # 0.4.13: brand names and private-window colours must really be Veilfinch.
+    brand_ftl = bz.get("localization/en-US/branding/brand.ftl", b"").decode("utf-8", "replace")
+    out["brand_ftl_ok"] = bool(brand_ftl) and "-brand-short-name = Veilfinch" in brand_ftl and "-brand-shorter-name = Veilfinch" in brand_ftl and "-brand-product-name = Veilfinch" in brand_ftl and "-brand-shortcut-name = Veilfinch" in brand_ftl
+    brandings = tz.get("localization/en-US/toolkit/branding/brandings.ftl", b"").decode("utf-8", "replace")
+    out["brandings_ok"] = bool(brandings) and "Firefox" not in brandings
+    priv_css = bz.get("chrome/browser/skin/classic/browser/privatebrowsing/aboutPrivateBrowsing.css", b"").decode("utf-8", "replace")
+    area_css = bz.get("chrome/browser/skin/classic/browser/tabbrowser/content-area.css", b"").decode("utf-8", "replace")
+    purple = ("#25003e", "#722291", "#45278d", "#393473", "#321c64", "rgb(149, 43, 185)", "rgba(149, 43, 185", "color-violet-desaturated")
+    out["private_css_ok"] = bool(priv_css) and bool(area_css) and not any(p in priv_css.lower() or p in area_css.lower() for p in purple) and "#0c1712" in priv_css and "#0c1712" in area_css
     ui_ok = all(entry in names for entry in UPDATE_FILES)
     for entry, marker in (
         ("chrome/browser/content/browser/browser.xhtml", b"menu_checkUpdates"),

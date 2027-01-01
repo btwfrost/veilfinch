@@ -46,6 +46,18 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-13">
+        <h2>0.4.13</h2>
+        <p class="meta">1 January 2027 · Last Firefox names fixed, Veilfinch taskbar icon, green Private windows, welcome card stays hidden</p>
+        <ul>
+          <li><b>Last Firefox names fixed:</b> the engine's short brand names (window title, menus, Settings, About) now say Veilfinch. Toolbar labels such as Veilfinch View, Veilfinch Suggest, Veilfinch Labs and Veilfinch Home now say Veilfinch, and the support pages and extension messages that showed Firefox now say Veilfinch. Mozilla's legal trademark line, the import wizard's Firefox source entry and the "Firefox ESR 153 engine" notes stay, because they must name Firefox.</li>
+          <li><b>Taskbar window icon fixed:</b> on Windows, the taskbar, Alt-Tab and window switcher showed the Firefox icon of the signed <code>firefox.exe</code> for the running Veilfinch window. Each browser window now sets the Veilfinch bird icon from the branded icon files. The tray icon and shortcuts already use the bird. The signed engine file keeps its internal name and icon for Netflix Widevine.</li>
+          <li><b>Private windows are green, not purple:</b> the Private window background and the <code>about:privatebrowsing</code> page now use Veilfinch Night Ink green colours and lime accents instead of Firefox's purple gradient.</li>
+          <li><b>Welcome card stays hidden:</b> "Welcome to Veilfinch / Three quick steps" and "Got it, hide this" now save in the start page's local storage first, so the card stays hidden when you open a new tab or reload. Older profiles where extension storage fails to read now keep the choice too. If an existing profile shows the card once after this update, click "Got it, hide this" one time.</li>
+          <li><b>Checks:</b> <code>verify-gecko.mjs</code> checks the brand names, brand art, green Private window styles, window icon script, the welcome card after a new tab, and the existing profile, add-on, updater and Widevine checks. Real Netflix playback with a paid account is still not tested here.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-12">
         <h2>0.4.12</h2>
         <p class="meta">1 January 2027 · Upgrade warning fixed: ESR 153 engine opens your existing Firefox 162 profile again</p>
@@ -233,7 +245,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.12 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.13 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

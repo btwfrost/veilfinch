@@ -617,9 +617,19 @@ try {
     brand ? `${Object.keys(brand.assets).length - brandMissingAssets.length}/${Object.keys(brand.assets).length} brand files carry the Veilfinch art${brandMissingAssets.length ? '; missing: ' + brandMissingAssets.slice(0, 6).join(', ') : ''}` : 'scan failed'
   );
   check(
-    'App identity is Veilfinch: AppConstants, About dialog link, brand.ftl and theme CSS',
-    Boolean(brand) && brand.app_constants && brand.about_dialog && brand.about_page && brand.theme_css,
-    brand ? `appConstants=${brand.app_constants}, aboutDialog=${brand.about_dialog}, aboutPage=${brand.about_page}, themeCss=${brand.theme_css}` : 'scan failed'
+    'App identity is Veilfinch: AppConstants, About dialog link, brand.ftl short names, feature labels and theme CSS',
+    Boolean(brand) && brand.app_constants && brand.about_dialog && brand.about_page && brand.theme_css && brand.brand_ftl_ok && brand.brandings_ok,
+    brand ? `appConstants=${brand.app_constants}, aboutDialog=${brand.about_dialog}, aboutPage=${brand.about_page}, themeCss=${brand.theme_css}, brandFtl=${brand.brand_ftl_ok}, brandings=${brand.brandings_ok}` : 'scan failed'
+  );
+  check(
+    'Private window chrome and about:privatebrowsing page use Veilfinch green colours, not Firefox purple',
+    Boolean(brand) && brand.private_css_ok === true,
+    brand ? `privateCss=${brand.private_css_ok}` : 'scan failed'
+  );
+  check(
+    'Window icon helper is injected in browser.xhtml and sets the Veilfinch icon with nsIWindowsUIUtils.setWindowIcon',
+    Boolean(brand) && brand.window_icon === true && existsSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-brand.js')),
+    brand ? `windowIcon=${brand.window_icon}` : 'scan failed'
   );
   check(
     'In-browser update UI is built into the engine: Help/app-menu item, app-menu banner, update dialog and Settings group',
@@ -673,6 +683,11 @@ try {
   );
   const startJsPath = join(ROOT, 'gecko', 'extension', 'start.js');
   const startJs = existsSync(startJsPath) ? readFileSync(startJsPath, 'utf8') : '';
+  check(
+    'Start page welcome flag reads local storage first and stays hidden when both profile storage methods fail',
+    /localReadFailed && storageReadFailed/.test(startJs) && /function loadFlag[\s\S]{0,900}var local = localGet\(key\);/.test(startJs) && /function saveFlag[\s\S]{0,600}localSet\(key, value\);/.test(startJs),
+    ''
+  );
   const prefsUpdatesSrc = readFileSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-prefs-updates.mjs'), 'utf8');
   check(
     'Settings update card module does not import Services.sys.mjs (not present in this engine; Services is a chrome global)',
@@ -727,7 +742,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.12/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.13/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -943,6 +958,36 @@ try {
     'Start page welcome card: three steps show on first start, "Got it" hides it and it stays hidden after a reload',
     Boolean(welcomeBefore) && welcomeBefore.hidden === false && welcomeBefore.steps === 3 && /Welcome to Veilfinch/.test(welcomeBefore.text) && /Bring your bookmarks/.test(welcomeBefore.text) && /default browser/.test(welcomeBefore.text) && /Private window/.test(welcomeBefore.text) && welcomeAfterHide && welcomeAfterHide.hidden === true && welcomeAfterReload && welcomeAfterReload.hidden === true,
     `before=${JSON.stringify(welcomeBefore && { hidden: welcomeBefore.hidden, steps: welcomeBefore.steps })}, afterHide=${JSON.stringify(welcomeAfterHide)}, afterReload=${JSON.stringify(welcomeAfterReload)}`
+  );
+  // 0.4.13 regression: "Got it, hide this" must also persist in a new tab. The old
+  // code read extension storage first; on older profiles storage.local.get() can
+  // reject, and the welcome card came back on every new tab and reload.
+  const welcomeNewTab = { opened: false, hidden: null, ls: null, url: '' };
+  const handlesBeforeNewTab = await wd('GET', `/session/${sessionId}/window/handles`);
+  await chromeEval(
+    `const AboutNewTab = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs").AboutNewTab;
+     window.__vfWelcomeNewTab = gBrowser.addTab(AboutNewTab.newTabURL, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+     gBrowser.selectedTab = window.__vfWelcomeNewTab;
+     return true;`
+  );
+  let handlesAfterNewTab = handlesBeforeNewTab;
+  for (let i = 0; i < 40 && handlesAfterNewTab.length <= handlesBeforeNewTab.length; i++) {
+    await sleep(250);
+    handlesAfterNewTab = await wd('GET', `/session/${sessionId}/window/handles`);
+  }
+  const newTabHandle = handlesAfterNewTab.find((h) => !handlesBeforeNewTab.includes(h));
+  if (newTabHandle) {
+    await wd('POST', `/session/${sessionId}/window`, { handle: newTabHandle });
+    await sleep(1200);
+    const ws = await asyncEval('const w = document.getElementById("welcome"); return w ? { hidden: w.hidden, url: location.href, ls: (() => { try { return localStorage.getItem("veilfinch.start.welcome"); } catch (e) { return "ERR " + e; } })() } : null;');
+    if (ws) Object.assign(welcomeNewTab, { opened: true, hidden: ws.hidden, ls: ws.ls, url: ws.url });
+    await wd('POST', `/session/${sessionId}/window`, { handle: handlesBeforeNewTab[0] });
+    await chromeEval('try { gBrowser.removeTab(window.__vfWelcomeNewTab); } catch (e) {} return true;');
+  }
+  check(
+    'Welcome card stays hidden on a new tab after "Got it, hide this" (saved in local storage too)',
+    welcomeNewTab.opened === true && welcomeNewTab.hidden === true && welcomeNewTab.ls === 'done' && /start\.html$/.test(welcomeNewTab.url),
+    JSON.stringify(welcomeNewTab)
   );
 
   /* 2d. "Forget this site" live (0.4.1): the real popup page is loaded in the tab
@@ -1165,7 +1210,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.12"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.13"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1204,7 +1249,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.12/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.13/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1241,8 +1286,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.12/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.12/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.13/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.13/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1919,6 +1964,8 @@ try {
   let privateTested = false;
   let privateIsPrivate = null;
   let privatePlay = null;
+  let privateChromeCss = null;
+  let privatePageCss = null;
   let normalGpc = null;
   let privateGpc = null;
   try {
@@ -1942,6 +1989,15 @@ try {
     await wd('POST', `/session/${sessionId}/window`, { handle: newHandle });
     await sleep(800);
     privateIsPrivate = await chromeEval('return PrivateBrowsingUtils.isWindowPrivate(window);');
+    // 0.4.13: the Private window chrome must use the Veilfinch green gradient.
+    try {
+      privateChromeCss = await chromeEval('const s = getComputedStyle(document.documentElement); return { tabpanel: s.getPropertyValue("--tabpanel-background-color").trim() };');
+    } catch (error) { privateChromeCss = { error: String(error).slice(0, 180) }; }
+    // 0.4.13: the about:privatebrowsing page must use the green Night Ink colours.
+    try {
+      await goto('about:privatebrowsing', 1200);
+      privatePageCss = await asyncEval('const s = getComputedStyle(document.documentElement); const l = document.querySelector("a, button, .primary"); return { bg: s.backgroundImage, bgColor: s.backgroundColor, color: l ? getComputedStyle(l).color : "" };');
+    } catch (error) { privatePageCss = { error: String(error).slice(0, 180) }; }
     // Sec-GPC in a Private window: Firefox 162 sends "Sec-GPC: 1" there.
     try {
       await goto(`${BASE}/gpc`, 700);
@@ -1985,6 +2041,17 @@ try {
   await endSession();
   if (privateTested) {
     check('New private window reports itself as a Private window', privateIsPrivate === true, `isWindowPrivate=${privateIsPrivate}`);
+    const purpleRgb = /114,\s*34,\s*145|69,\s*39,\s*141|57,\s*52,\s*115|149,\s*43,\s*185|50,\s*3,\s*62/i;
+    check(
+      'Private window chrome uses Veilfinch Night Ink green, not Firefox purple',
+      privateChromeCss && /#0c1712|rgb\(12,\s*23,\s*18\)/.test(privateChromeCss.tabpanel || '') && /#1f4a35|rgb\(31,\s*74,\s*53\)/.test(privateChromeCss.tabpanel || '') && !purpleRgb.test(privateChromeCss.tabpanel || ''),
+      JSON.stringify(privateChromeCss)
+    );
+    check(
+      'about:privatebrowsing page uses Veilfinch green colours and lime accent, not Firefox purple',
+      privatePageCss && /rgb\(12,\s*23,\s*18\)/.test((privatePageCss.bg || '') + ' ' + (privatePageCss.bgColor || '')) && !purpleRgb.test((privatePageCss.bg || '') + ' ' + (privatePageCss.bgColor || '') + ' ' + (privatePageCss.color || '')),
+      JSON.stringify(privatePageCss)
+    );
     if (normalGpc !== null && privateGpc !== null) {
       check(
         'Sec-GPC header (live requests to the local test server): none in a normal window, "Sec-GPC: 1" in a Private window (Firefox 162 behaviour)',
@@ -2059,7 +2126,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.12', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.13', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2111,7 +2178,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.12', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.13', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2280,7 +2347,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.12',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.13',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2386,7 +2453,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.12' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.13' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2406,7 +2473,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.12',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.13',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

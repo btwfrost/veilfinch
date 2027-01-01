@@ -1,4 +1,4 @@
-VEILFINCH 0.4.12 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.13 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -25,7 +25,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.12.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.13.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -179,7 +179,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.12 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.13 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -487,6 +487,25 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.13
+---------------------
+- Last Firefox names fixed: engine short brand names (window title, menus,
+  Settings, About), toolbar feature labels (Veilfinch View, Veilfinch Suggest,
+  Veilfinch Labs, Veilfinch Home), support pages and extension messages now say
+  Veilfinch. Mozilla's trademark line, the import source "Firefox" and the
+  "Firefox ESR 153 engine" notes stay.
+- Taskbar window icon fixed on Windows: every Veilfinch window now sets the
+  Veilfinch bird icon for the taskbar, Alt-Tab and window switcher, instead of
+  the icon of the signed firefox.exe. The tray icon and shortcuts already use
+  the bird. The signed engine file keeps its internal name and icon for
+  Netflix Widevine.
+- Private windows are green, not purple: the Private window background and the
+  Private page use Veilfinch Night Ink green and lime accents.
+- Welcome card stays hidden: "Got it, hide this" now saves in local storage
+  first, so the card stays hidden on a new tab or reload, also in older
+  profiles where extension storage fails to read. If the card shows once after
+  this update, click "Got it, hide this" one time.
 
 WHAT IS NEW IN 0.4.12
 ---------------------
@@ -806,5 +825,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.12 (Firefox engine), January 2027. Free prototype.
+Prototype 0.4.13 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

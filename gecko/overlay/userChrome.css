@@ -10,6 +10,11 @@
   color-scheme: light dark;
 }
 
+/* 0.4.13: Private windows use Veilfinch Night Ink, never Firefox's purple. */
+:root[privatebrowsingmode="temporary"] {
+  --tabpanel-background-color: linear-gradient(45deg, #0c1712 0%, #143021 50%, #1f4a35 100%) !important;
+}
+
 /* ---------- Dark theme: Night Ink + Lark Lime ---------- */
 @media (prefers-color-scheme: dark) {
   :root {

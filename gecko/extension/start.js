@@ -27,10 +27,15 @@
   }
 
   /* ---------- Small storage helpers (extension storage, localStorage fallback) ---------- */
+  var localReadFailed = false;
+  var storageReadFailed = false;
+
   function localGet(key) {
+    localReadFailed = false;
     try {
       return window.localStorage.getItem(key);
     } catch (error) {
+      localReadFailed = true;
       return null;
     }
   }
@@ -42,38 +47,47 @@
   }
 
   function loadFlag(key) {
+    // 0.4.13: read localStorage first. On profiles carried over from Firefox
+    // 162, extension storage.local.get() can reject; the old code then read an
+    // empty localStorage value, so the welcome card came back on every tab.
+    storageReadFailed = false;
+    var local = localGet(key);
+    if (local !== null && local !== undefined) return Promise.resolve(local);
     return new Promise(function (resolve) {
       var api = ext();
       try {
         if (api && api.storage && api.storage.local) {
           api.storage.local.get(key).then(
             function (result) {
-              resolve(result && result[key] !== undefined ? result[key] : localGet(key));
+              var value = result && result[key] !== undefined ? result[key] : null;
+              if (value !== null && value !== undefined) localSet(key, value);
+              resolve(value);
             },
             function () {
-              resolve(localGet(key));
+              storageReadFailed = true;
+              resolve(null);
             }
           );
           return;
         }
       } catch (error) {}
-      resolve(localGet(key));
+      storageReadFailed = true;
+      resolve(null);
     });
   }
 
   function saveFlag(key, value) {
+    // Save synchronously in localStorage so a tab opened right after the click
+    // already sees the new value. Extension storage stays in sync when it works.
+    localSet(key, value);
     var api = ext();
     try {
       if (api && api.storage && api.storage.local) {
         var item = {};
         item[key] = value;
-        api.storage.local.set(item).catch(function () {
-          localSet(key, value);
-        });
-        return;
+        api.storage.local.set(item).catch(function () {});
       }
     } catch (error) {}
-    localSet(key, value);
   }
 
   /* ---------- Theme: Auto / Light / Dark ---------- */
@@ -192,7 +206,10 @@
   if (welcomeEl) {
     if (!isPrivate) {
       loadFlag(WELCOME_KEY).then(function (done) {
-        if (done !== 'done') welcomeEl.hidden = false;
+        // If both localStorage and extension storage fail (for example a profile
+        // with storage.sqlite from a newer Firefox 162), the choice cannot be
+        // saved. Keep the card hidden instead of showing it on every new tab.
+        if (done !== 'done' && !(localReadFailed && storageReadFailed)) welcomeEl.hidden = false;
       });
     }
     var doneBtn = document.getElementById('welcome-done');
