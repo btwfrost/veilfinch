@@ -1,4 +1,4 @@
-VEILFINCH 0.4.13 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.14 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -25,7 +25,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.13.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.14.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -179,7 +179,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.13 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.14 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -487,6 +487,30 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.14
+---------------------
+- Firefox icon fixed everywhere: every Veilfinch window, including Private
+  windows and the notification area, now uses one stable taskbar group
+  (Veilfinch.Browser) and the Veilfinch bird icon. The icon and group are
+  applied again after startup so the engine's private-window setup cannot
+  put the Firefox logo back. Taskbar and Start menu Veilfinch.lnk shortcuts
+  are refreshed with the same app id and bird icon. The signed engine files
+  stay unchanged for Netflix Widevine.
+- Extensions fixed in normal and Private windows: profiles carried over from
+  a newer Firefox had storage.sqlite schema 131076, IndexedDB schema 27 and a
+  newer structured-clone format that Firefox ESR 153 cannot read, so
+  extension storage and site localStorage failed for every add-on. The
+  launcher now converts those files in place before the browser starts and
+  keeps a full backup in storage-backup-YYYYMMDD-HHMMSS inside the profile.
+  Bookmarks, cookies, logins, history, extension settings and the one-time
+  Netflix mark Q7111 stay. Incompatible Cache API caches are cleared and
+  rebuilt by sites. If conversion fails, incompatible storage is moved aside
+  and rebuilt.
+- Bookmarks toolbar matches the theme: Night Ink dark green in dark mode,
+  Warm Paper in light mode and Night Ink green in Private windows, with
+  matching labels and hover colours instead of the stock gray bar.
+- Real Netflix playback with a paid account is still not tested here.
 
 WHAT IS NEW IN 0.4.13
 ---------------------
@@ -825,5 +849,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.13 (Firefox engine), January 2027. Free prototype.
+Prototype 0.4.14 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

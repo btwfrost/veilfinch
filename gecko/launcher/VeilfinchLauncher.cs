@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -16,15 +17,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.13.0")]
-[assembly: AssemblyVersion("0.4.13.0")]
-[assembly: AssemblyInformationalVersion("0.4.13 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.14.0")]
+[assembly: AssemblyVersion("0.4.14.0")]
+[assembly: AssemblyInformationalVersion("0.4.14 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.13";
+        internal const string AppVersion = "0.4.14";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -158,6 +159,12 @@ namespace Veilfinch
             // the Veilfinch start page and no LibreWolf first-run tabs. Existing profiles
             // from 0.3.7 or earlier run it once more to uninstall the old ClearURLs add-on
             // (only when no engine is running: the primer needs the profile to itself).
+            // 0.4.14: repair storage carried over from a newer Firefox profile so
+            // extensions and site storage work in normal and Private windows.
+            if (!engineRunning)
+            {
+                try { ProfileStorageRepair.Repair(profileDir); } catch { }
+            }
             bool allowDowngrade = ProfileNeedsDowngrade(profileDir, engineDir);
             bool primed = PrimeProfileIfNeeded(engineExe, engineDir, profileDir, engineRunning, allowDowngrade);
             // The hidden primer is an engine process too: wait until every engine process
@@ -646,13 +653,15 @@ namespace Veilfinch
                 string name = Path.GetFileName(lnk);
                 if (string.Equals(name, "Veilfinch.lnk", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Keep the user's own pin. Repair it only if it no longer starts Veilfinch.exe.
-                    if (!isPin) continue;
+                    // Keep the user's own pin. Refresh every Veilfinch shortcut so the
+                    // taskbar/Start pin carries the bird icon and the stable Veilfinch
+                    // AppUserModelID (0.4.14), even when its target path is unchanged.
                     string current = ReadShortcutTarget(shell, lnk);
-                    if (string.IsNullOrEmpty(current) || IsSamePath(current, exePath)) continue;
+                    if (string.IsNullOrEmpty(current)) continue;
+                    bool sameTarget = IsSamePath(current, exePath);
                     string cl = current.ToLowerInvariant();
                     bool ourOldTarget = cl.StartsWith(tempLower) || cl.IndexOf("\\veilfinch\\engine\\", StringComparison.Ordinal) >= 0 || cl.StartsWith(appLower);
-                    if (ourOldTarget) WriteVeilfinchPin(shell, lnk, exePath, appFull, iconPath);
+                    if (sameTarget || ourOldTarget) WriteVeilfinchPin(shell, lnk, exePath, appFull, iconPath);
                     continue;
                 }
                 bool isOldLauncher = string.Equals(name, "LibreWolf.lnk", StringComparison.OrdinalIgnoreCase);
@@ -707,6 +716,7 @@ namespace Veilfinch
                 lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Veilfinch - fast private browser" });
                 if (File.Exists(iconPath)) lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { iconPath + ",0" });
                 lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
+                VeilfinchShortcutIdentity.SetAppUserModelId(lnkPath, "Veilfinch.Browser");
             }
             catch { }
         }
@@ -2017,4 +2027,640 @@ namespace Veilfinch
             return sb.ToString();
         }
     }
+    // 0.4.14: repairs profile storage that came from a newer Firefox (for example
+    // Firefox 162 data imported into the ESR 153 engine). Such a profile has a newer
+    // storage.sqlite schema, a newer IndexedDB schema 27 with structured-clone
+    // version 9, and Cache API caches.sqlite files the ESR engine cannot open.
+    // Without this repair every extension storage and site localStorage call fails.
+    // The repair converts the database schemas and clone headers in place and keeps
+    // a full backup of the old storage in the profile folder. If the conversion
+    // fails, it moves the incompatible storage aside so the engine rebuilds it.
+    internal static class ProfileStorageRepair
+    {
+        private const string GroupId = "Veilfinch.Browser";
+        private static readonly IntPtr SqliteTransient = new IntPtr(-1);
+        private static uint[] crcTable;
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_open_v2(byte[] filename, out IntPtr db, int flags, IntPtr vfs);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_close(IntPtr db);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_exec(IntPtr db, byte[] sql, IntPtr callback, IntPtr arg, out IntPtr errmsg);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void sqlite3_free(IntPtr ptr);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int nByte, out IntPtr stmt, out IntPtr tail);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_step(IntPtr stmt);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_finalize(IntPtr stmt);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_reset(IntPtr stmt);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_clear_bindings(IntPtr stmt);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern long sqlite3_column_int64(IntPtr stmt, int col);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr sqlite3_column_blob(IntPtr stmt, int col);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_column_bytes(IntPtr stmt, int col);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr sqlite3_column_text(IntPtr stmt, int col);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_bind_blob(IntPtr stmt, int index, byte[] value, int n, IntPtr destructor);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_bind_int64(IntPtr stmt, int index, long value);
+
+        public static void Repair(string profileDir)
+        {
+            string storageDir = Path.Combine(profileDir, "storage");
+            string storageDb = Path.Combine(profileDir, "storage.sqlite");
+            bool needsRepair = ReadUserVersion(storageDb) > 131075;
+            List<string> idbDbs = new List<string>();
+            if (Directory.Exists(storageDir))
+            {
+                try
+                {
+                    foreach (string db in Directory.GetFiles(storageDir, "*.sqlite", SearchOption.AllDirectories))
+                    {
+                        if (!string.Equals(Path.GetFileName(Path.GetDirectoryName(db)), "idb", StringComparison.OrdinalIgnoreCase)) continue;
+                        idbDbs.Add(db);
+                        if (ReadUserVersion(db) > 416) needsRepair = true;
+                    }
+                }
+                catch { }
+            }
+            if (!needsRepair) return;
+
+            string backupDir = null;
+            try
+            {
+                backupDir = Path.Combine(profileDir, "storage-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                Directory.CreateDirectory(backupDir);
+                if (File.Exists(storageDb)) File.Copy(storageDb, Path.Combine(backupDir, "storage.sqlite"), true);
+                foreach (string side in new string[] { "storage.sqlite-wal", "storage.sqlite-shm" })
+                {
+                    string p = Path.Combine(profileDir, side);
+                    if (File.Exists(p)) File.Copy(p, Path.Combine(backupDir, side), true);
+                }
+                if (Directory.Exists(storageDir)) CopyDirectory(storageDir, Path.Combine(backupDir, "storage"));
+            }
+            catch
+            {
+                backupDir = null;
+            }
+
+            try
+            {
+                RepairStorageDatabase(storageDb);
+                foreach (string db in idbDbs) RepairIdbDatabase(db);
+                if (Directory.Exists(storageDir))
+                {
+                    ConvertExternalFiles(storageDir);
+                    RemoveIncompatibleCaches(storageDir);
+                }
+            }
+            catch
+            {
+                if (backupDir == null) return;
+                // The conversion failed unexpectedly. Keep the old data in the backup
+                // and let the engine rebuild working storage so extensions still work.
+                try { if (File.Exists(storageDb)) File.Delete(storageDb); } catch { }
+                try { if (Directory.Exists(storageDir)) Directory.Delete(storageDir, true); } catch { }
+            }
+        }
+
+        public static string GroupIdValue { get { return GroupId; } }
+
+        private static byte[] Utf8Z(string text)
+        {
+            byte[] raw = Encoding.UTF8.GetBytes(text);
+            byte[] z = new byte[raw.Length + 1];
+            Buffer.BlockCopy(raw, 0, z, 0, raw.Length);
+            return z;
+        }
+
+        private static int ReadUserVersion(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return -1;
+                byte[] header = new byte[64];
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Read(header, 0, header.Length) < header.Length) return -1;
+                }
+                if (header[0] != (byte)'S' || header[1] != (byte)'Q' || header[2] != (byte)'L' || header[3] != (byte)'i') return -1;
+                return (header[60] << 24) | (header[61] << 16) | (header[62] << 8) | header[63];
+            }
+            catch { return -1; }
+        }
+
+        private static void CopyDirectory(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (string file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+            foreach (string dir in Directory.GetDirectories(from)) CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));
+        }
+
+        private static IntPtr OpenDb(string path)
+        {
+            IntPtr db;
+            int rc = sqlite3_open_v2(Utf8Z(path), out db, 2, IntPtr.Zero);
+            if (rc != 0 || db == IntPtr.Zero) throw new IOException("Cannot open SQLite database: " + path + " (" + rc + ")");
+            try { Exec(db, "PRAGMA busy_timeout=5000;"); } catch { }
+            return db;
+        }
+
+        private static void Exec(IntPtr db, string sql)
+        {
+            IntPtr err;
+            int rc = sqlite3_exec(db, Utf8Z(sql), IntPtr.Zero, IntPtr.Zero, out err);
+            if (err != IntPtr.Zero) sqlite3_free(err);
+            if (rc != 0) throw new IOException("SQLite error " + rc + " while running: " + sql);
+        }
+
+        private static long QueryLong(IntPtr db, string sql)
+        {
+            IntPtr stmt = IntPtr.Zero;
+            IntPtr tail;
+            int rc = sqlite3_prepare_v2(db, Utf8Z(sql), -1, out stmt, out tail);
+            if (rc != 0 || stmt == IntPtr.Zero) throw new IOException("SQLite prepare failed " + rc + ": " + sql);
+            try
+            {
+                rc = sqlite3_step(stmt);
+                if (rc != 100) throw new IOException("SQLite query returned " + rc + ": " + sql);
+                return sqlite3_column_int64(stmt, 0);
+            }
+            finally { sqlite3_finalize(stmt); }
+        }
+
+        private static bool TableHasColumn(IntPtr db, string table, string column)
+        {
+            IntPtr stmt = IntPtr.Zero;
+            IntPtr tail;
+            int rc = sqlite3_prepare_v2(db, Utf8Z("PRAGMA table_info(" + table + ");"), -1, out stmt, out tail);
+            if (rc != 0 || stmt == IntPtr.Zero) return false;
+            try
+            {
+                while (true)
+                {
+                    rc = sqlite3_step(stmt);
+                    if (rc == 100)
+                    {
+                        IntPtr name = sqlite3_column_text(stmt, 1);
+                        string text = name == IntPtr.Zero ? "" : Marshal.PtrToStringAnsi(name);
+                        if (string.Equals(text, column, StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    else return false;
+                }
+            }
+            finally { sqlite3_finalize(stmt); }
+        }
+
+        private static bool TableExists(IntPtr db, string table)
+        {
+            try
+            {
+                return QueryLong(db, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='" + table.Replace("'", "''") + "';") > 0;
+            }
+            catch { return false; }
+        }
+
+        private static void RepairStorageDatabase(string path)
+        {
+            if (!File.Exists(path)) return;
+            IntPtr db = OpenDb(path);
+            try
+            {
+                if (QueryLong(db, "PRAGMA user_version;") <= 131075) return;
+                Exec(db, "BEGIN IMMEDIATE;");
+                try
+                {
+                    if (TableHasColumn(db, "origin", "metadata_flags"))
+                    {
+                        Exec(db, "CREATE TABLE origin_veilfinch_new( repository_id INTEGER NOT NULL, suffix TEXT, group_ TEXT NOT NULL, origin TEXT NOT NULL, client_usages TEXT NOT NULL, usage INTEGER NOT NULL, last_access_time INTEGER NOT NULL, last_maintenance_date INTEGER NOT NULL, accessed INTEGER NOT NULL, persisted INTEGER NOT NULL, PRIMARY KEY (repository_id, origin), FOREIGN KEY (repository_id) REFERENCES repository(id) );");
+                        Exec(db, "INSERT INTO origin_veilfinch_new (repository_id, suffix, group_, origin, client_usages, usage, last_access_time, last_maintenance_date, accessed, persisted) SELECT repository_id, suffix, group_, origin, client_usages, usage, last_access_time, last_maintenance_date, CASE WHEN (metadata_flags & 2) <> 0 THEN 1 ELSE 0 END, CASE WHEN (metadata_flags & 8) <> 0 THEN 1 ELSE 0 END FROM origin;");
+                        Exec(db, "DROP TABLE origin;");
+                        Exec(db, "ALTER TABLE origin_veilfinch_new RENAME TO origin;");
+                    }
+                    else if (!TableHasColumn(db, "origin", "accessed") || !TableHasColumn(db, "origin", "persisted"))
+                    {
+                        throw new IOException("Unknown storage.sqlite origin schema.");
+                    }
+                    if (TableExists(db, "database")) Exec(db, "UPDATE database SET cache_version=3;");
+                    Exec(db, "PRAGMA user_version=131075;");
+                    Exec(db, "COMMIT;");
+                }
+                catch
+                {
+                    try { Exec(db, "ROLLBACK;"); } catch { }
+                    throw;
+                }
+            }
+            finally { sqlite3_close(db); }
+        }
+
+        private static void RepairIdbDatabase(string path)
+        {
+            IntPtr db = OpenDb(path);
+            try
+            {
+                if (!TableExists(db, "object_data"))
+                {
+                    long uv = QueryLong(db, "PRAGMA user_version;");
+                    if (uv > 416) Exec(db, "PRAGMA user_version=416;");
+                    return;
+                }
+                IntPtr select = IntPtr.Zero;
+                IntPtr update = IntPtr.Zero;
+                IntPtr tail;
+                int rc = sqlite3_prepare_v2(db, Utf8Z("SELECT object_store_id, key, data FROM object_data WHERE typeof(data)='blob';"), -1, out select, out tail);
+                if (rc != 0 || select == IntPtr.Zero) throw new IOException("Cannot read object_data in " + path);
+                rc = sqlite3_prepare_v2(db, Utf8Z("UPDATE object_data SET data=? WHERE object_store_id=? AND key=?;"), -1, out update, out tail);
+                if (rc != 0 || update == IntPtr.Zero) { sqlite3_finalize(select); throw new IOException("Cannot prepare object_data update in " + path); }
+                try
+                {
+                    Exec(db, "BEGIN IMMEDIATE;");
+                    try
+                    {
+                        while (true)
+                        {
+                            rc = sqlite3_step(select);
+                            if (rc == 101) break;
+                            if (rc != 100) throw new IOException("SQLite read failed " + rc + " in " + path);
+                            long storeId = sqlite3_column_int64(select, 0);
+                            int keyLen = sqlite3_column_bytes(select, 1);
+                            IntPtr keyPtr = sqlite3_column_blob(select, 1);
+                            byte[] key = new byte[keyLen];
+                            if (keyLen > 0 && keyPtr != IntPtr.Zero) Marshal.Copy(keyPtr, key, 0, keyLen);
+                            int dataLen = sqlite3_column_bytes(select, 2);
+                            IntPtr dataPtr = sqlite3_column_blob(select, 2);
+                            if (dataLen <= 0 || dataPtr == IntPtr.Zero) continue;
+                            byte[] blob = new byte[dataLen];
+                            Marshal.Copy(dataPtr, blob, 0, dataLen);
+                            byte[] converted = ConvertCloneBlob(blob);
+                            if (converted == null) continue;
+                            sqlite3_reset(update);
+                            sqlite3_clear_bindings(update);
+                            if (sqlite3_bind_blob(update, 1, converted, converted.Length, SqliteTransient) != 0) throw new IOException("bind data failed");
+                            if (sqlite3_bind_int64(update, 2, storeId) != 0) throw new IOException("bind store id failed");
+                            if (sqlite3_bind_blob(update, 3, key, key.Length, SqliteTransient) != 0) throw new IOException("bind key failed");
+                            rc = sqlite3_step(update);
+                            if (rc != 101) throw new IOException("SQLite update failed " + rc + " in " + path);
+                        }
+                        Exec(db, "COMMIT;");
+                    }
+                    catch
+                    {
+                        try { Exec(db, "ROLLBACK;"); } catch { }
+                        throw;
+                    }
+                }
+                finally
+                {
+                    sqlite3_finalize(select);
+                    sqlite3_finalize(update);
+                }
+                if (QueryLong(db, "PRAGMA user_version;") > 416) Exec(db, "PRAGMA user_version=416;");
+            }
+            finally { sqlite3_close(db); }
+        }
+
+        private static byte[] ConvertCloneBlob(byte[] blob)
+        {
+            byte[] raw = SnappyDecompress(blob, 0, blob.Length);
+            if (raw == null || raw.Length < 8) return null;
+            if (raw[4] != 0 || raw[5] != 0 || raw[6] != 0xF1 || raw[7] != 0xFF) return null;
+            if ((raw[2] | (raw[3] << 8)) == 0) return null;
+            raw[2] = 0;
+            raw[3] = 0;
+            return SnappyCompressLiteral(raw);
+        }
+
+        private static byte[] SnappyDecompress(byte[] input, int offset, int length)
+        {
+            try
+            {
+                int pos = offset;
+                int end = offset + length;
+                long ulen = 0;
+                int shift = 0;
+                while (true)
+                {
+                    if (pos >= end || shift > 35) return null;
+                    int c = input[pos++];
+                    ulen |= (long)(c & 0x7F) << shift;
+                    shift += 7;
+                    if ((c & 0x80) == 0) break;
+                }
+                if (ulen < 0 || ulen > int.MaxValue) return null;
+                byte[] output = new byte[(int)ulen];
+                int outPos = 0;
+                while (pos < end && outPos < output.Length)
+                {
+                    int tag = input[pos++];
+                    int type = tag & 3;
+                    if (type == 0)
+                    {
+                        int n = (tag >> 2) + 1;
+                        if (n > 60)
+                        {
+                            int extra = n - 60;
+                            if (pos + extra > end) return null;
+                            long val = 0;
+                            for (int i = 0; i < extra; i++) val |= (long)input[pos++] << (8 * i);
+                            if (val >= int.MaxValue) return null;
+                            n = (int)val + 1;
+                        }
+                        if (n < 0 || pos + n > end || outPos + n > output.Length) return null;
+                        Buffer.BlockCopy(input, pos, output, outPos, n);
+                        pos += n;
+                        outPos += n;
+                    }
+                    else
+                    {
+                        int n;
+                        long off;
+                        if (type == 1)
+                        {
+                            n = 4 + ((tag >> 2) & 7);
+                            if (pos >= end) return null;
+                            off = ((tag & 0xE0) << 3) | input[pos++];
+                        }
+                        else if (type == 2)
+                        {
+                            n = (tag >> 2) + 1;
+                            if (pos + 2 > end) return null;
+                            off = (long)(input[pos] | (input[pos + 1] << 8));
+                            pos += 2;
+                        }
+                        else
+                        {
+                            n = (tag >> 2) + 1;
+                            if (pos + 4 > end) return null;
+                            off = (long)(uint)(input[pos] | (input[pos + 1] << 8) | (input[pos + 2] << 16) | (input[pos + 3] << 24));
+                            pos += 4;
+                        }
+                        if (off <= 0 || off > outPos || outPos + n > output.Length) return null;
+                        int src = outPos - (int)off;
+                        for (int i = 0; i < n; i++)
+                        {
+                            output[outPos++] = output[src + i];
+                        }
+                    }
+                }
+                if (outPos != output.Length) return null;
+                return output;
+            }
+            catch { return null; }
+        }
+
+        private static void WriteVarint(MemoryStream ms, long value)
+        {
+            ulong v = (ulong)value;
+            while (v >= 0x80)
+            {
+                ms.WriteByte((byte)((v & 0x7F) | 0x80));
+                v >>= 7;
+            }
+            ms.WriteByte((byte)v);
+        }
+
+        private static byte[] SnappyCompressLiteral(byte[] data)
+        {
+            using (MemoryStream ms = new MemoryStream(data.Length + data.Length / 64 + 16))
+            {
+                WriteVarint(ms, data.Length);
+                int offset = 0;
+                while (offset < data.Length)
+                {
+                    int chunk = Math.Min(65536, data.Length - offset);
+                    int n = chunk - 1;
+                    if (n < 60)
+                    {
+                        ms.WriteByte((byte)(n << 2));
+                    }
+                    else
+                    {
+                        int extra = n <= 0xFF ? 1 : (n <= 0xFFFF ? 2 : (n <= 0xFFFFFF ? 3 : 4));
+                        ms.WriteByte((byte)((59 + extra) << 2));
+                        for (int i = 0; i < extra; i++) ms.WriteByte((byte)(n >> (8 * i)));
+                    }
+                    ms.Write(data, offset, chunk);
+                    offset += chunk;
+                }
+                return ms.ToArray();
+            }
+        }
+
+        private static void InitCrc()
+        {
+            if (crcTable != null) return;
+            uint[] table = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = ((c & 1) != 0) ? (0x82F63B78u ^ (c >> 1)) : (c >> 1);
+                table[i] = c;
+            }
+            crcTable = table;
+        }
+
+        private static uint FirefoxMaskedCrc(byte[] data, int offset, int length)
+        {
+            InitCrc();
+            uint crc = 0xFFFFFFFFu;
+            for (int i = offset; i < offset + length; i++) crc = crcTable[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+            // Firefox writes ComputeCrc32c(~0, data, len) without the final inversion.
+            return unchecked(((crc >> 15) | (crc << 17)) + 0xA282EAD8u);
+        }
+
+        private static void ConvertExternalFiles(string storageDir)
+        {
+            foreach (string dir in Directory.GetDirectories(storageDir, "*.files", SearchOption.AllDirectories))
+            {
+                if (!string.Equals(Path.GetFileName(Path.GetDirectoryName(dir)), "idb", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (string file in Directory.GetFiles(dir))
+                {
+                    try { ConvertSnappyFramedFile(file); } catch { }
+                }
+            }
+        }
+
+        private static void ConvertSnappyFramedFile(string path)
+        {
+            byte[] data = File.ReadAllBytes(path);
+            if (data.Length < 10) return;
+            byte[] magic = new byte[] { 0xFF, 0x06, 0x00, 0x00, 0x73, 0x4E, 0x61, 0x50, 0x70, 0x59 };
+            for (int i = 0; i < magic.Length; i++) if (data[i] != magic[i]) return;
+            int pos = 10;
+            bool changed = false;
+            List<byte[]> chunks = new List<byte[]>();
+            while (pos < data.Length)
+            {
+                if (pos + 4 > data.Length) return;
+                int type = data[pos];
+                int clen = data[pos + 1] | (data[pos + 2] << 8) | (data[pos + 3] << 16);
+                pos += 4;
+                if (clen < 0 || pos + clen > data.Length) return;
+                byte[] raw;
+                if (type == 0)
+                {
+                    if (clen < 4) return;
+                    raw = SnappyDecompress(data, pos + 4, clen - 4);
+                    if (raw == null) return;
+                }
+                else if (type == 1)
+                {
+                    if (clen < 4) return;
+                    raw = new byte[clen - 4];
+                    Buffer.BlockCopy(data, pos + 4, raw, 0, raw.Length);
+                }
+                else if (type == 0xFF || type >= 0x80)
+                {
+                    pos += clen;
+                    continue;
+                }
+                else
+                {
+                    return;
+                }
+                pos += clen;
+                if (raw.Length >= 8 && raw[4] == 0 && raw[5] == 0 && raw[6] == 0xF1 && raw[7] == 0xFF && (raw[2] | (raw[3] << 8)) != 0)
+                {
+                    raw[2] = 0;
+                    raw[3] = 0;
+                    changed = true;
+                }
+                chunks.Add(raw);
+            }
+            if (!changed) return;
+            using (MemoryStream ms = new MemoryStream(data.Length + 4096))
+            {
+                ms.Write(magic, 0, magic.Length);
+                foreach (byte[] raw in chunks)
+                {
+                    byte[] compressed = SnappyCompressLiteral(raw);
+                    int payloadLen = 4 + compressed.Length;
+                    if (payloadLen > 0xFFFFFF) throw new IOException("Snappy chunk too large");
+                    ms.WriteByte(0);
+                    ms.WriteByte((byte)(payloadLen & 0xFF));
+                    ms.WriteByte((byte)((payloadLen >> 8) & 0xFF));
+                    ms.WriteByte((byte)((payloadLen >> 16) & 0xFF));
+                    uint crc = FirefoxMaskedCrc(raw, 0, raw.Length);
+                    ms.WriteByte((byte)(crc & 0xFF));
+                    ms.WriteByte((byte)((crc >> 8) & 0xFF));
+                    ms.WriteByte((byte)((crc >> 16) & 0xFF));
+                    ms.WriteByte((byte)((crc >> 24) & 0xFF));
+                    ms.Write(compressed, 0, compressed.Length);
+                }
+                string tmp = path + ".vf-tmp";
+                File.WriteAllBytes(tmp, ms.ToArray());
+                try { File.Replace(tmp, path, null); }
+                catch
+                {
+                    File.Delete(path);
+                    File.Move(tmp, path);
+                }
+            }
+        }
+
+        private static void RemoveIncompatibleCaches(string storageDir)
+        {
+            foreach (string repo in new string[] { "default", "permanent", "temporary" })
+            {
+                string repoDir = Path.Combine(storageDir, repo);
+                if (!Directory.Exists(repoDir)) continue;
+                foreach (string originDir in Directory.GetDirectories(repoDir))
+                {
+                    string cache = Path.Combine(originDir, "cache");
+                    if (Directory.Exists(cache)) try { Directory.Delete(cache, true); } catch { }
+                }
+            }
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VeilfinchPropertyKey
+    {
+        public Guid fmtid;
+        public uint pid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VeilfinchPropVariant
+    {
+        public ushort vt;
+        public ushort r1;
+        public ushort r2;
+        public ushort r3;
+        public IntPtr p;
+        public IntPtr p2;
+    }
+
+    [ComImport]
+    [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IVeilfinchPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint cProps);
+        [PreserveSig] int GetAt(uint iProp, out VeilfinchPropertyKey pkey);
+        [PreserveSig] int GetValue(ref VeilfinchPropertyKey key, out VeilfinchPropVariant pv);
+        [PreserveSig] int SetValue(ref VeilfinchPropertyKey key, ref VeilfinchPropVariant pv);
+        [PreserveSig] int Commit();
+    }
+
+    internal static class VeilfinchShortcutIdentity
+    {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHGetPropertyStoreFromParsingName(
+            string pszPath, IntPtr pbc, uint flags, ref Guid riid,
+            [MarshalAs(UnmanagedType.Interface)] out IVeilfinchPropertyStore ppv);
+
+        public static void SetAppUserModelId(string lnkPath, string appId)
+        {
+            try
+            {
+                Guid iid = typeof(IVeilfinchPropertyStore).GUID;
+                IVeilfinchPropertyStore store;
+                int hr = SHGetPropertyStoreFromParsingName(lnkPath, IntPtr.Zero, 2, ref iid, out store);
+                if (hr != 0 || store == null) return;
+                IntPtr text = Marshal.StringToCoTaskMemUni(appId);
+                try
+                {
+                    VeilfinchPropertyKey key = new VeilfinchPropertyKey();
+                    key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+                    key.pid = 5;
+                    VeilfinchPropVariant pv = new VeilfinchPropVariant();
+                    pv.vt = 31; // VT_LPWSTR
+                    pv.p = text;
+                    hr = store.SetValue(ref key, ref pv);
+                    if (hr == 0) store.Commit();
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(text);
+                    try { Marshal.ReleaseComObject(store); } catch { }
+                }
+            }
+            catch { }
+        }
+    }
+
 }

@@ -760,7 +760,8 @@ def brand_scan(engine_dir):
     for p in (os.path.join(engine_dir, "distribution", "veilfinch", "chrome", "userChrome.css"),):
         if os.path.exists(p):
             t = open(p, encoding="utf-8").read()
-            out["theme_css"] = "prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
+            out["theme_css"] = ("prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
+                                and "#PersonalToolbar" in t and "#0f1d17" in t and "#faf6ec" in t)
     names = set(bz)
     open_ok = all(entry in names for entry in OPEN_FILES) and all(entry in names for entry in PRIVATE_FILES)
     for entry, marker in (
@@ -778,6 +779,8 @@ def brand_scan(engine_dir):
             ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-brand.js"),
             ("chrome/browser/content/browser/veilfinch-brand.js", b"nsIWindowsUIUtils"),
             ("chrome/browser/content/browser/veilfinch-brand.js", b"setWindowIcon"),
+            ("chrome/browser/content/browser/veilfinch-brand.js", b"Veilfinch.Browser"),
+            ("chrome/browser/content/browser/veilfinch-brand.js", b"setGroupIdForWindow"),
         )
     )
     # 0.4.13: brand names and private-window colours must really be Veilfinch.

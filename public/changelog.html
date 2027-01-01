@@ -46,6 +46,17 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-14">
+        <h2>0.4.14</h2>
+        <p class="meta">1 January 2027 · Firefox taskbar and tray icon gone, extensions fixed in normal and Private windows, themed bookmarks toolbar</p>
+        <ul>
+          <li><b>Firefox icons gone for good:</b> every Veilfinch window, including Private windows and the notification area, now uses one stable Windows taskbar group (<code>Veilfinch.Browser</code>) and the Veilfinch bird icon. The icon and group are applied again after startup so the engine's private-window setup cannot put the Firefox logo back. Taskbar and Start menu <code>Veilfinch.lnk</code> shortcuts are refreshed with the same app id and bird icon. The signed engine files stay unmodified for Netflix Widevine.</li>
+          <li><b>Extensions fixed in normal and Private windows:</b> profiles carried over from a newer Firefox had a newer <code>storage.sqlite</code> schema, IndexedDB schema 27 with a newer structured-clone header, and newer Cache API databases. The ESR 153 engine could not open them, so extension storage and site localStorage failed and add-ons like uBlock Origin and Veilfinch Start did not work. The launcher now converts these files in place on start, keeps a full backup in a <code>storage-backup-YYYYMMDD-HHMMSS</code> folder inside the profile, and clears only the incompatible Cache API caches. Bookmarks, cookies, logins, history, extension settings and the one-time Netflix reset mark <code>Q7111</code> stay. If conversion fails, the incompatible storage is moved aside and rebuilt.</li>
+          <li><b>Bookmarks toolbar matches the theme:</b> the gray bar under the address bar is now Night Ink dark green in dark mode, Warm Paper in light mode and Night Ink green in Private windows, with matching bookmark text, hover colours and separators.</li>
+          <li><b>Checks:</b> verified on a copy of a real affected profile: the launcher repair ran, the backup was kept, the Netflix reset mark survived, and the start page localStorage, extension storage and uBlock Origin loaded without storage errors in normal and Private windows. Real Netflix playback with a paid account is still not tested here.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-13">
         <h2>0.4.13</h2>
         <p class="meta">1 January 2027 · Last Firefox names fixed, Veilfinch taskbar icon, green Private windows, welcome card stays hidden</p>
@@ -245,7 +256,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.13 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.14 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

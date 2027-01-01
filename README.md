@@ -19,17 +19,25 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.13) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.14) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `23b759b4ff2de5222ac2d1252528ea39616587517a527297167ed485c7d3123e` |
-| `Veilfinch-Portable.zip` | `8dfa9110aa1a5d23aed521fc823e4c9a9a1a93097750875c1de7e3656241d133` |
-| `Veilfinch-Update.zip` | `4611adfa37d6a12650d3b95f9415be40906d576c2f652b4788336f13911eb0c8` |
+| `Veilfinch-Setup.exe` | `a121c3cd152d40c5357101ffdd476da372f9424606206da6a50241411b515ead` |
+| `Veilfinch-Portable.zip` | `e316a74e0ae8c9c3dc65f2efdf53773a071102bfafea06c8addff4fb3f35aa3f` |
+| `Veilfinch-Update.zip` | `a02297e92a564ab0d7cea87999a97fb66bd77feafbad1c16fed8196de5ce4afc` |
 
 ## Upgrade notes (read first)
 
+- **Profile storage repair (0.4.14):** profiles whose storage came from a newer
+  Firefox had a newer storage schema and structured-clone format that Firefox
+  ESR 153 could not read, so extension storage and site localStorage failed.
+  On the first start of 0.4.14 the launcher converts those files in place,
+  keeps a full backup in `Profiles\Default\storage-backup-YYYYMMDD-HHMMSS`,
+  and clears only the incompatible Cache API caches. Bookmarks, cookies,
+  logins, history, extension settings and the Netflix mark Q7111 stay. If the
+  conversion fails, incompatible site storage is moved aside and rebuilt.
 - **From 0.4.3 or older:** the 0.4.3 updater can get stuck when a second
   helper runs during a check. If **Check for Updates** on 0.4.3 or older does
   not finish, download and run the current `Veilfinch-Setup.exe` (or the
@@ -72,6 +80,37 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.14
+
+- **Firefox icon fixed in the taskbar, Private windows and tray area.** Every
+  browser window now uses the stable Windows taskbar group
+  `Veilfinch.Browser` and the Veilfinch bird icon. The icon and group are set
+  again after engine startup and on focus, so Private windows no longer get
+  Firefox's private icon or group. Existing taskbar and Start menu
+  `Veilfinch.lnk` shortcuts are refreshed with the same app id and bird icon.
+  The signed engine binaries stay unchanged for Netflix Widevine.
+- **All extensions work again in normal and Private windows.** Profiles
+  carried over from a newer Firefox had `storage.sqlite` schema 131076,
+  IndexedDB schema 27 and structured-clone version 9. The ESR 153 engine could
+  not open them, so `localStorage` and `browser.storage.local` failed for
+  every add-on. The launcher now repairs these files before the browser
+  starts: it converts the storage schema, downgrades IndexedDB blobs and their
+  external Snappy-framed files to the ESR format, and clears only incompatible
+  Cache API caches. A complete backup stays in
+  `storage-backup-YYYYMMDD-HHMMSS` in the profile. Site and extension data and
+  the Netflix reset mark `Q7111` are kept. If conversion fails, the
+  incompatible storage is moved aside and rebuilt.
+- **Bookmarks toolbar matches the theme.** The gray bookmarks bar is gone:
+  it uses Night Ink dark green in dark mode, Warm Paper in light mode and
+  Night Ink green in Private windows, with matching bookmark labels and hover
+  colours.
+- **Checks:** tested on a copy of an affected profile with the launcher:
+  repair ran once, backup stayed, the Netflix mark survived, the start page
+  localStorage and extension storage worked, and uBlock Origin loaded without
+  storage errors. `scripts/verify-gecko.mjs` checks the new brand script
+  markers, taskbar identity, theme CSS and version 0.4.14. Real Netflix
+  playback with a paid account is still not tested here.
 
 ## What is new in 0.4.13
 
@@ -1219,7 +1258,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.13.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.14.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

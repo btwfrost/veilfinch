@@ -75,6 +75,30 @@
     box-shadow: none !important;
   }
 
+  /* 0.4.14: the bookmarks toolbar matches the Night Ink toolbar, never stock gray. */
+  #PersonalToolbar,
+  #PlacesToolbar,
+  #personal-bookmarks {
+    background-image: none !important;
+    background-color: #0f1d17 !important;
+    color: #f5f1e6 !important;
+    border-top: 1px solid #1c2f26 !important;
+    box-shadow: none !important;
+  }
+
+  #PersonalToolbar toolbarbutton,
+  #PersonalToolbar .bookmark-item,
+  #PlacesToolbarItems > .bookmark-item,
+  #PersonalToolbar #personal-toolbar-empty-description {
+    color: #e6e1d2 !important;
+  }
+
+  #PersonalToolbar .bookmark-item:hover,
+  #PersonalToolbar toolbarbutton:hover {
+    background-color: #1a2c23 !important;
+    color: #f5f1e6 !important;
+  }
+
   .tab-background:not([selected="true"]) {
     background-color: transparent !important;
   }
@@ -166,6 +190,30 @@
     box-shadow: none !important;
   }
 
+  /* 0.4.14: the bookmarks toolbar matches the Warm Paper toolbar, never stock gray. */
+  #PersonalToolbar,
+  #PlacesToolbar,
+  #personal-bookmarks {
+    background-image: none !important;
+    background-color: #faf6ec !important;
+    color: #12211a !important;
+    border-top: 1px solid rgba(12, 23, 18, 0.1) !important;
+    box-shadow: none !important;
+  }
+
+  #PersonalToolbar toolbarbutton,
+  #PersonalToolbar .bookmark-item,
+  #PlacesToolbarItems > .bookmark-item,
+  #PersonalToolbar #personal-toolbar-empty-description {
+    color: #2a3d33 !important;
+  }
+
+  #PersonalToolbar .bookmark-item:hover,
+  #PersonalToolbar toolbarbutton:hover {
+    background-color: #efe9dc !important;
+    color: #12211a !important;
+  }
+
   .tab-background:not([selected="true"]) {
     background-color: transparent !important;
   }
@@ -195,4 +243,28 @@
     background-color: #ffffff !important;
     border-color: rgba(76, 122, 51, 0.45) !important;
   }
+}
+
+/* 0.4.14: Private windows always use Night Ink green for the bookmarks toolbar. */
+:root[privatebrowsingmode="temporary"] #PersonalToolbar,
+:root[privatebrowsingmode="temporary"] #PlacesToolbar,
+:root[privatebrowsingmode="temporary"] #personal-bookmarks {
+  background-image: none !important;
+  background-color: #0f1d17 !important;
+  color: #f5f1e6 !important;
+  border-top: 1px solid #1c2f26 !important;
+  box-shadow: none !important;
+}
+
+:root[privatebrowsingmode="temporary"] #PersonalToolbar toolbarbutton,
+:root[privatebrowsingmode="temporary"] #PersonalToolbar .bookmark-item,
+:root[privatebrowsingmode="temporary"] #PlacesToolbarItems > .bookmark-item,
+:root[privatebrowsingmode="temporary"] #PersonalToolbar #personal-toolbar-empty-description {
+  color: #e6e1d2 !important;
+}
+
+:root[privatebrowsingmode="temporary"] #PersonalToolbar .bookmark-item:hover,
+:root[privatebrowsingmode="temporary"] #PersonalToolbar toolbarbutton:hover {
+  background-color: #1a2c23 !important;
+  color: #f5f1e6 !important;
 }
