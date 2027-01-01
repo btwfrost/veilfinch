@@ -267,8 +267,8 @@ try {
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.14, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.14/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave, dateRe] of [
@@ -287,8 +287,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.14',
-    feedRes.ok() && feed && feed.version === '0.4.14' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.15',
+    feedRes.ok() && feed && feed.version === '0.4.15' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -299,15 +299,15 @@ try {
     wingetInstaller = readFileSync(join(repoRoot, 'packaging', 'winget', 'Veilfinch.Veilfinch.installer.yaml'), 'utf8');
   } catch {}
   const bucketPortable = bucket && bucket.architecture && bucket.architecture['64bit'];
-  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.14\/Veilfinch-Portable\.zip$/;
+  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.15\/Veilfinch-Portable\.zip$/;
   const autoUrl = bucket && bucket.autoupdate && bucket.autoupdate.architecture && bucket.autoupdate.architecture['64bit'];
   const wingetHash = (/InstallerSha256:\s*([0-9A-F]{64})/.exec(wingetInstaller) || [])[1];
   check(
-    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.14 with matching hashes',
-    Boolean(bucket) && bucket.version === '0.4.14' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
+    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.15 with matching hashes',
+    Boolean(bucket) && bucket.version === '0.4.15' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
       Boolean(autoUrl) && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v\$version\/Veilfinch-Portable\.zip$/.test(autoUrl.url || '') &&
       /^[0-9a-f]{64}$/.test((bucketPortable && bucketPortable.hash) || '') &&
-      wingetInstaller.includes('PackageVersion: 0.4.14') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.14/Veilfinch-Portable.zip') &&
+      wingetInstaller.includes('PackageVersion: 0.4.15') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.15/Veilfinch-Portable.zip') &&
       wingetHash === String(bucketPortable.hash || '').toUpperCase(),
     bucket ? `bucket ${bucket.version} ${bucketPortable && bucketPortable.url}, winget sha ${String(wingetHash || '').slice(0, 12) || 'missing'}…` : 'metadata unreadable',
   );

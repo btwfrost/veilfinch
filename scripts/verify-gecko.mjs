@@ -627,9 +627,25 @@ try {
     brand ? `privateCss=${brand.private_css_ok}` : 'scan failed'
   );
   check(
+    'Private browsing indicator and about:addons private badge show the Veilfinch bird, not the purple Firefox mask',
+    Boolean(brand) && brand.private_indicator_ok === true,
+    brand ? `privateIndicator=${brand.private_indicator_ok}` : 'scan failed'
+  );
+  check(
+    'Address bar and its buttons use the Veilfinch theme colours in normal, focused and open states (new Firefox 153 selectors and tokens)',
+    Boolean(brand) && brand.urlbar_theme_ok === true,
+    brand ? `urlbarTheme=${brand.urlbar_theme_ok}` : 'scan failed'
+  );
+  check(
     'Window icon helper is injected in browser.xhtml and sets the Veilfinch icon with nsIWindowsUIUtils.setWindowIcon',
     Boolean(brand) && brand.window_icon === true && existsSync(join(ROOT, 'gecko', 'overlay', 'veilfinch-brand.js')),
     brand ? `windowIcon=${brand.window_icon}` : 'scan failed'
+  );
+  const launcherSource = readFileSync(join(ROOT, 'gecko', 'launcher', 'VeilfinchLauncher.cs'), 'utf8');
+  check(
+    'Launcher keeps the Veilfinch taskbar identity on its process and every engine window (AppUserModelID, relaunch name/command/icon, bird icon)',
+    /SetCurrentProcessExplicitAppUserModelID/.test(launcherSource) && /VeilfinchWindowBranding\.Start/.test(launcherSource) && /SHGetPropertyStoreForWindow/.test(launcherSource) && /WM_SETICON/.test(launcherSource) && /SetString\(store, 4, "Veilfinch"\)/.test(launcherSource),
+    'process AUMID + window property/icon watcher in launcher'
   );
   check(
     'In-browser update UI is built into the engine: Help/app-menu item, app-menu banner, update dialog and Settings group',
@@ -742,7 +758,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.14/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.15/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1210,7 +1226,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.14"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.15"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1249,7 +1265,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.14/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.15/.test(dlgInfo.version || '') && dlgInfo.notes >= 4,
       JSON.stringify(dlgInfo)
     );
 
@@ -1286,8 +1302,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.14/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.14/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.15/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.15/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1585,7 +1601,9 @@ try {
        const readColors = () => {
          const cs = getComputedStyle(document.documentElement);
          const nb = document.getElementById("nav-bar");
-         return { toolbarBg: nb ? getComputedStyle(nb).backgroundColor : "", accent: cs.getPropertyValue("--lwt-accent-color").trim(), field: cs.getPropertyValue("--lwt-toolbar-field-background-color").trim() };
+         const ub = document.querySelector(".urlbar-background");
+         const ubInput = document.getElementById("urlbar");
+         return { toolbarBg: nb ? getComputedStyle(nb).backgroundColor : "", accent: cs.getPropertyValue("--lwt-accent-color").trim(), field: cs.getPropertyValue("--lwt-toolbar-field-background-color").trim(), urlbarBg: ub ? getComputedStyle(ub).backgroundColor : "", boxBg: ubInput ? getComputedStyle(ubInput).getPropertyValue("--urlbar-box-background-color").trim() : "" };
        };
        await light.enable();
        await new Promise((r) => setTimeout(r, 1500));
@@ -1604,6 +1622,11 @@ try {
     'Built-in Light and Dark themes exist and switch the browser chrome colours (userChrome.css light + dark)',
     Boolean(themeSwitch) && themeSwitch.lightColors.toolbarBg === 'rgb(250, 246, 236)' && themeSwitch.darkColors.toolbarBg === 'rgb(15, 29, 23)' && themeSwitch.lightColors.field !== themeSwitch.darkColors.field,
     themeSwitch ? `light toolbar ${themeSwitch.lightColors.toolbarBg} / field ${themeSwitch.lightColors.field}, dark toolbar ${themeSwitch.darkColors.toolbarBg} / field ${themeSwitch.darkColors.field}` : 'theme probe failed'
+  );
+  check(
+    'Address bar background and buttons follow the Veilfinch theme (dark green / light paper, no Firefox gray-purple)',
+    Boolean(themeSwitch) && themeSwitch.lightColors.urlbarBg === 'rgb(255, 255, 255)' && ['rgb(19, 36, 28)', 'rgb(24, 44, 34)', 'rgb(16, 32, 26)'].includes(themeSwitch.darkColors.urlbarBg) && themeSwitch.lightColors.boxBg === '#f2eee3' && themeSwitch.darkColors.boxBg === '#1b3227',
+    themeSwitch ? `light urlbar ${themeSwitch.lightColors.urlbarBg} box ${themeSwitch.lightColors.boxBg}, dark urlbar ${themeSwitch.darkColors.urlbarBg} box ${themeSwitch.darkColors.boxBg}` : 'theme probe failed'
   );
   check('Ask to save passwords is on (config default)', cfgLastSetting(cfgText, 'signon.rememberSignons')?.value === 'true', '');
   check('Password autofill is on (config default)', cfgLastSetting(cfgText, 'signon.autofillForms')?.value === 'true', '');
@@ -2126,7 +2149,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.14', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.15', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2178,7 +2201,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.14', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.15', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2347,7 +2370,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.14',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.15',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2453,7 +2476,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.14' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.15' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2473,7 +2496,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.14',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.15',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

@@ -17,15 +17,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.14.0")]
-[assembly: AssemblyVersion("0.4.14.0")]
-[assembly: AssemblyInformationalVersion("0.4.14 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.15.0")]
+[assembly: AssemblyVersion("0.4.15.0")]
+[assembly: AssemblyInformationalVersion("0.4.15 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.14";
+        internal const string AppVersion = "0.4.15";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -37,6 +37,10 @@ namespace Veilfinch
         [STAThread]
         private static int Main(string[] args)
         {
+            // 0.4.15: give the launcher, its helpers and the engine it starts the stable
+            // Veilfinch taskbar identity, even when an update restart inherited the old
+            // Firefox engine group id from the previous process.
+            VeilfinchWindowBranding.SetProcessIdentity();
             // .NET Framework's HttpWebRequest defaults to old TLS versions, which
             // veilfinch.com (Cloudflare) and GitHub refuse. Enable TLS 1.2 and 1.3 first.
             try
@@ -392,6 +396,11 @@ namespace Veilfinch
             }
             try
             {
+                // 0.4.15: also stamp every engine window directly (taskbar group id,
+                // relaunch name/command/icon and the bird window icon), so the taskbar
+                // never falls back to the Firefox logo or "Firefox" even if the
+                // in-window brand helper does not run.
+                try { VeilfinchWindowBranding.Start(appDir, engineDir); } catch { }
                 string checkEnv = Environment.GetEnvironmentVariable("VEILFINCH_NO_UPDATE_CHECK");
                 DateTime nextCheck = DateTime.UtcNow.AddHours(6);
                 if (checkEnv != "1" && ReadPendingNewerVersion(appDir) == null)
@@ -716,7 +725,7 @@ namespace Veilfinch
                 lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Veilfinch - fast private browser" });
                 if (File.Exists(iconPath)) lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { iconPath + ",0" });
                 lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
-                VeilfinchShortcutIdentity.SetAppUserModelId(lnkPath, "Veilfinch.Browser");
+                VeilfinchShortcutIdentity.SetAppUserModelId(lnkPath, "Veilfinch.Browser", exePath, iconPath);
             }
             catch { }
         }
@@ -2633,7 +2642,23 @@ namespace Veilfinch
             string pszPath, IntPtr pbc, uint flags, ref Guid riid,
             [MarshalAs(UnmanagedType.Interface)] out IVeilfinchPropertyStore ppv);
 
-        public static void SetAppUserModelId(string lnkPath, string appId)
+        private static void SetString(IVeilfinchPropertyStore store, uint pid, string value)
+        {
+            IntPtr text = Marshal.StringToCoTaskMemUni(value);
+            try
+            {
+                VeilfinchPropertyKey key = new VeilfinchPropertyKey();
+                key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+                key.pid = pid;
+                VeilfinchPropVariant pv = new VeilfinchPropVariant();
+                pv.vt = 31; // VT_LPWSTR
+                pv.p = text;
+                store.SetValue(ref key, ref pv);
+            }
+            finally { Marshal.FreeCoTaskMem(text); }
+        }
+
+        public static void SetAppUserModelId(string lnkPath, string appId, string exePath, string iconPath)
         {
             try
             {
@@ -2641,25 +2666,266 @@ namespace Veilfinch
                 IVeilfinchPropertyStore store;
                 int hr = SHGetPropertyStoreFromParsingName(lnkPath, IntPtr.Zero, 2, ref iid, out store);
                 if (hr != 0 || store == null) return;
-                IntPtr text = Marshal.StringToCoTaskMemUni(appId);
                 try
                 {
-                    VeilfinchPropertyKey key = new VeilfinchPropertyKey();
-                    key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
-                    key.pid = 5;
-                    VeilfinchPropVariant pv = new VeilfinchPropVariant();
-                    pv.vt = 31; // VT_LPWSTR
-                    pv.p = text;
-                    hr = store.SetValue(ref key, ref pv);
-                    if (hr == 0) store.Commit();
+                    SetString(store, 5, appId);
+                    // 0.4.15: also set the relaunch data so the taskbar group and its
+                    // tooltip name/icon are Veilfinch, not the Firefox engine defaults.
+                    if (!string.IsNullOrEmpty(exePath))
+                    {
+                        SetString(store, 2, "\"" + exePath + "\"");
+                        SetString(store, 4, "Veilfinch");
+                    }
+                    if (!string.IsNullOrEmpty(iconPath)) SetString(store, 3, iconPath + ",0");
+                    store.Commit();
                 }
                 finally
                 {
-                    Marshal.FreeCoTaskMem(text);
                     try { Marshal.ReleaseComObject(store); } catch { }
                 }
             }
             catch { }
+        }
+    }
+
+    // 0.4.15: keeps the Veilfinch identity on every engine window while the launcher
+    // runs. It is a safety net for the in-window veilfinch-brand.js helper and also
+    // covers processes that inherited an old engine AppUserModelID during an update.
+    internal static class VeilfinchWindowBranding
+    {
+        public const string AppId = "Veilfinch.Browser";
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHGetPropertyStoreForWindow(
+            IntPtr hwnd, ref Guid riid,
+            [MarshalAs(UnmanagedType.Interface)] out IVeilfinchPropertyStore ppv);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SendMessageTimeout(
+            IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
+            uint flags, uint timeout, out IntPtr result);
+        [DllImport("ole32.dll")]
+        private static extern int PropVariantClear(ref VeilfinchPropVariant pv);
+
+        private const uint WM_GETICON = 0x007F;
+        private const uint WM_SETICON = 0x0080;
+        private const uint SMTO_ABORTIFHUNG = 0x0002;
+        private static readonly Guid PkeyFmtId = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+        private static readonly object IconLock = new object();
+        private static Icon bigIcon;
+        private static Icon smallIcon;
+        private static IntPtr bigHandle;
+        private static IntPtr smallHandle;
+        private static bool iconsTried;
+
+        public static void SetProcessIdentity()
+        {
+            try { SetCurrentProcessExplicitAppUserModelID(AppId); } catch { }
+        }
+
+        public static void Start(string appDir, string engineDir)
+        {
+            try
+            {
+                string launcherExe = Path.Combine(Path.GetFullPath(appDir).TrimEnd('\\'), "Veilfinch.exe");
+                string iconPath = Path.Combine(engineDir, "veilfinch.ico");
+                string engineRoot = Path.GetFullPath(engineDir).TrimEnd('\\').ToLowerInvariant() + "\\";
+                Thread thread = new Thread(delegate() { Watch(launcherExe, iconPath, engineRoot); });
+                thread.IsBackground = true;
+                thread.Name = "VeilfinchWindowBranding";
+                thread.Start();
+            }
+            catch { }
+        }
+
+        private static void Watch(string launcherExe, string iconPath, string engineRoot)
+        {
+            DateTime start = DateTime.UtcNow;
+            int idle = 0;
+            while (true)
+            {
+                bool found = false;
+                try { found = ApplyAll(launcherExe, iconPath, engineRoot); } catch { }
+                if (found) idle = 0;
+                else
+                {
+                    idle++;
+                    if (idle > 8 && !IsEngineAlive(engineRoot)) return;
+                }
+                bool early = (DateTime.UtcNow - start).TotalSeconds < 20;
+                try { Thread.Sleep(early ? 100 : 750); } catch { return; }
+            }
+        }
+
+        private static bool ApplyAll(string launcherExe, string iconPath, string engineRoot)
+        {
+            bool found = false;
+            EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+            {
+                try
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(hWnd, out pid);
+                    if (pid == 0) return true;
+                    StringBuilder cls = new StringBuilder(64);
+                    GetClassName(hWnd, cls, cls.Capacity);
+                    if (cls.ToString() != "MozillaWindowClass") return true;
+                    string path = GetProcessPath(pid);
+                    if (string.IsNullOrEmpty(path) || !path.ToLowerInvariant().StartsWith(engineRoot, StringComparison.Ordinal)) return true;
+                    found = true;
+                    BrandWindow(hWnd, launcherExe, iconPath);
+                }
+                catch { }
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        private static string GetProcessPath(uint pid)
+        {
+            try
+            {
+                using (Process p = Process.GetProcessById((int)pid))
+                {
+                    return p.MainModule.FileName;
+                }
+            }
+            catch { return null; }
+        }
+
+        private static bool IsEngineAlive(string engineRoot)
+        {
+            try
+            {
+                foreach (Process p in Process.GetProcessesByName("firefox"))
+                {
+                    try
+                    {
+                        if (p.MainModule.FileName.ToLowerInvariant().StartsWith(engineRoot, StringComparison.Ordinal)) return true;
+                    }
+                    catch { }
+                    finally { try { p.Dispose(); } catch { } }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static void BrandWindow(IntPtr hWnd, string launcherExe, string iconPath)
+        {
+            try
+            {
+                string command = "\"" + launcherExe + "\"";
+                string iconRes = iconPath + ",0";
+                Guid iid = typeof(IVeilfinchPropertyStore).GUID;
+                IVeilfinchPropertyStore store;
+                if (SHGetPropertyStoreForWindow(hWnd, ref iid, out store) == 0 && store != null)
+                {
+                    try
+                    {
+                        bool need = GetString(store, 5) != AppId
+                            || GetString(store, 2) != command
+                            || GetString(store, 4) != "Veilfinch"
+                            || GetString(store, 3) != iconRes;
+                        if (need)
+                        {
+                            SetString(store, 5, AppId);
+                            SetString(store, 2, command);
+                            SetString(store, 4, "Veilfinch");
+                            SetString(store, 3, iconRes);
+                            store.Commit();
+                        }
+                    }
+                    finally { try { Marshal.ReleaseComObject(store); } catch { } }
+                }
+            }
+            catch { }
+            try
+            {
+                EnsureIcons(iconPath);
+                if (bigHandle != IntPtr.Zero && IconMessage(hWnd, WM_GETICON, 1) != bigHandle)
+                    IconMessage(hWnd, WM_SETICON, 1, bigHandle);
+                if (smallHandle != IntPtr.Zero && IconMessage(hWnd, WM_GETICON, 0) != smallHandle)
+                    IconMessage(hWnd, WM_SETICON, 0, smallHandle);
+            }
+            catch { }
+        }
+
+        private static IntPtr IconMessage(IntPtr hWnd, uint msg, int which)
+        {
+            return IconMessage(hWnd, msg, which, IntPtr.Zero);
+        }
+
+        private static IntPtr IconMessage(IntPtr hWnd, uint msg, int which, IntPtr icon)
+        {
+            IntPtr result = IntPtr.Zero;
+            IntPtr lParam = msg == WM_SETICON ? icon : IntPtr.Zero;
+            SendMessageTimeout(hWnd, msg, new IntPtr(which), lParam, SMTO_ABORTIFHUNG, 250, out result);
+            return result;
+        }
+
+        private static void EnsureIcons(string iconPath)
+        {
+            lock (IconLock)
+            {
+                if (iconsTried) return;
+                iconsTried = true;
+                try
+                {
+                    if (!File.Exists(iconPath)) return;
+                    bigIcon = new Icon(iconPath, 64, 64);
+                    smallIcon = new Icon(iconPath, 32, 32);
+                    bigHandle = bigIcon.Handle;
+                    smallHandle = smallIcon.Handle;
+                }
+                catch { }
+            }
+        }
+
+        private static string GetString(IVeilfinchPropertyStore store, uint pid)
+        {
+            try
+            {
+                VeilfinchPropertyKey key = new VeilfinchPropertyKey();
+                key.fmtid = PkeyFmtId;
+                key.pid = pid;
+                VeilfinchPropVariant pv;
+                if (store.GetValue(ref key, out pv) != 0) return null;
+                try
+                {
+                    if (pv.vt == 31) return Marshal.PtrToStringUni(pv.p);
+                    return null;
+                }
+                finally
+                {
+                    try { PropVariantClear(ref pv); } catch { }
+                }
+            }
+            catch { return null; }
+        }
+
+        private static void SetString(IVeilfinchPropertyStore store, uint pid, string value)
+        {
+            IntPtr text = Marshal.StringToCoTaskMemUni(value);
+            try
+            {
+                VeilfinchPropertyKey key = new VeilfinchPropertyKey();
+                key.fmtid = PkeyFmtId;
+                key.pid = pid;
+                VeilfinchPropVariant pv = new VeilfinchPropVariant();
+                pv.vt = 31;
+                pv.p = text;
+                store.SetValue(ref key, ref pv);
+            }
+            finally { Marshal.FreeCoTaskMem(text); }
         }
     }
 

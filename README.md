@@ -19,14 +19,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.14) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.15) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `a121c3cd152d40c5357101ffdd476da372f9424606206da6a50241411b515ead` |
-| `Veilfinch-Portable.zip` | `e316a74e0ae8c9c3dc65f2efdf53773a071102bfafea06c8addff4fb3f35aa3f` |
-| `Veilfinch-Update.zip` | `a02297e92a564ab0d7cea87999a97fb66bd77feafbad1c16fed8196de5ce4afc` |
+| `Veilfinch-Setup.exe` | `fea16876b2f351202142ffdf742c7d6130b2af24c92f0715f0c8b503d1159418` |
+| `Veilfinch-Portable.zip` | `f230ca0f2d8c9447f33d1fa31df4226efb59962b9da2143f0797e1428a97942b` |
+| `Veilfinch-Update.zip` | `0163505dfc6d95fbad4e6d5266c0cd455be125d12b2e9c6c7e84dc3c8058a160` |
 
 ## Upgrade notes (read first)
 
@@ -80,6 +80,33 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.15
+
+- **Address bar uses the Veilfinch theme again.** Firefox 153 moved the address
+  bar background to the `.urlbar-background` class and new `--toolbar-field-*`
+  and `--urlbar-box-*` tokens. The old selectors left the focused address bar
+  and the identity/search-mode button gray-purple (`#42414d`). The theme now
+  sets the new tokens and selectors: Night Ink green (`#13241c`, focused
+  `#182c22`, open `#10201a`, buttons `#1b3227`) in dark mode, Warm Paper white
+  in light mode, in normal and Private windows.
+- **Private browsing indicator uses the Veilfinch bird.** The purple Firefox
+  mask icon (`indicator-private-browsing.svg`) that appeared next to "Private
+  browsing" and on about:addons private badges is replaced with the Veilfinch
+  bird.
+- **Taskbar identity is enforced by the launcher.** The launcher now sets the
+  stable `Veilfinch.Browser` AppUserModelID on itself and a background watcher
+  stamps every engine window with that id plus the `Veilfinch` relaunch name,
+  relaunch command, bird icon resource and window icon. The in-window brand
+  helper still runs, but an update restart or an old engine group id can no
+  longer leave the Firefox logo or "Firefox" tooltip in the taskbar. Tested on
+  a build with the in-window brand helper removed: the taskbar button still
+  showed the bird and the Veilfinch name.
+- **Checks:** `scripts/verify-gecko.mjs` checks the URL bar theme tokens and
+  selectors, the private indicator SVG, the launcher taskbar watcher, and
+  version 0.4.15. Extensions, start page, legal pages, site checks and the
+  update checks stay unchanged. Real Netflix playback with a paid account is
+  still not tested here.
 
 ## What is new in 0.4.14
 
@@ -1258,7 +1285,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.14.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.15.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

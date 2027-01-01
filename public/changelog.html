@@ -46,6 +46,17 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-15">
+        <h2>0.4.15</h2>
+        <p class="meta">1 January 2027 · Themed address bar, Veilfinch bird in Private windows, taskbar identity kept after updates</p>
+        <ul>
+          <li><b>Address bar matches the theme:</b> Firefox 153 moved the address bar background to a new class and new colour tokens, so the focused address bar and the identity/search-mode buttons stayed gray-purple (<code>#42414d</code>). The Veilfinch theme now sets the new tokens and selectors: Night Ink green in dark mode, Warm Paper white in light mode, in normal, focused and open states, in normal and Private windows.</li>
+          <li><b>No purple Firefox mask in Private windows:</b> the Private browsing indicator beside "Private browsing" and the about:addons private badge now show the Veilfinch bird instead of Firefox's purple mask icon.</li>
+          <li><b>Taskbar tooltip and icon stay Veilfinch:</b> the launcher now sets the stable <code>Veilfinch.Browser</code> taskbar id on itself and a background watcher stamps every Veilfinch window with that id, the <code>Veilfinch</code> relaunch name, the relaunch command and the bird icon. An update restart or an old engine group id can no longer leave the Firefox logo or "Firefox" tooltip in the taskbar, even if the in-window brand helper does not run.</li>
+          <li><b>Checks:</b> verified on the built engine: the focused address bar is Night Ink green, the Private window shows the bird indicator, and a build with the in-window brand helper removed still shows the bird icon and Veilfinch taskbar name. Extensions, start page, legal pages, site checks and the update flow stay unchanged. Real Netflix playback with a paid account is still not tested here.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-14">
         <h2>0.4.14</h2>
         <p class="meta">1 January 2027 · Firefox taskbar and tray icon gone, extensions fixed in normal and Private windows, themed bookmarks toolbar</p>
@@ -256,7 +267,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.14 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.15 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

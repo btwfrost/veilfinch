@@ -127,7 +127,11 @@ OVERLAY_ASSETS = {
 # Stock Firefox has no LibreWolf quote page (about:librewolf), so there is no
 # toolkit page to replace there. The Veilfinch About dialog still links to
 # veilfinch.com and the changelog.
-TOOLKIT_OVERLAY_FILES = {}
+TOOLKIT_OVERLAY_FILES = {
+    # 0.4.15: the Private browsing indicator and the about:addons private badge
+    # used Firefox's purple mask icon. Use the Veilfinch bird instead.
+    "chrome/toolkit/skin/classic/global/icons/indicator-private-browsing.svg": "private-window.svg",
+}
 
 # New files added to engine/omni.ja by Veilfinch (none currently).
 TOOLKIT_ADDED_FILES = {}
@@ -762,6 +766,17 @@ def brand_scan(engine_dir):
             t = open(p, encoding="utf-8").read()
             out["theme_css"] = ("prefers-color-scheme: dark" in t and "prefers-color-scheme: light" in t
                                 and "#PersonalToolbar" in t and "#0f1d17" in t and "#faf6ec" in t)
+            out["urlbar_theme_ok"] = (
+                ".urlbar-background" in t
+                and "#urlbar-background" not in t
+                and "--toolbar-field-background-color-focus" in t
+                and "--toolbar-field-text-color" in t
+                and "--urlbar-box-background-color" in t
+                and "--urlbar-box-background-color-focus" in t
+                and "--urlbar-box-background-color-hover" in t
+                and "--urlbar-box-background-color-active" in t
+                and "#182c22" in t and "#13241c" in t
+            )
     names = set(bz)
     open_ok = all(entry in names for entry in OPEN_FILES) and all(entry in names for entry in PRIVATE_FILES)
     for entry, marker in (
@@ -792,6 +807,8 @@ def brand_scan(engine_dir):
     area_css = bz.get("chrome/browser/skin/classic/browser/tabbrowser/content-area.css", b"").decode("utf-8", "replace")
     purple = ("#25003e", "#722291", "#45278d", "#393473", "#321c64", "rgb(149, 43, 185)", "rgba(149, 43, 185", "color-violet-desaturated")
     out["private_css_ok"] = bool(priv_css) and bool(area_css) and not any(p in priv_css.lower() or p in area_css.lower() for p in purple) and "#0c1712" in priv_css and "#0c1712" in area_css
+    private_indicator = tz.get("chrome/toolkit/skin/classic/global/icons/indicator-private-browsing.svg", b"")
+    out["private_indicator_ok"] = bool(private_indicator) and b"veilfinch" in private_indicator.lower() and b"8000d7" not in private_indicator.lower()
     ui_ok = all(entry in names for entry in UPDATE_FILES)
     for entry, marker in (
         ("chrome/browser/content/browser/browser.xhtml", b"menu_checkUpdates"),

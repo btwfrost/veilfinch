@@ -38,11 +38,19 @@
     --lwt-toolbar-field-highlight: #d7f36a !important;
     --toolbar-field-background-color: #13241c !important;
     --toolbar-field-color: #f5f1e6 !important;
+    --toolbar-field-background-color-focus: #182c22 !important;
+    --toolbar-field-text-color: #f5f1e6 !important;
+    --toolbar-field-text-color-focus: #f5f1e6 !important;
     --toolbar-field-focus-background-color: #182c22 !important;
     --toolbar-field-focus-color: #f5f1e6 !important;
     --toolbar-field-border-color: transparent !important;
     --urlbar-box-bgcolor: #13241c !important;
     --urlbar-box-hover-bgcolor: #1b3227 !important;
+    --urlbar-box-background-color: #1b3227 !important;
+    --urlbar-box-background-color-focus: #223d30 !important;
+    --urlbar-box-background-color-hover: #294838 !important;
+    --urlbar-box-background-color-active: #315443 !important;
+    --urlbar-box-text-color: inherit !important;
     --tab-line-color: #d7f36a !important;
     --focus-outline-color: #d7f36a !important;
     --lwt-tabs-border-color: transparent !important;
@@ -114,17 +122,22 @@
     color: #b8c5bb !important;
   }
 
-  #urlbar:not([open]) > #urlbar-background,
+  #urlbar > .urlbar-background,
   #searchbar {
     background-color: #13241c !important;
     border-color: transparent !important;
   }
 
-  #urlbar:not([open]) > #urlbar-background:hover {
+  #urlbar:not([open]) > .urlbar-background:hover {
     background-color: #16291f !important;
   }
 
-  #urlbar[open] > #urlbar-background {
+  #urlbar[focused]:not([open]) > .urlbar-background {
+    background-color: #182c22 !important;
+    border-color: rgba(215, 243, 106, 0.28) !important;
+  }
+
+  #urlbar[open] > .urlbar-background {
     background-color: #10201a !important;
     border-color: rgba(215, 243, 106, 0.35) !important;
   }
@@ -153,11 +166,19 @@
     --lwt-toolbar-field-highlight: #d7f36a !important;
     --toolbar-field-background-color: #ffffff !important;
     --toolbar-field-color: #12211a !important;
+    --toolbar-field-background-color-focus: #ffffff !important;
+    --toolbar-field-text-color: #12211a !important;
+    --toolbar-field-text-color-focus: #12211a !important;
     --toolbar-field-focus-background-color: #ffffff !important;
     --toolbar-field-focus-color: #12211a !important;
     --toolbar-field-border-color: rgba(12, 23, 18, 0.16) !important;
     --urlbar-box-bgcolor: #f2eee3 !important;
     --urlbar-box-hover-bgcolor: #e9e3d4 !important;
+    --urlbar-box-background-color: #f2eee3 !important;
+    --urlbar-box-background-color-focus: #f2eee3 !important;
+    --urlbar-box-background-color-hover: #e9e3d4 !important;
+    --urlbar-box-background-color-active: #e1dac8 !important;
+    --urlbar-box-text-color: inherit !important;
     --tab-line-color: #4c7a33 !important;
     --focus-outline-color: #4c6a2e !important;
     --lwt-tabs-border-color: transparent !important;
@@ -229,17 +250,22 @@
     color: #44574c !important;
   }
 
-  #urlbar:not([open]) > #urlbar-background,
+  #urlbar > .urlbar-background,
   #searchbar {
     background-color: #ffffff !important;
     border-color: rgba(12, 23, 18, 0.14) !important;
   }
 
-  #urlbar:not([open]) > #urlbar-background:hover {
+  #urlbar:not([open]) > .urlbar-background:hover {
     background-color: #ffffff !important;
   }
 
-  #urlbar[open] > #urlbar-background {
+  #urlbar[focused]:not([open]) > .urlbar-background {
+    background-color: #ffffff !important;
+    border-color: rgba(76, 122, 51, 0.45) !important;
+  }
+
+  #urlbar[open] > .urlbar-background {
     background-color: #ffffff !important;
     border-color: rgba(76, 122, 51, 0.45) !important;
   }
