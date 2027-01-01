@@ -1,6 +1,6 @@
 {
-  "version": "0.4.11",
+  "version": "0.4.12",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "671a751937ecd80bcdf02e5ef9256614c38e3f14a77709825b4166f7c1cb8adf",
-  "notes": "Veilfinch 0.4.11 fixes Netflix playback. The engine is now the official Firefox ESR 153.9.0 build, which keeps Mozilla's Widevine VMP signatures. 0.4.10 was built from LibreWolf files without a VMP signature, so Netflix on Windows refused the Widevine license and showed 'Your Netflix session has expired' (F7111-1957-205064) even after sign-out, sign-in and in Private windows. The signed engine binaries and .sig files are not modified. Veilfinch branding, start page, uBlock Origin, privacy defaults and the updater stay. Real Netflix playback with a paid account is not tested here. See https://veilfinch.com/changelog.html for the full list."
+  "sha256": "bcb6c888235f337c7ff34399da537282c3c4fd608b2a52ba1d9509e4a58da48e",
+  "notes": "Veilfinch 0.4.12 fixes the upgrade warning from 0.4.11 and keeps your profile. 0.4.11 used the official Firefox ESR 153.9.0 engine, which is older than the Firefox 162 profile used by Veilfinch 0.4.10. Firefox showed 'Using an older version of Firefox can corrupt bookmarks and browsing history' and offered only a new profile, so the browser opened without the Veilfinch start page, theme or logo. 0.4.12 adds Firefox's -allow-downgrade flag when compatibility.ini names a newer engine version, so the existing profile opens again with its bookmarks, logins, start page and Veilfinch look. The signed engine files firefox.exe, plugin-container.exe and xul.dll and their .sig files stay unchanged for Netflix Widevine. If 0.4.11 made a new empty profile, the old data is still in Profiles\\Default. Real Netflix playback with a paid account is not tested here. See https://veilfinch.com/changelog.html for the full list."
 }

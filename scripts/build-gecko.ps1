@@ -1,4 +1,4 @@
-# Builds Veilfinch 0.4.11 on the official Firefox ESR engine:
+# Builds Veilfinch 0.4.12 on the official Firefox ESR engine:
 #   - downloads the official Firefox ESR installer (verified SHA-256), the signed AMO
 #     add-on uBlock Origin, and the test dependencies used by scripts/verify-gecko.mjs
 #     (geckodriver + two CC0 sample videos)
@@ -19,7 +19,7 @@
 
 param(
     [string]$EngineVersion = "153.9.0esr",
-    [string]$AppVersion = "0.4.11",
+    [string]$AppVersion = "0.4.12",
     [string]$CacheDir = (Join-Path $env:TEMP "vf-gecko-cache"),
     [string]$StageRoot = (Join-Path $env:TEMP "vf-gecko-build"),
     [switch]$SkipZip,

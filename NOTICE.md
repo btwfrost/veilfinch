@@ -9,9 +9,10 @@ Veilfinch is not affiliated with or endorsed by Mozilla or the LibreWolf project
   `gecko/extension/`, website `src/` + `public/`, build and test scripts
   `scripts/`): MIT License, see [LICENSE](LICENSE).
 - **Engine and engine modifications**: Mozilla Public License 2.0 (MPL-2.0).
-  - Base: LibreWolf 162.0.1-1 portable for Windows, which bundles Mozilla
-    Firefox 162 (Gecko). Sources: <https://codeberg.org/librewolf>,
-    <https://hg.mozilla.org/releases/mozilla-release>.
+  - Base: official Mozilla Firefox ESR 153.9.0 for Windows x64 en-US.
+    Source: <https://archive.mozilla.org/pub/firefox/releases/153.9.0esr/>.
+    The signed engine binaries and their .sig files are unmodified. Preference
+    defaults come from the LibreWolf settings base (<https://codeberg.org/librewolf/settings>).
   - Modified MPL-covered files inside the built engine folder:
     - `librewolf.cfg` — Veilfinch preferences section appended
       (`gecko/overlay/veilfinch.cfg`);

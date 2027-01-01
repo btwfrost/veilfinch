@@ -6,11 +6,10 @@
  * ($EngineVersion and $firefoxSha). This script compares that pin with:
  *   - the current Firefox ESR version and Windows en-US installer SHA-256
  *     (archive.mozilla.org)
- *   - the newest Firefox ESR security advisory
- *     (mozilla.org/en-US/security/advisories/)
+ *   - the newest Firefox ESR security advisory (mozilla.org/en-US/security/advisories/)
  *
  * Exit codes:
- *   0  engine is current (or only a non-security Firefox release is newer)
+ *   0  engine is current
  *   1  a Firefox ESR security update is due (or the pinned SHA is wrong)
  *   2  the check could not finish and no update was confirmed (network or page format error)
  *
@@ -30,7 +29,7 @@ const URLS = {
   firefoxVersions: 'https://product-details.mozilla.org/1.0/firefox_versions.json',
   firefoxReleases: 'https://product-details.mozilla.org/1.0/firefox.json',
   advisories: 'https://www.mozilla.org/en-US/security/advisories/',
-  esrShaSums: (esr) => `https://archive.mozilla.org/pub/firefox/releases/${esr}/SHA256SUMS`,
+  esrShaSums: (dirVersion) => `https://archive.mozilla.org/pub/firefox/releases/${dirVersion}/SHA256SUMS`,
 };
 
 const jsonMode = process.argv.includes('--json');
@@ -99,22 +98,16 @@ function readPinnedEngine() {
 }
 
 function parseAdvisories(html) {
-  // Titles look like "Security Vulnerabilities fixed in Firefox ESR 153.9"
-  // and "Security Vulnerabilities fixed in Firefox 162.0.1".
+  // Titles look like "Security Vulnerabilities fixed in Firefox ESR 153.9".
+  // Stable and Thunderbird advisories are ignored.
   const esr = new Set();
-  const stable = new Set();
   let m;
   const reEsr = /Security Vulnerabilities fixed in Firefox ESR (\d+(?:\.\d+)*)/g;
   while ((m = reEsr.exec(html))) esr.add(m[1]);
-  const reStable = /Security Vulnerabilities fixed in Firefox (\d+(?:\.\d+)*)/g;
-  while ((m = reStable.exec(html))) stable.add(m[1]);
   const esrSorted = [...esr].sort(cmpVersion);
-  const stableSorted = [...stable].sort(cmpVersion);
   return {
     latestEsrAdvisory: esrSorted[esrSorted.length - 1] || null,
     esrAdvisoriesSeen: esrSorted.slice(-5).reverse(),
-    latestFirefoxAdvisory: stableSorted[stableSorted.length - 1] || null,
-    advisoriesSeen: stableSorted.slice(-5).reverse(),
   };
 }
 
@@ -134,7 +127,7 @@ async function main() {
     pinned,
     firefox: { latestRelease: null, latestSecurityDriven: null, esr: null, error: null },
     firefoxEsr: { latest: null, expectedSha: null, shaMatches: null, error: null },
-    advisories: { latestEsrAdvisory: null, esrAdvisoriesSeen: [], latestFirefoxAdvisory: null, advisoriesSeen: [], error: null },
+    advisories: { latestEsrAdvisory: null, esrAdvisoriesSeen: [], error: null },
     updateDue: false,
     securityUpdateDue: false,
     esrUpdateDue: false,
@@ -164,21 +157,22 @@ async function main() {
   // --- Firefox ESR latest version + Windows installer SHA-256 ---
   try {
     if (!result.firefoxEsr.latest) throw new Error('Firefox versions: FIREFOX_ESR missing');
-    const sumText = await fetchText(URLS.esrShaSums(result.firefoxEsr.latest + 'esr'), 'Firefox ESR SHA256SUMS');
-    const sha = esrInstallerSha(sumText, result.firefoxEsr.latest + 'esr');
+    const dirVersion = result.firefoxEsr.latest + 'esr';
+    const sumText = await fetchText(URLS.esrShaSums(dirVersion), 'Firefox ESR SHA256SUMS');
+    const sha = esrInstallerSha(sumText, dirVersion);
     if (!sha) throw new Error('Firefox ESR SHA256SUMS: Windows en-US installer entry not found');
     result.firefoxEsr.expectedSha = sha;
     result.firefoxEsr.shaMatches = sha === pinned.firefoxSha;
     if (cmpVersion(result.firefoxEsr.latest, pinned.baseFirefox) > 0) {
       result.esrUpdateDue = true;
       result.reasons.push(
-        `Firefox ESR ${result.firefoxEsr.latest} is newer than the pinned engine ${pinned.engineVersion} (includes Firefox ${result.firefoxEsr.latest}).`
+        `Firefox ESR ${result.firefoxEsr.latest} is newer than the pinned engine ${pinned.engineVersion}.`
       );
     }
     if (!result.firefoxEsr.shaMatches) {
       result.esrUpdateDue = true;
       result.reasons.push(
-        `Pinned $firefoxSha does not match the published SHA-256 for Firefox ESR ${result.firefoxEsr.latest}: expected ${result.firefoxEsr.expectedSha}, pinned ${pinned.firefoxSha}.`
+        `Pinned $firefoxSha does not match the published SHA-256 for Firefox ESR ${dirVersion}: expected ${result.firefoxEsr.expectedSha}, pinned ${pinned.firefoxSha}.`
       );
     }
   } catch (error) {
@@ -192,12 +186,10 @@ async function main() {
     const parsed = parseAdvisories(html);
     result.advisories.latestEsrAdvisory = parsed.latestEsrAdvisory;
     result.advisories.esrAdvisoriesSeen = parsed.esrAdvisoriesSeen;
-    result.advisories.latestFirefoxAdvisory = parsed.latestFirefoxAdvisory;
-    result.advisories.advisoriesSeen = parsed.advisoriesSeen;
-    if (!parsed.latestFirefoxAdvisory && !parsed.latestEsrAdvisory) {
-      throw new Error('Mozilla advisories page: no "Security Vulnerabilities fixed in Firefox..." titles found');
+    if (!parsed.latestEsrAdvisory) {
+      throw new Error('Mozilla advisories page: no "Security Vulnerabilities fixed in Firefox ESR..." titles found');
     }
-    if (parsed.latestEsrAdvisory && cmpVersion(parsed.latestEsrAdvisory, pinned.baseFirefox) > 0) {
+    if (cmpVersion(parsed.latestEsrAdvisory, pinned.baseFirefox) > 0) {
       result.securityUpdateDue = true;
       result.reasons.push(
         `Mozilla advisory for Firefox ESR ${parsed.latestEsrAdvisory} is newer than the bundled Firefox ESR ${pinned.baseFirefox}.`
@@ -208,7 +200,6 @@ async function main() {
     result.advisories.error = String((error && error.message) || error);
   }
 
-  // Newer stable Firefox release without a newer ESR advisory: informational only.
   if (
     result.firefox.latestRelease &&
     cmpVersion(result.firefox.latestRelease, pinned.baseFirefox) > 0 &&
@@ -230,7 +221,7 @@ async function main() {
   lines.push(`Bundled engine: Firefox ESR ${pinned.engineVersion} (Gecko ${pinned.baseFirefox}), pinned SHA-256 ${pinned.firefoxSha}`);
   lines.push(`Firefox ESR latest: ${result.firefoxEsr.latest || 'unknown'}` + (result.firefoxEsr.expectedSha ? `, published SHA-256 ${result.firefoxEsr.expectedSha} (${result.firefoxEsr.shaMatches ? 'matches the pin' : 'DIFFERS from the pin'})` : ''));
   lines.push(`Firefox latest: ${result.firefox.latestRelease || 'unknown'}${result.firefox.latestSecurityDriven === true ? ' (security-driven)' : ''}; ESR ${result.firefox.esr || 'unknown'}`);
-  lines.push(`Newest Firefox security advisory: ${result.advisories.latestFirefoxAdvisory || 'unknown'}` + (result.advisories.latestEsrAdvisory ? `; ESR ${result.advisories.latestEsrAdvisory}` : '') + (result.advisories.advisoriesSeen.length ? ` (latest advisories seen: Firefox ${result.advisories.advisoriesSeen.join(', ')})` : ''));
+  lines.push(`Newest Firefox security advisory: ${result.advisories.latestEsrAdvisory || 'unknown'}` + (result.advisories.esrAdvisoriesSeen.length ? ` (latest ESR advisories seen: ${result.advisories.esrAdvisoriesSeen.join(', ')})` : ''));
   if (result.firefox.error) lines.push(`ERROR Firefox versions: ${result.firefox.error}`);
   if (result.firefoxEsr.error) lines.push(`ERROR Firefox ESR: ${result.firefoxEsr.error}`);
   if (result.advisories.error) lines.push(`ERROR Mozilla advisories: ${result.advisories.error}`);

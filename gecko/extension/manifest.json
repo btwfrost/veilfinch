@@ -1,12 +1,15 @@
 {
   "manifest_version": 2,
   "name": "Veilfinch Start",
-  "version": "0.4.11",
+  "version": "0.4.12",
   "description": "Veilfinch start page: DuckDuckGo search, quick links, bookmarks, a welcome card and Forget this site. Light, Dark or Auto theme.",
   "browser_specific_settings": {
     "gecko": {
       "id": "veilfinch-start@veilfinch.local",
-      "strict_min_version": "140.0"
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   },
   "icons": {

@@ -46,6 +46,17 @@
         </nav>
       </header>
 
+      <section class="entry" id="v0-4-12">
+        <h2>0.4.12</h2>
+        <p class="meta">1 January 2027 · Upgrade warning fixed: ESR 153 engine opens your existing Firefox 162 profile again</p>
+        <ul>
+          <li><b>Older-version warning fixed:</b> 0.4.11 used Firefox ESR 153.9.0, which is older than the Firefox 162 profile used by Veilfinch 0.4.10. Firefox showed <i>Using an older version of Firefox can corrupt bookmarks and browsing history</i> and offered only a new profile, so the browser opened without the Veilfinch start page, theme or logo. 0.4.12 starts the ESR 153 engine with Firefox's <code>-allow-downgrade</code> flag when <code>compatibility.ini</code> names a newer engine version. The existing profile opens again with its bookmarks, logins, start page and Veilfinch look.</li>
+          <li><b>Netflix fix kept:</b> the signed engine files (<code>firefox.exe</code>, <code>plugin-container.exe</code>, <code>xul.dll</code>) and their <code>.sig</code> files are still unmodified Mozilla builds for Widevine. 0.4.10 failed on Netflix because it used unsigned LibreWolf files.</li>
+          <li><b>If 0.4.11 made a new profile:</b> your old data is still in <code>Profiles\Default</code>. Update to 0.4.12 and your old profile opens again. Do not delete <code>Profiles\Default</code>.</li>
+          <li><b>Checks:</b> the launcher opens a profile marked as last used by Firefox 162.0.1 and rewrites <code>compatibility.ini</code> to 153.9.0. The checks also cover VMP signature files, Widevine EME/CDM startup and Veilfinch branding in the built engine. Real Netflix playback with a paid account is still not tested here.</li>
+        </ul>
+      </section>
+
       <section class="entry" id="v0-4-11">
         <h2>0.4.11</h2>
         <p class="meta">1 January 2027 · Netflix playback fixed: official Firefox ESR engine with valid Widevine VMP signatures</p>
@@ -222,7 +233,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.2 prototype · 31 December 2026 · Free, unsigned early build. Engine: Firefox 162 via LibreWolf, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.12 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

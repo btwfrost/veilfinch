@@ -1,4 +1,4 @@
-VEILFINCH 0.4.11 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.12 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -25,7 +25,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.11.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.12.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -179,7 +179,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.11 - the local start page (search, quick links, your
+    * Veilfinch Start 0.4.12 - the local start page (search, quick links, your
       bookmarks, Auto/Light/Dark theme, welcome card, Private window button) and
       the "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
@@ -488,9 +488,23 @@ UPGRADE NOTES (read first)
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
 
+WHAT IS NEW IN 0.4.12
+---------------------
+- Upgrade warning fixed: 0.4.11 used Firefox ESR 153.9.0, which is older than
+  the Firefox 162 profile from Veilfinch 0.4.10. Firefox showed "Using an older
+  version of Firefox can corrupt bookmarks and browsing history" and offered
+  only a new profile, so the browser opened without the Veilfinch start page,
+  theme or logo. 0.4.12 starts the ESR 153 engine with Firefox's
+  -allow-downgrade flag when compatibility.ini names a newer engine version.
+  The existing profile opens again with bookmarks, logins, start page and
+  Veilfinch look. If 0.4.11 made a new empty profile, the old data is still in
+  Profiles\Default.
+- The signed engine files firefox.exe, plugin-container.exe, xul.dll and their
+  .sig files stay unmodified for Netflix Widevine.
+
 WHAT IS NEW IN 0.4.11
 ---------------------
-- Netflix playback fixed: the engine is now the official Firefox ESR 153 build,
+- Netflix playback fixed: the engine is the official Firefox VMP-signed build,
   which keeps Mozilla's Widevine VMP signatures. Before, Veilfinch used
   LibreWolf files that have no VMP signature, so Netflix on Windows refused the
   Widevine license and showed "Your Netflix session has expired" (error
@@ -792,5 +806,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.11 (Firefox ESR engine), January 2027. Free prototype.
+Prototype 0.4.12 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

@@ -475,12 +475,20 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             # updates, support) is where the Veilfinch Updates group goes. In legacy
             # mode the call in main.js shows it in the General pane instead.
             if b'"veilfinchUpdates", "updates", "support"' not in data:
-                new = _replace_once(
-                    data,
-                    b'groupIds: ["updates", "support"],',
-                    b'groupIds: ["veilfinchUpdates", "updates", "support"],',
-                    "preferences.js About pane Veilfinch updates group",
-                )
+                if b'groupIds: ["updates", "support", "newsletter"],' in data:
+                    old = b'groupIds: ["updates", "support", "newsletter"],'
+                    new = data.replace(
+                        old,
+                        b'groupIds: ["veilfinchUpdates", "updates", "support", "newsletter"],',
+                        1,
+                    )
+                else:
+                    new = _replace_once(
+                        data,
+                        b'groupIds: ["updates", "support"],',
+                        b'groupIds: ["veilfinchUpdates", "updates", "support"],',
+                        "preferences.js About pane Veilfinch updates group",
+                    )
                 stats["replaced"].append(name)
                 return new
             return None

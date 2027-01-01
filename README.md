@@ -19,14 +19,14 @@ start page, an automated engine security update check and a static website. It i
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.11) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.12) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `ea563fdc6882b1979999498b1e505a21205b6a10680391ace341f544336df0e0` |
-| `Veilfinch-Portable.zip` | `03ec88ac44aa21b474e34d33187c49735f9fbe9322d265c38240fd1ae1f83bae` |
-| `Veilfinch-Update.zip` | `671a751937ecd80bcdf02e5ef9256614c38e3f14a77709825b4166f7c1cb8adf` |
+| `Veilfinch-Setup.exe` | `cb319358c11d34f6b96e0f4b1831a938d0fd87c70268d99229438045220978b2` |
+| `Veilfinch-Portable.zip` | `e2588a5a4be515a3c957eeae9237f0efe74fcadbbe72fc2d3670608d6464a97a` |
+| `Veilfinch-Update.zip` | `bcb6c888235f337c7ff34399da537282c3c4fd608b2a52ba1d9509e4a58da48e` |
 
 ## Upgrade notes (read first)
 
@@ -72,6 +72,24 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.12
+
+- **Upgrade warning fixed.** 0.4.11 used Firefox ESR 153.9.0, which is older than
+  the Firefox 162 profile used by Veilfinch 0.4.10. Firefox showed "Using an older
+  version of Firefox can corrupt bookmarks and browsing history" and offered only
+  a new profile, so the browser opened without the Veilfinch start page, theme or
+  logo. 0.4.12 starts the ESR 153 engine with Firefox's `-allow-downgrade` flag
+  when `compatibility.ini` names a newer engine version. The existing profile opens
+  again with its bookmarks, logins, start page and Veilfinch look. If 0.4.11 made
+  a new empty profile, the old data is still in `Profiles\Default`.
+- **Netflix fix kept.** The signed engine files `firefox.exe`,
+  `plugin-container.exe`, `xul.dll` and their `.sig` files stay unmodified for
+  Widevine. The profile compatibility change does not touch them.
+- **Checks:** `verify-gecko.mjs` runs the launcher on a profile marked as last
+  used by Firefox 162.0.1 and confirms that the engine opens it and rewrites
+  `compatibility.ini` to 153.9.0. Real Netflix playback with a paid account is
+  still not tested here.
 
 ## What is new in 0.4.11
 
@@ -1172,7 +1190,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.11.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.12.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -1434,8 +1452,8 @@ Ctrl+Shift+Delete.
 - **Engine security updates** are detected automatically and applied manually:
   `scripts/check-engine-updates.mjs` (`npm run engine:check`) runs daily in
   `.github/workflows/engine-update-check.yml`, compares the pinned engine with the
-  latest LibreWolf release (+SHA-256), the latest Firefox release and the newest
-  Mozilla security advisories, exits 1 when an update is due (opens "Engine
+  latest Firefox ESR release (+SHA-256) and the newest Mozilla Firefox ESR security
+  advisories, exits 1 when an update is due (opens "Engine
   security update due") and exits 2 when a source cannot be read and no update
   is confirmed (opens "Engine update check failed"); GitHub also sends a failure
   e-mail for the failed run. When it fires, bump the pinned version/SHA-256 in
@@ -1485,16 +1503,13 @@ npm install
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-gecko.ps1
 ```
 
-`build-gecko.ps1` downloads the LibreWolf portable ZIP (SHA-256 checked) plus
-the signed uBlock Origin XPI (ClearURLs was dropped in 0.3.8), stages the engine in
-`%TEMP%\vf-gecko-build\Veilfinch`, brands it (icons, wordmark/private-window art,
-About dialog, about page, en-US UI text in both `omni.ja` files, `application.ini`,
-compiled app-name strings in `veilfinch-engine.exe`/`xul.dll`, taskbar tiles and
-manifests, `private_browsing.exe`), writes prefs/policies/themes/start page, compiles
-the launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
-`Veilfinch-Setup-0.4.7.exe`) and packs `Veilfinch-Portable-0.4.7.zip` into
-`public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only
-build. Move the large outputs out of `public\` (they are gitignored / not
+`build-gecko.ps1` downloads the official Firefox ESR installer (SHA-256 checked)
+plus the signed uBlock Origin XPI (ClearURLs was dropped in 0.3.8), stages the engine
+in `%TEMP%\vf-gecko-build\Veilfinch`, brands the UI files without touching the signed
+binaries or their `.sig` files, writes prefs/policies/themes/start page, compiles the
+launcher with `csc`, then calls `scripts/build-installer.ps1` (payload zip +
+`Veilfinch-Setup-<version>.exe`) and packs `Veilfinch-Portable-<version>.zip` into
+`public\downloads\`. Use `-SkipZip` / `-SkipInstaller` for a faster stage-only build. Move the large outputs out of `public\` (they are gitignored / not
 published) before building the site: the site links to GitHub Releases.
 
 Checks:

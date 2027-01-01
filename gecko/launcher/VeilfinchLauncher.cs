@@ -16,15 +16,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.11.0")]
-[assembly: AssemblyVersion("0.4.11.0")]
-[assembly: AssemblyInformationalVersion("0.4.11 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.12.0")]
+[assembly: AssemblyVersion("0.4.12.0")]
+[assembly: AssemblyInformationalVersion("0.4.12 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.11";
+        internal const string AppVersion = "0.4.12";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -158,7 +158,8 @@ namespace Veilfinch
             // the Veilfinch start page and no LibreWolf first-run tabs. Existing profiles
             // from 0.3.7 or earlier run it once more to uninstall the old ClearURLs add-on
             // (only when no engine is running: the primer needs the profile to itself).
-            bool primed = PrimeProfileIfNeeded(engineExe, engineDir, profileDir, engineRunning);
+            bool allowDowngrade = ProfileNeedsDowngrade(profileDir, engineDir);
+            bool primed = PrimeProfileIfNeeded(engineExe, engineDir, profileDir, engineRunning, allowDowngrade);
             // The hidden primer is an engine process too: wait until every engine process
             // has ended before the visible browser starts on the same profile. 0.4.9: only
             // when the primer actually ran. Without the primer this waited the full 10 s
@@ -171,6 +172,14 @@ namespace Veilfinch
             if (prepareOnly) return 0;
 
             StringBuilder argLine = new StringBuilder();
+            if (allowDowngrade)
+            {
+                // 0.4.12: profiles from Veilfinch 0.4.10 were last used by Firefox 162.
+                // The ESR 153 engine refuses such a profile with the "Using an older
+                // version of Firefox" prompt unless this flag is set. The launcher
+                // adds it only when compatibility.ini names a newer engine version.
+                argLine.Append("-allow-downgrade ");
+            }
             argLine.Append("-profile \"");
             argLine.Append(profileDir.TrimEnd('\\'));
             argLine.Append('"');
@@ -281,7 +290,7 @@ namespace Veilfinch
             try { dirLower = Path.GetFullPath(engineDir).TrimEnd('\\').ToLowerInvariant() + "\\"; }
             catch { return result; }
             Process[] all;
-            // Stock Firefox ESR engine: the process is firefox.exe. The path check below
+            // Stock Firefox engine: the process is firefox.exe. The path check below
             // limits control to engines inside this app's own engine folder, so a
             // separately installed Firefox that the user has open is never touched.
             try { all = Process.GetProcessesByName("firefox"); }
@@ -1790,7 +1799,7 @@ namespace Veilfinch
         // more for old profiles that still have the bundled ClearURLs add-on (the primer
         // uninstalls it with the browser's AddonManager).
         // Returns true when the hidden primer ran (the caller then waits for it to end).
-        private static bool PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool engineRunning)
+        private static bool PrimeProfileIfNeeded(string engineExe, string engineDir, string profileDir, bool engineRunning, bool allowDowngrade)
         {
             // Done only when the add-ons file exists AND prefs.js has the start-page UUID.
             // If a previous primer was killed part-way, the next start primes again.
@@ -1808,7 +1817,8 @@ namespace Veilfinch
             {
                 ProcessStartInfo prime = new ProcessStartInfo();
                 prime.FileName = engineExe;
-                prime.Arguments = "-headless -profile \"" + profileDir.TrimEnd('\\') +
+                prime.Arguments = (allowDowngrade ? "-allow-downgrade " : "") +
+                                  "-headless -profile \"" + profileDir.TrimEnd('\\') +
                                   "\" -chrome \"chrome://browser/content/veilfinch-prime.html\"";
                 prime.WorkingDirectory = engineDir;
                 prime.UseShellExecute = false;
@@ -1862,6 +1872,28 @@ namespace Veilfinch
                 {
                     // Theme is cosmetic; never block the browser for it.
                 }
+            }
+        }
+
+        // True when compatibility.ini says the profile was last opened by a newer engine
+        // (for example Firefox 162.0.1 from 0.4.10, before the ESR 153 engine). Firefox
+        // then stops at the "Using an older version of Firefox" prompt and offers only a
+        // new profile; -allow-downgrade lets the real profile open with its data.
+        private static bool ProfileNeedsDowngrade(string profileDir, string engineDir)
+        {
+            try
+            {
+                string engineVersion = ReadEngineVersion(engineDir);
+                if (string.IsNullOrEmpty(engineVersion)) return false;
+                string compat = Path.Combine(profileDir, "compatibility.ini");
+                if (!File.Exists(compat)) return false;
+                Match m = Regex.Match(File.ReadAllText(compat, Encoding.UTF8), @"(?m)^LastVersion=([0-9]+(?:\.[0-9]+)*)");
+                if (!m.Success) return false;
+                return CompareVersions(m.Groups[1].Value, engineVersion) > 0;
+            }
+            catch
+            {
+                return false;
             }
         }
 

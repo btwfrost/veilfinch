@@ -572,7 +572,7 @@ const LIMITS = [
   {
     icon: Monitor,
     title: 'Speed',
-    body: 'A small headless benchmark against Firefox ESR 153 on one PC: startup, JavaScript and DOM work were about equal; Firefox loaded our test pages faster (100 vs 68 ms local page, 1050 vs 710 ms YouTube home); Veilfinch used less memory (455 vs 668 MB). We do not claim it is faster.',
+    body: 'A small headless benchmark against Firefox on one PC: startup, JavaScript and DOM work were about equal; Firefox loaded our test pages faster (100 vs 68 ms local page, 1050 vs 710 ms YouTube home); Veilfinch used less memory (455 vs 668 MB). We do not claim it is faster.',
   },
   {
     icon: ShieldOff,
