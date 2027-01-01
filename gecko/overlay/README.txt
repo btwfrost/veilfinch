@@ -1,4 +1,4 @@
-VEILFINCH 0.4.18 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.19 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -27,7 +27,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.18.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.19.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -188,11 +188,11 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.18 - the local start page (search, customizable quick
+    * Veilfinch Start 0.4.19 - the local start page (search, customizable quick
       links and sections via the Customize button, your bookmarks with a working
       Manage bookmarks button, Auto/Light/Dark theme, welcome card, Private
-      window button) and the "Forget this site" toolbar button. Managed by
-      policy; stays installed.
+      window button, an optional free hide.me VPN card with setup steps) and the
+      "Forget this site" toolbar button. Managed by policy; stays installed.
   ClearURLs, bundled up to 0.3.7, is no longer included: its Netflix rule removed
   the jbv, tctx and trackId parameters from Netflix links and requests, so
   episode and season links on show pages lost their target. Since 0.3.9 Veilfinch
@@ -489,6 +489,23 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.19
+---------------------
+- Optional free VPN card on the start page for the free hide.me Firefox add-on:
+  install link, Setup steps (install, allow in Private windows, connect, turn on
+  WebRTC protection), Open Add-ons button and a Customize switch to hide it.
+  Help menu and application menu have a Free VPN (hide.me) item that opens
+  https://veilfinch.com/vpn.html. Veilfinch does not bundle a VPN, does not
+  install the add-on and does not run VPN servers; hide.me is a separate service
+  with its own terms and privacy policy, covers browser traffic only, and its
+  free plan has no data cap, slower speeds and a few locations (not for
+  streaming). The hide.me add-on was not installed or tested here for
+  connection, speed, locations or WebRTC leaks.
+- Terms, Privacy Policy, README and veilfinch.com describe the optional
+  third-party add-on and explain that Veilfinch may earn a commission on a paid
+  hide.me plan only through a marked partner link (current links are ordinary
+  links and earn nothing).
 
 WHAT IS NEW IN 0.4.18
 ---------------------
@@ -801,7 +818,11 @@ WHAT THIS BUILD DOES NOT DO
   and Widevine, not a paid account. DNS-over-HTTPS to Quad9 stays on; if a video
   buffers, try changing Secure DNS in Settings > Privacy & Security to Off for a
   test, to see whether your provider's DNS picks a faster server.
-- It does not hide your IP address. No VPN or relay is included.
+- It does not hide your IP address. No VPN or relay is built in. The optional
+  free hide.me Firefox add-on (start page card, Help and application menu,
+  veilfinch.com/vpn.html) can hide your IP address for browser traffic only when
+  you install it and turn it on; it is a separate service, is not bundled and
+  was not tested by us for connection, speed, locations or WebRTC leaks.
 - Chrome extensions do not run (Firefox engine).
 - Official Mozilla Firefox ESR 153.9.0 engine with Veilfinch's launcher,
   branding, prefs, themes, policies, installer, updater and start page. Deeper
@@ -845,7 +866,8 @@ WHERE YOUR DATA LIVES
   can use your Windows account can read it, so use a strong Windows sign-in and
   turn on BitLocker or Windows device encryption if your PC can be lost or shared.
   The build is unsigned, allows unsigned add-ons and has no independent security
-  audit yet. No VPN or relay is included; websites still see your IP address.
+  audit yet. No VPN or relay is built in; websites still see your IP address
+  unless you install and turn on the optional hide.me add-on.
 - Updates: <install folder>\updates (pending.zip, pending.txt, applied.txt, apply.log).
 - Set VEILFINCH_PROFILE_DIR to use a profile in another folder.
 
@@ -907,5 +929,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.18 (Firefox engine), January 2027. Free prototype.
+Prototype 0.4.19 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

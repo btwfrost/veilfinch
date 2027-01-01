@@ -84,8 +84,9 @@
         Veilfinch is an early build offered free of charge. To the fullest extent the law allows,
         it is provided <b>"as is" and "as available", without warranties of any kind</b>, express
         or implied, including merchantability, fitness for a particular purpose, accuracy,
-        security and non-infringement. Known limits at version 0.4.18 include: the build is not
-        code-signed; it has not had an independent security audit; Netflix playback is confirmed
+        security and non-infringement. Known limits at version 0.4.19 include: the build is not
+        code-signed; the optional hide.me VPN add-on is not bundled and was not tested by us for
+        speed, leaks or availability; it has not had an independent security audit; Netflix playback is confirmed
         working with a real account (maintainer report, 1 January 2027) on the official Firefox
         ESR 153 engine with Mozilla's Widevine VMP signatures, while other paid streaming services
         (Spotify, Disney+ and similar) were not tested with an account (our automated checks cover
@@ -126,7 +127,9 @@
         usage tracking; normal windows keep your browsing data on your PC; Private windows keep
         no history, search history or cookies after they close; the engine contacts Quad9 for
         encrypted DNS, DuckDuckGo when you search, veilfinch.com for update checks, and GitHub
-        when you download. Veilfinch does not hide your IP address from the sites you visit.
+        when you download. Veilfinch itself does not hide your IP address from the sites you
+        visit. The optional hide.me add-on can do that for browser traffic only when you install
+        it and turn it on; hide.me's terms and privacy policy apply.
       </p>
 
       <h2>8. Security and encryption</h2>
@@ -141,9 +144,12 @@
       <p>
         In transit, Veilfinch turns on HTTPS-Only mode by default, uses the Firefox ESR 153 TLS
         stack (TLS 1.2 and 1.3, HTTP/3, strict certificate pinning, CRLite and OCSP stapling), and
-        sends DNS queries to Quad9 over DNS-over-HTTPS by default. Veilfinch includes no VPN or
-        relay: websites and your network provider can still see your IP address and connection
-        data, and Private windows do not change that. The build is not code-signed and allows
+        sends DNS queries to Quad9 over DNS-over-HTTPS by default. Veilfinch itself includes no
+        VPN or relay: websites and your network provider can still see your IP address and
+        connection data, and Private windows do not change that by themselves. The optional
+        third-party hide.me add-on can route browser traffic through its proxy when you install
+        it and turn it on; it does not cover other apps and is governed by hide.me's terms and
+        privacy policy. The build is not code-signed and allows
         unsigned add-ons; updates are verified with SHA-256 but not digitally signed. Install
         add-ons only from sources you trust, and do not rely on Veilfinch as protection against a
         determined local attacker or for high-risk activity until it has had an independent
@@ -153,9 +159,13 @@
       <h2>9. Third-party services and links</h2>
       <p>
         Downloads are hosted by GitHub; the website is hosted on Cloudflare Pages; search uses
-        DuckDuckGo; DNS-over-HTTPS uses Quad9. Those services are governed by their own terms and
-        privacy policies, not by these terms. We do not control them and are not responsible for
-        their content, availability or acts.
+        DuckDuckGo; DNS-over-HTTPS uses Quad9. The optional free VPN add-on is provided by
+        hide.me; Veilfinch does not run VPN servers, and hide.me's terms and privacy policy
+        apply. Veilfinch may earn a commission if you buy a paid hide.me plan through a partner
+        link; partner links are marked, and the price you pay is not changed by Veilfinch.
+        Current links are ordinary links and earn nothing. Those services are governed by their
+        own terms and privacy policies, not by these terms. We do not control them and are not
+        responsible for their content, availability or acts.
       </p>
 
       <h2>10. Limitation of liability</h2>
@@ -188,7 +198,7 @@
       </p>
 
       <footer>
-        Veilfinch 0.4.18 prototype · 1 January 2027 · Plain-language template, not legal advice.
+        Veilfinch 0.4.19 prototype · 1 January 2027 · Plain-language template, not legal advice.
         Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>

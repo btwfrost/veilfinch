@@ -7,6 +7,7 @@ export const UPDATE_MANIFEST_URL = '/updates/stable.json';
 export const TERMS_URL = '/legal/terms.html';
 export const PRIVACY_URL = '/legal/privacy.html';
 export const BRAND_KIT_URL = '/downloads/veilfinch-brand-kit.zip';
+export const VPN_GUIDE_URL = '/vpn.html';
 
 export const NAV_LINKS = [
   { label: 'Preview', href: '#preview' },
@@ -36,6 +37,7 @@ export const PROTOTYPE_FEATURES = [
   'ClearURLs removed: Netflix links keep jbv',
   'Firefox add-ons from addons.mozilla.org',
   'Customizable start page: add or remove quick links and sections',
+  'Optional free hide.me VPN add-on: card on the start page, Help and app menu',
   'Import from Chrome, Edge & Firefox (bookmarks and history)',
   'Saved passwords, bookmarks and autofill',
   'HTTPS-Only mode and Quad9 encrypted DNS',

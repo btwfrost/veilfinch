@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Veilfinch Start",
-  "version": "0.4.18",
-  "description": "Veilfinch start page: DuckDuckGo search, customizable quick links and sections, bookmarks, a welcome card and Forget this site. Light, Dark or Auto theme.",
+  "version": "0.4.19",
+  "description": "Veilfinch start page: DuckDuckGo search, customizable quick links and sections, bookmarks, a welcome card, an optional free hide.me VPN card and Forget this site. Light, Dark or Auto theme.",
   "browser_specific_settings": {
     "gecko": {
       "id": "veilfinch-start@veilfinch.local",

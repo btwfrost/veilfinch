@@ -754,6 +754,12 @@ try {
     /openStartHelper\('bookmarks'/.test(startJs) && !/about:bookmarks/.test(startJs + openJs) && /HELPER = .*bookmarks/.test(openJs) && /showPlacesOrganizer\("AllBookmarks"\)/.test(openJs),
     ''
   );
+  const policyTextCheck = readFileSync(join(ROOT, 'gecko', 'overlay', 'policies.template.json'), 'utf8');
+  check(
+    'Start page 0.4.19: optional free VPN card links to the hide.me Firefox add-on, has setup steps (Private windows + WebRTC) and Open Add-ons, and a Customize switch; no VPN add-on is bundled',
+    /id="vpn"/.test(startMarkupCheck) && /id="vpn-title"/.test(startMarkupCheck) && /Optional free VPN/.test(startMarkupCheck) && /addons\.mozilla\.org\/en-US\/firefox\/addon\/hide-me-vpn-free-proxy/.test(startMarkupCheck) && /id="vpn-setup-btn"/.test(startMarkupCheck) && /id="vpn-setup"/.test(startMarkupCheck) && /Run in Private Windows/.test(startMarkupCheck) && /WebRTC protection/.test(startMarkupCheck) && /id="vpn-addons"/.test(startMarkupCheck) && /id="opt-vpn"/.test(startMarkupCheck) && /class="vpn-card"/.test(startMarkupCheck) && /vpnSetupBtn\.addEventListener/.test(startJs) && /openStartHelper\('addons'/.test(startJs) && /sections\.vpn/.test(startJs) && /target === "addons"/.test(openJs) && /gb\.addTab\("about:addons"/.test(openJs) && /menu_freeVpn/.test(readFileSync(join(ROOT, 'scripts', 'gecko_tools.py'), 'utf8')) && !/hide-me|hide\.me/i.test(policyTextCheck),
+    ''
+  );
   check(
     'Start page customization (0.4.17): Customize panel adds, removes and resets quick links, hides or shows sections, accepts only http/https (adds https://) and saves to veilfinch.start.customize',
     /id="customize-open"/.test(startMarkupCheck) && /id="customize"/.test(startMarkupCheck) && /id="customize-add"/.test(startMarkupCheck) && /id="link-name"/.test(startMarkupCheck) && /id="link-url"/.test(startMarkupCheck) && /id="customize-reset"/.test(startMarkupCheck) && /id="opt-perks"/.test(startMarkupCheck) && /id="opt-quick"/.test(startMarkupCheck) && /id="opt-bookmarks"/.test(startMarkupCheck) && /id="opt-privacy"/.test(startMarkupCheck) && /veilfinch\.start\.customize/.test(startJs) && /MAX_QUICK_LINKS = 24/.test(startJs) && /parsed\.protocol !== 'http:' && parsed\.protocol !== 'https:'/.test(startJs) && /url = 'https:\/\/' \+ url/.test(startJs) && /\[hidden\]\s*\{\s*display: none !important;/.test(startStyleCheck),
@@ -790,7 +796,7 @@ try {
   const signedInfo = existsSync(join(STAGE, 'engine', 'firefox.exe')) ? psFileInfo(join(STAGE, 'engine', 'firefox.exe')) : '';
   check(
     'Task Manager branding: engine copy veilfinch-engine.exe reports Veilfinch (description, product, version, internal name); signed firefox.exe stays Mozilla Firefox for VMP',
-    /^Veilfinch\|Veilfinch\|0\.4\.18/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
+    /^Veilfinch\|Veilfinch\|0\.4\.19/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
     `branded=${brandedInfo}, signed=${signedInfo}`
   );
   const iconHash = (file) => {
@@ -845,7 +851,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.18/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.19/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1169,6 +1175,62 @@ try {
     JSON.stringify({ customizeUi, customizeReload }).slice(0, 700)
   );
 
+  // 0.4.19: optional free VPN card and its Customize switch, plus Open Add-ons.
+  const vpnUi = await asyncEval(
+    `const out = {};
+     const card = document.getElementById("vpn");
+     const setupBtn = document.getElementById("vpn-setup-btn");
+     const setup = document.getElementById("vpn-setup");
+     const opt = document.getElementById("opt-vpn");
+     const link = document.getElementById("vpn-install");
+     out.card = !!card && getComputedStyle(card).display !== "none";
+     out.title = (document.getElementById("vpn-title") || {}).textContent || "";
+     out.href = link ? link.getAttribute("href") : "";
+     out.setupHiddenBefore = setup ? setup.hidden : null;
+     if (setupBtn) setupBtn.click();
+     out.setupShown = setup ? !setup.hidden && setupBtn.getAttribute("aria-expanded") === "true" : false;
+     out.hasSteps = setup ? /Run in Private Windows/.test(setup.textContent) && /WebRTC protection/.test(setup.textContent) : false;
+     if (setupBtn) setupBtn.click();
+     out.setupHiddenAfter = setup ? setup.hidden : null;
+     if (opt) opt.click();
+     await new Promise((r) => setTimeout(r, 150));
+     out.hiddenByToggle = card ? card.hidden : null;
+     try { out.saved = localStorage.getItem("veilfinch.start.customize"); } catch (e) { out.saved = "ERR " + e; }
+     if (opt) opt.click();
+     await new Promise((r) => setTimeout(r, 150));
+     out.shownAgain = card ? !card.hidden : false;
+     return out;`
+  );
+  check(
+    'Start page 0.4.19: optional free VPN card links to hide.me, shows setup steps (Private windows + WebRTC), hides and shows from Customize, and is saved',
+    vpnUi.card === true && /Optional free VPN/.test(vpnUi.title || '') && /addons\.mozilla\.org\/en-US\/firefox\/addon\/hide-me-vpn-free-proxy\//.test(vpnUi.href || '') && vpnUi.setupHiddenBefore === true && vpnUi.setupShown === true && vpnUi.hasSteps === true && vpnUi.setupHiddenAfter === true && vpnUi.hiddenByToggle === true && /"vpn":false/.test(vpnUi.saved || '') && vpnUi.shownAgain === true,
+    JSON.stringify(vpnUi)
+  );
+  const vpnAddonsClicked = await asyncEval('const b = document.getElementById("vpn-addons"); if (!b) return false; b.click(); return true;');
+  let vpnAddons = { clicked: vpnAddonsClicked, opened: false, helperTabs: -1 };
+  if (vpnAddonsClicked) {
+    for (let i = 0; i < 48 && !vpnAddons.opened; i++) {
+      await sleep(250);
+      const r = await chromeEval(
+        `const res = { opened: false };
+         for (const t of gBrowser.tabs) {
+           let u = "";
+           try { u = t.linkedBrowser.currentURI.spec; } catch (e) {}
+           if (u.indexOf("about:addons") === 0) { res.opened = true; res.url = u; try { gBrowser.removeTab(t); } catch (e) {} }
+         }
+         return res;`
+      );
+      if (r.opened) Object.assign(vpnAddons, r);
+    }
+    await sleep(500);
+    vpnAddons.helperTabs = await chromeEval('let n = 0; for (const t of gBrowser.tabs) { try { const u = t.linkedBrowser.currentURI.spec; if (u.indexOf("/go.html") >= 0) n++; } catch (e) {} } return n;');
+  }
+  check(
+    'Start page Open Add-ons (VPN card) opens about:addons and leaves no helper tab behind',
+    vpnAddons.clicked === true && vpnAddons.opened === true && /^about:addons/.test(vpnAddons.url || '') && vpnAddons.helperTabs === 0,
+    JSON.stringify(vpnAddons)
+  );
+
   // 0.4.17: Manage bookmarks opens the Library window (about:bookmarks does not exist here).
   const manageClicked = await asyncEval('const b = document.getElementById("open-bookmarks"); if (!b) return false; b.click(); return true;');
   let manage = { clicked: manageClicked, opened: false, helperTabs: -1 };
@@ -1330,6 +1392,33 @@ try {
     );
     check('App menu has a visible Check for Updates item without opening Help, and its command opens updates', menuIdle.directVisible && menuIdle.directClicked && menuIdle.directLabel === 'Check for Updates\u2026', JSON.stringify(menuIdle));
     check('App menu has the Veilfinch update banner, hidden when no update is pending', menuIdle.banner === true && menuIdle.bannerHidden === true, `banner=${menuIdle.banner}, hidden=${menuIdle.bannerHidden}`);
+    const vpnMenuIdle = await chromeEval(
+      `const item = document.getElementById("menu_freeVpn");
+       PanelUI.show();
+       await new Promise((r) => setTimeout(r, 700));
+       const directItem = document.getElementById("veilfinch-app-menu-vpn");
+       const directLabel = directItem && directItem.getAttribute("label");
+       const rect = directItem && directItem.getBoundingClientRect();
+       const text = directItem && directItem.querySelector(".toolbarbutton-text");
+       const directVisible = !!(rect && rect.width && rect.height && getComputedStyle(directItem).visibility === "visible" && text && text.getBoundingClientRect().width && (text.getAttribute("value") || text.textContent) === directLabel);
+       let opened = "";
+       let openedApp = "";
+       const original = window.openTrustedLinkIn;
+       try {
+         window.openTrustedLinkIn = (u) => { opened = u; };
+         if (item) item.doCommand();
+         window.openTrustedLinkIn = (u) => { openedApp = u; };
+         if (directItem) directItem.doCommand();
+       } catch (e) {}
+       try { window.openTrustedLinkIn = original; } catch (e) {}
+       PanelUI.hide();
+       return { item: !!item, label: item && item.getAttribute("label"), direct: !!directItem, directLabel, directVisible, opened, openedApp };`
+    );
+    check(
+      'Help menu and application menu have "Free VPN (hide.me)" and it opens veilfinch.com/vpn.html',
+      vpnMenuIdle.item === true && vpnMenuIdle.label === 'Free VPN (hide.me)' && vpnMenuIdle.direct === true && vpnMenuIdle.directLabel === 'Free VPN (hide.me)' && vpnMenuIdle.directVisible === true && vpnMenuIdle.opened === 'https://veilfinch.com/vpn.html' && vpnMenuIdle.openedApp === 'https://veilfinch.com/vpn.html',
+      JSON.stringify(vpnMenuIdle)
+    );
 
     // Stage a downloaded update (9.9.9) in the stage folder for a moment: the menu
     // items and the app-menu banner must switch to "Restart to Update".
@@ -1415,7 +1504,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.18"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.19"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1455,7 +1544,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.18/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.19/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
       JSON.stringify(dlgInfo)
     );
 
@@ -1492,8 +1581,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.18/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.18/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.19/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.19/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -2400,7 +2489,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.18', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.19', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2452,7 +2541,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.18', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.19', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2621,7 +2710,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.18',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.19',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2727,7 +2816,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.18' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.19' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2747,7 +2836,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.18',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.19',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

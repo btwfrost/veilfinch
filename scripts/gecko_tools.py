@@ -509,7 +509,7 @@ def patch_omni(omni_path, brand_dir, overlay_dir=None, toolkit_omni=None):
             new = _replace_once(
                 data,
                 b'      <menuseparator id="aboutSeparator"/>',
-                b'      <menuitem id="menu_checkUpdates" label="Check for Updates\xe2\x80\xa6"/>\n      <menuseparator id="aboutSeparator"/>',
+                b'      <menuitem id="menu_checkUpdates" label="Check for Updates\xe2\x80\xa6"/>\n      <menuitem id="menu_freeVpn" label="Free VPN (hide.me)"/>\n      <menuseparator id="aboutSeparator"/>',
                 "browser.xhtml Help menu item",
             )
             new = _replace_once(
@@ -820,6 +820,8 @@ def brand_scan(engine_dir):
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-open.js"),
         ("chrome/browser/content/browser/veilfinch-open.js", b"about:preferences#"),
         ("chrome/browser/content/browser/veilfinch-open.js", b"showPlacesOrganizer"),
+        ("chrome/browser/content/browser/veilfinch-open.js", b"about:addons"),
+        ("chrome/browser/content/browser/browser.xhtml", b"menu_freeVpn"),
         ("chrome/browser/content/browser/browser.xhtml", b"veilfinch-private.js"),
         ("chrome/browser/content/browser/veilfinch-private.js", b"internal:privateBrowsingAllowed"),
     ):

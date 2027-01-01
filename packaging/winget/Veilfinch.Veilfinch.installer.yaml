@@ -1,5 +1,5 @@
 PackageIdentifier: Veilfinch.Veilfinch
-PackageVersion: 0.4.18
+PackageVersion: 0.4.19
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -7,7 +7,7 @@ NestedInstallerFiles:
     PortableCommandAlias: veilfinch
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.18/Veilfinch-Portable.zip
-    InstallerSha256: FE67F1360B9F25845DD6820F255B3C6BE401B7E83AE23B28CAE4A90E85002ABF
+    InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.19/Veilfinch-Portable.zip
+    InstallerSha256: 236B0C7852A5B881F30C18DA565932D05D1831A0038E95D748847481B9535FF7
 ManifestType: installer
 ManifestVersion: 1.10.0

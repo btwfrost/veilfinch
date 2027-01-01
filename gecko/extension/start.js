@@ -35,6 +35,11 @@
   var optQuick = document.getElementById('opt-quick');
   var optBookmarks = document.getElementById('opt-bookmarks');
   var optPrivacy = document.getElementById('opt-privacy');
+  var optVpn = document.getElementById('opt-vpn');
+  var vpnEl = document.getElementById('vpn');
+  var vpnSetupBtn = document.getElementById('vpn-setup-btn');
+  var vpnSetup = document.getElementById('vpn-setup');
+  var vpnAddons = document.getElementById('vpn-addons');
   var root = document.documentElement;
   var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -290,7 +295,7 @@
 
   function defaultConfig() {
     return {
-      sections: { perks: true, quick: true, bookmarks: true, privacy: true },
+      sections: { perks: true, quick: true, vpn: true, bookmarks: true, privacy: true },
       quickLinks: DEFAULT_QUICK_LINKS.map(function (link) {
         return { title: link.title, url: link.url };
       }),
@@ -320,6 +325,7 @@
     var sections = raw.sections && typeof raw.sections === 'object' ? raw.sections : {};
     base.sections.perks = sections.perks !== false;
     base.sections.quick = sections.quick !== false;
+    base.sections.vpn = sections.vpn !== false;
     base.sections.bookmarks = sections.bookmarks !== false;
     base.sections.privacy = sections.privacy !== false;
     if (Array.isArray(raw.quickLinks)) {
@@ -387,8 +393,10 @@
   function applyConfig() {
     if (perksEl) perksEl.hidden = !config.sections.perks;
     if (privacyEl) privacyEl.hidden = !config.sections.privacy;
+    if (vpnEl) vpnEl.hidden = !config.sections.vpn;
     if (optPerks) optPerks.checked = config.sections.perks;
     if (optQuick) optQuick.checked = config.sections.quick;
+    if (optVpn) optVpn.checked = config.sections.vpn;
     if (optBookmarks) optBookmarks.checked = config.sections.bookmarks;
     if (optPrivacy) optPrivacy.checked = config.sections.privacy;
     var section = document.querySelector('.bookmarks-section');
@@ -471,14 +479,29 @@
   function onSectionToggle() {
     config.sections.perks = !!(optPerks && optPerks.checked);
     config.sections.quick = !!(optQuick && optQuick.checked);
+    config.sections.vpn = !!(optVpn && optVpn.checked);
     config.sections.bookmarks = !!(optBookmarks && optBookmarks.checked);
     config.sections.privacy = !!(optPrivacy && optPrivacy.checked);
     saveConfig();
     applyConfig();
   }
-  [optPerks, optQuick, optBookmarks, optPrivacy].forEach(function (box) {
+  [optPerks, optQuick, optVpn, optBookmarks, optPrivacy].forEach(function (box) {
     if (box) box.addEventListener('change', onSectionToggle);
   });
+
+  /* ---------- Optional free VPN card (0.4.19) ---------- */
+  if (vpnSetupBtn && vpnSetup) {
+    vpnSetupBtn.addEventListener('click', function () {
+      var open = vpnSetup.hidden;
+      vpnSetup.hidden = !open;
+      vpnSetupBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  if (vpnAddons) {
+    vpnAddons.addEventListener('click', function () {
+      openStartHelper('addons', 'Open the menu (≡) > Add-ons and themes (Ctrl+Shift+A).');
+    });
+  }
 
   if (customizeAdd) {
     customizeAdd.addEventListener('submit', function (event) {
@@ -748,7 +771,10 @@
   /* ---------- Keyboard shortcuts ---------- */
   document.addEventListener('keydown', function (event) {
     var active = document.activeElement;
-    if (event.key === 'Escape' && customizePanel && !customizePanel.hidden) {
+    if (event.key === 'Escape' && vpnSetup && !vpnSetup.hidden) {
+      vpnSetup.hidden = true;
+      if (vpnSetupBtn) vpnSetupBtn.setAttribute('aria-expanded', 'false');
+    } else if (event.key === 'Escape' && customizePanel && !customizePanel.hidden) {
       setCustomizeOpen(false);
     } else if (event.key === '/' && active !== searchInput) {
       event.preventDefault();

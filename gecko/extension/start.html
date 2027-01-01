@@ -113,6 +113,7 @@
         <div class="customize-sections" role="group" aria-label="Sections">
           <label><input id="opt-perks" type="checkbox" checked /> “What you get” badges</label>
           <label><input id="opt-quick" type="checkbox" checked /> Quick links</label>
+          <label><input id="opt-vpn" type="checkbox" checked /> Free VPN card</label>
           <label><input id="opt-bookmarks" type="checkbox" checked /> Bookmarks</label>
           <label><input id="opt-privacy" type="checkbox" checked /> Privacy note</label>
         </div>
@@ -159,6 +160,54 @@
         </a>
       </nav>
 
+      <section class="vpn-card" id="vpn" aria-labelledby="vpn-title">
+        <div class="vpn-head">
+          <div>
+            <h2 id="vpn-title">Optional free VPN</h2>
+            <p>Hide your IP address for browser traffic with the free hide.me add-on. No account needed.</p>
+          </div>
+          <span class="vpn-tag">hide.me</span>
+        </div>
+        <div class="vpn-actions">
+          <a
+            id="vpn-install"
+            class="vpn-btn vpn-btn--primary"
+            href="https://addons.mozilla.org/en-US/firefox/addon/hide-me-vpn-free-proxy/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Get the add-on</a
+          >
+          <button id="vpn-setup-btn" class="vpn-btn" type="button" aria-expanded="false" aria-controls="vpn-setup">
+            Setup steps
+          </button>
+          <button id="vpn-addons" class="text-btn" type="button">Open Add-ons</button>
+        </div>
+        <div id="vpn-setup" class="vpn-setup" hidden>
+          <ol class="vpn-steps">
+            <li>
+              Click <b>Get the add-on</b> and add hide.me to Veilfinch. In a Private window, tick
+              <b>Allow this extension to run in Private Windows</b> when Firefox asks.
+            </li>
+            <li>Click the hide.me button in the toolbar, pick a free location and click <b>Connect</b>.</li>
+            <li>
+              Already installed? Open <b>Add-ons and themes</b> (Ctrl+Shift+A), open hide.me, then set
+              <b>Run in Private Windows</b> to <b>Allow</b>. The <b>Open Add-ons</b> button does this for you.
+            </li>
+            <li>
+              Open the hide.me add-on settings and turn on <b>WebRTC protection</b>. It is off by default.
+            </li>
+          </ol>
+          <p class="vpn-note">
+            Free plan: no data cap, slower speeds, one connection at a time and a few locations (hide.me's
+            Firefox add-on page lists Canada, Germany and the Netherlands). It does not cover other apps and
+            is not made for streaming. hide.me is a separate company with its own terms and privacy policy;
+            Veilfinch does not run its servers. If you buy a paid hide.me plan through a partner link,
+            Veilfinch may earn a commission at no extra cost to you (current links are ordinary links).
+            <a href="https://veilfinch.com/vpn.html" target="_blank" rel="noopener noreferrer">Full setup guide</a>.
+          </p>
+        </div>
+      </section>
+
       <section class="bookmarks-section" aria-labelledby="bookmarks-title">
         <div class="section-head">
           <h2 id="bookmarks-title">Bookmarks</h2>
@@ -180,7 +229,7 @@
     </main>
 
     <footer>
-      <span>Veilfinch 0.4.18</span>
+      <span>Veilfinch 0.4.19</span>
       <span>This page runs locally. Nothing is sent anywhere unless you search or open a link.</span>
     </footer>
 

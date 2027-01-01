@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veilfinch — Free VPN with hide.me</title>
+    <meta name="description" content="How to use the optional free hide.me VPN add-on with Veilfinch: install, allow it in Private windows, connect, check WebRTC leaks, and what the free plan includes." />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="canonical" href="https://veilfinch.com/vpn.html" />
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4efe3; color: #14201a; font: 17px/1.65 Georgia, 'Times New Roman', serif; }
+      .wrap { max-width: 800px; margin: 0 auto; padding: 40px 22px 72px; }
+      header { border-bottom: 2px solid #14201a; padding-bottom: 18px; margin-bottom: 26px; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 22px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.02em; color: #14201a; text-decoration: none; }
+      .brand img { width: 30px; height: 30px; }
+      h1 { font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; margin: 22px 0 8px; }
+      h2 { font: 700 21px/1.25 ui-sans-serif, system-ui, sans-serif; margin: 34px 0 8px; }
+      p, li { color: #2a362f; }
+      .meta { font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      .notice { background: #fff8dd; border: 1px solid #c9a227; border-radius: 10px; padding: 14px 16px; margin: 22px 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
+      a { color: #0d5c3f; }
+      nav.links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font: 600 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+      footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid #c9c1ad; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      code { font: 14px ui-monospace, Consolas, monospace; background: #e9e2d0; padding: 1px 5px; border-radius: 4px; }
+      ul, ol { padding-left: 22px; }
+      li { margin-bottom: 6px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
+        <h1>Free VPN with hide.me</h1>
+        <p class="meta">Optional Firefox add-on for Veilfinch · Updated 1 January 2027</p>
+        <nav class="links">
+          <a href="/">Home</a>
+          <a href="/changelog.html">Changelog</a>
+          <a href="/legal/privacy.html">Privacy Policy</a>
+          <a href="/legal/terms.html">Terms of Use</a>
+          <a href="https://github.com/btwfrost/veilfinch">Source code</a>
+        </nav>
+      </header>
+
+      <div class="notice">
+        <b>Optional and separate.</b> Veilfinch does not include a VPN, does not run VPN servers
+        and does not install this add-on for you. The hide.me add-on is made by hide.me and runs
+        under hide.me's own terms and privacy policy. It protects Veilfinch traffic only, not
+        other apps on your PC. Veilfinch itself still includes no VPN or relay.
+      </div>
+
+      <h2>What the free hide.me add-on gives you</h2>
+      <ul>
+        <li><b>Free plan with no data cap.</b> hide.me says the free plan is free forever, with no
+          account needed for the browser proxy and no data limit.</li>
+        <li><b>Locations.</b> hide.me's free plan page lists 8 server locations. hide.me's Firefox
+          add-on page names Canada, Germany and the Netherlands for the free proxy. Paid plans add
+          90+ locations and faster servers.</li>
+        <li><b>One connection at a time, slower speeds.</b> hide.me limits the speed of free
+          users and allows one device at a time on the free plan.</li>
+        <li><b>Browser traffic only.</b> Games, mail apps, downloads outside Veilfinch and other
+          programs keep your normal connection.</li>
+        <li><b>WebRTC leak protection is included but off by default.</b> Turn it on in the
+          add-on settings.</li>
+        <li><b>Not made for streaming.</b> hide.me says its Firefox add-on is not for streaming;
+          streaming-optimised servers are Premium only.</li>
+      </ul>
+
+      <h2>Set it up in Veilfinch</h2>
+      <ol>
+        <li><b>Install the add-on.</b> Open
+          <a href="https://addons.mozilla.org/en-US/firefox/addon/hide-me-vpn-free-proxy/" target="_blank" rel="noopener noreferrer">hide.me VPN Free Proxy on Firefox Add-ons</a>
+          and click <b>Add to Firefox</b>. If you install from a Private window, tick
+          <b>Allow this extension to run in Private Windows</b> in the prompt.</li>
+        <li><b>Allow it in Private windows (if you did not tick it).</b> Open
+          <b>Add-ons and themes</b> (<code>Ctrl+Shift+A</code>) &gt; hide.me &gt;
+          <b>Run in Private Windows</b> &gt; <b>Allow</b>. On the Veilfinch start page, the
+          <b>Open Add-ons</b> button in the free VPN card opens the same page.</li>
+        <li><b>Connect.</b> Click the hide.me button in the toolbar (look in the extensions
+          puzzle-piece menu if you do not see it), pick a location and click <b>Connect</b>.</li>
+        <li><b>Turn on WebRTC protection.</b> Open the add-on settings and enable its WebRTC
+          protection. Then open a site that shows your IP address to confirm that the page shows
+          the hide.me location, not your home IP address.</li>
+      </ol>
+      <p>
+        The Veilfinch start page has an <b>Optional free VPN</b> card with the install link and
+        the same steps. The <b>Free VPN (hide.me)</b> item in the Help menu and in the application
+        menu opens this guide. Veilfinch does not change your DNS or proxy settings when you
+        install the add-on; the add-on sets the browser proxy while it is connected.
+      </p>
+
+      <h2>What it does not do</h2>
+      <ul>
+        <li>It does not hide your IP address while the add-on is off or disconnected.</li>
+        <li>It does not protect apps, games or downloads outside Veilfinch.</li>
+        <li>It does not make you anonymous or protect you from every tracker or sign-in, and it
+          is not a replacement for a full-device VPN for high-risk work.</li>
+        <li>It does not guarantee streaming, speed or access to every site or service.</li>
+        <li>Veilfinch has not tested the add-on for speed, leaks or availability in this build.
+          Check it on your own connection before relying on it.</li>
+      </ul>
+
+      <h2>Privacy and how Veilfinch makes money</h2>
+      <p>
+        Veilfinch does not receive your hide.me account details or your browsing data, and keeps
+        no VPN logs because it has no VPN servers. While the add-on is connected, hide.me and its
+        servers carry your browser traffic under
+        <a href="https://hide.me/en/privacy" target="_blank" rel="noopener noreferrer">hide.me's privacy policy</a>.
+        Read that policy before you use the service with sensitive accounts.
+      </p>
+      <p>
+        Veilfinch is free and carries no ads. If you buy a paid hide.me plan through a partner
+        link, Veilfinch may earn a commission at no extra cost to you. A partner link is marked
+        where it appears; links on this page today are ordinary links and earn nothing. hide.me
+        also has its own <a href="https://hide.me/en/affiliates" target="_blank" rel="noopener noreferrer">affiliate program</a>
+        for site owners.
+      </p>
+
+      <h2>Links</h2>
+      <ul>
+        <li><a href="https://addons.mozilla.org/en-US/firefox/addon/hide-me-vpn-free-proxy/" target="_blank" rel="noopener noreferrer">hide.me VPN Free Proxy on Firefox Add-ons</a></li>
+        <li><a href="https://hide.me/en/free-vpn" target="_blank" rel="noopener noreferrer">hide.me free VPN page</a></li>
+        <li><a href="https://hide.me/en/software/firefox-vpn" target="_blank" rel="noopener noreferrer">hide.me Firefox add-on page</a></li>
+        <li><a href="https://hide.me/en/pricing" target="_blank" rel="noopener noreferrer">hide.me pricing (free and Premium)</a></li>
+        <li><a href="https://hide.me/en/privacy" target="_blank" rel="noopener noreferrer">hide.me privacy policy</a></li>
+      </ul>
+
+      <footer>
+        Veilfinch 0.4.19 prototype · 1 January 2027 · hide.me is a separate service and is not
+        affiliated with Veilfinch. Engine: official Firefox ESR 153.9.0 build, MPL-2.0.
+        Veilfinch code: MIT.
+      </footer>
+    </div>
+  </body>
+</html>

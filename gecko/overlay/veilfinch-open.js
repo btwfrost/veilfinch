@@ -7,6 +7,8 @@
 // tab and opens the real page or window instead:
 //   settings-<pane>  about:preferences#<pane> in a normal tab of the same window
 //   bookmarks        the Library window (Manage bookmarks / All Bookmarks)
+//   addons           about:addons (for example, to allow the optional hide.me
+//                    VPN add-on in Private windows)
 //
 // Only the bundled start page extension's own go.html is accepted: moz-extension
 // pages cannot be loaded by websites, and the target is checked against a short
@@ -15,7 +17,7 @@
 (function () {
   "use strict";
 
-  const HELPER = /^moz-extension:\/\/[^/]+\/go\.html#open=(settings-(general|home|search|privacy|sync)|bookmarks)$/;
+  const HELPER = /^moz-extension:\/\/[^/]+\/go\.html#open=(settings-(general|home|search|privacy|sync)|bookmarks|addons)$/;
   let started = false;
 
   function targetFor(uri) {
@@ -55,6 +57,25 @@
           gb.removeTab(tab);
         }
       } catch (e) {}
+      return;
+    }
+
+    // 0.4.19: Open Add-ons, for example to set Run in Private Windows > Allow for
+    // the optional hide.me VPN add-on. Close the helper tab only when the real page opens.
+    if (target === "addons") {
+      let addonsTab = null;
+      try {
+        addonsTab = gb.addTab("about:addons", {
+          triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+        });
+      } catch (e) {
+        addonsTab = null;
+      }
+      if (addonsTab) {
+        try {
+          gb.removeTab(tab);
+        } catch (e) {}
+      }
       return;
     }
 

@@ -199,6 +199,18 @@ try {
     (await faqButtons.nth(0).getAttribute('aria-expanded')) === 'false' &&
       (await faqButtons.nth(2).getAttribute('aria-expanded')) === 'true',
   );
+  const vpnFaq = faq.locator('.faq-item').filter({ hasText: 'Does Veilfinch include a VPN?' });
+  const vpnFaqBtn = vpnFaq.locator('h3 > button');
+  if (await vpnFaqBtn.count()) {
+    await vpnFaqBtn.first().click();
+    await sleep(150);
+  }
+  const vpnFaqText = (await faq.locator('.faq-item.is-open .faq-answer').innerText().catch(() => ''));
+  check(
+    'FAQ explains the optional hide.me add-on (free plan, Private windows, WebRTC, privacy and commission disclosure)',
+    (await vpnFaqBtn.count()) > 0 && /hide\.me/.test(vpnFaqText) && /Run in Private Windows/.test(vpnFaqText) && /WebRTC/.test(vpnFaqText) && /browser traffic only/i.test(vpnFaqText) && /vpn\.html/.test(vpnFaqText) && /commission/.test(vpnFaqText) && /ordinary links/.test(vpnFaqText),
+    vpnFaqText.slice(0, 180)
+  );
 
   // Download links: the installer, portable ZIP and update ZIP are GitHub Release assets
   // (fixed asset names); the brand kit is served by this site.
@@ -255,6 +267,8 @@ try {
   check('Page copy reports the small benchmark and does not claim a speed win', /benchmark against Firefox/i.test(bodyText) && /do not claim it is faster/i.test(bodyText), '');
   check('Comparison footer asks for wider speed and DRM service tests, not missing DRM', /wider speed and DRM service tests/i.test(bodyText) && !/DRM streaming and a public security audit/i.test(bodyText), '');
   check('No paid plan, Plus price or billing copy on the page', !/Finch Plus|Planned launch price|\$2\.99|\$24\b|billed monthly|per month|\/month|why charge monthly/i.test(bodyText), '');
+  const privacyText = await page.locator('#privacy').innerText();
+  check('Privacy section names the optional hide.me VPN add-on and keeps the no-built-in-VPN limit', /hide\.me/i.test(privacyText) && /Veilfinch itself includes no VPN/i.test(privacyText), '');
   const termsLink = await page.locator('a[href="/legal/terms.html"]').count();
   const privacyLink = await page.locator('a[href="/legal/privacy.html"]').count();
   check('Footer links to Terms and Privacy pages', termsLink >= 1 && privacyLink >= 1, `terms=${termsLink}, privacy=${privacyLink}`);
@@ -269,8 +283,8 @@ try {
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.18, 0.4.17, 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.18/.test(clHtml) && /0\.4\.17/.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.19, 0.4.18, 0.4.17, 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.19/.test(clHtml) && /0\.4\.18/.test(clHtml) && /0\.4\.17/.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave, dateRe] of [
@@ -285,7 +299,19 @@ try {
       /HTTPS-Only/i.test(html) && /TLS/i.test(html) && /DNS-over-HTTPS/i.test(html) && /(BitLocker|device encryption)/i.test(html) && /(not encrypt|does not encrypt)/i.test(html) && /SHA-256/.test(html) && /unsigned/i.test(html) && !/0\.3 build|version 0\.3|librewolf\.cfg/i.test(html),
       ''
     );
+    check(
+      `Legal page names the optional hide.me add-on, keeps the no-built-in-VPN statement and describes partner links: ${path}`,
+      /hide\.me/.test(html) && /(?:itself\s+)?includes no\s+VPN|no VPN or relay/i.test(html) && /partner\s+link/i.test(html) && /ordinary\s+links/i.test(html),
+      ''
+    );
   }
+  const vpnRes = await context.request.get(`${BASE}/vpn.html`);
+  const vpnHtml = vpnRes.ok() ? await vpnRes.text() : '';
+  check(
+    'VPN guide page loads: /vpn.html (hide.me install link, Private windows, WebRTC, free limits, partner disclosure)',
+    vpnRes.ok() && /Free VPN with hide\.me/i.test(vpnHtml) && /addons\.mozilla\.org\/en-US\/firefox\/addon\/hide-me-vpn-free-proxy/.test(vpnHtml) && /Run in Private Windows/.test(vpnHtml) && /WebRTC protection/.test(vpnHtml) && /no data cap/i.test(vpnHtml) && /not made for streaming/i.test(vpnHtml) && /not tested/i.test(vpnHtml) && /earn a commission/.test(vpnHtml) && /ordinary links/.test(vpnHtml) && /Veilfinch 0\.4\.19/.test(vpnHtml),
+    `HTTP ${vpnRes.status()}`
+  );
   const feedRes = await context.request.get(`${BASE}/updates/stable.json`);
   let feed = null;
   try {
@@ -294,8 +320,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.18',
-    feedRes.ok() && feed && feed.version === '0.4.18' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.19',
+    feedRes.ok() && feed && feed.version === '0.4.19' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -306,15 +332,15 @@ try {
     wingetInstaller = readFileSync(join(repoRoot, 'packaging', 'winget', 'Veilfinch.Veilfinch.installer.yaml'), 'utf8');
   } catch {}
   const bucketPortable = bucket && bucket.architecture && bucket.architecture['64bit'];
-  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.18\/Veilfinch-Portable\.zip$/;
+  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.19\/Veilfinch-Portable\.zip$/;
   const autoUrl = bucket && bucket.autoupdate && bucket.autoupdate.architecture && bucket.autoupdate.architecture['64bit'];
   const wingetHash = (/InstallerSha256:\s*([0-9A-F]{64})/.exec(wingetInstaller) || [])[1];
   check(
-    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.18 with matching hashes',
-    Boolean(bucket) && bucket.version === '0.4.18' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
+    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.19 with matching hashes',
+    Boolean(bucket) && bucket.version === '0.4.19' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
       Boolean(autoUrl) && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v\$version\/Veilfinch-Portable\.zip$/.test(autoUrl.url || '') &&
       /^[0-9a-f]{64}$/.test((bucketPortable && bucketPortable.hash) || '') &&
-      wingetInstaller.includes('PackageVersion: 0.4.18') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.18/Veilfinch-Portable.zip') &&
+      wingetInstaller.includes('PackageVersion: 0.4.19') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.19/Veilfinch-Portable.zip') &&
       wingetHash === String(bucketPortable.hash || '').toUpperCase(),
     bucket ? `bucket ${bucket.version} ${bucketPortable && bucketPortable.url}, winget sha ${String(wingetHash || '').slice(0, 12) || 'missing'}…` : 'metadata unreadable',
   );

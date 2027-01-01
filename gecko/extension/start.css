@@ -475,6 +475,114 @@ body.private .privacy-line {
   background: var(--accent-soft);
 }
 
+/* ---------- Optional free VPN card (0.4.19) ---------- */
+.vpn-card {
+  margin: 0 auto 28px;
+  max-width: 660px;
+  padding: 15px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.vpn-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vpn-head h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.vpn-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.vpn-tag {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.vpn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.vpn-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.vpn-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vpn-btn--primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.vpn-btn--primary:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+
+.vpn-setup {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.vpn-steps {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.vpn-steps li {
+  margin-bottom: 5px;
+}
+
+.vpn-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.vpn-note a {
+  color: var(--accent);
+}
+
 /* ---------- Footer ---------- */
 footer {
   display: flex;

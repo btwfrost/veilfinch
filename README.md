@@ -19,14 +19,14 @@ local start page, an automated engine security update check and a static website
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.18) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.19) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `96b7f70815723802ecbc2e381e1320ff7d642d06388c2690205079fd33663075` |
-| `Veilfinch-Portable.zip` | `fe67f1360b9f25845dd6820f255b3c6be401b7e83ae23b28cae4a90e85002abf` |
-| `Veilfinch-Update.zip` | `ad1d2742afd0ce519ed8588ff00d1930fc3ac599a7f88052230801c49c43c7cf` |
+| `Veilfinch-Setup.exe` | `c9e25dcbf360d340fc2f189ac5439c556023fac1b2f8466436fbd42746997b1d` |
+| `Veilfinch-Portable.zip` | `236b0c7852a5b881f30c18da565932d05d1831a0038e95d748847481b9535ff7` |
+| `Veilfinch-Update.zip` | `cbd95b21eff1764cd90d1f3e18d183d015ab21370b83805ff68a2d8354862085` |
 
 ## Upgrade notes (read first)
 
@@ -86,6 +86,36 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.19
+
+- **Optional free VPN (hide.me), not bundled.** The start page has a new
+  **Optional free VPN** card for the free hide.me Firefox add-on. It links to the
+  add-on on addons.mozilla.org, has a **Setup steps** panel (install, allow in
+  Private windows, connect, turn on WebRTC protection, which is off by default),
+  an **Open Add-ons** button that opens `about:addons` through the existing
+  `veilfinch-open.js` helper, and a **Free VPN card** switch in Customize. A
+  **Free VPN (hide.me)** item in the Help menu and at the top level of the
+  application menu opens the guide at <https://veilfinch.com/vpn.html>. Veilfinch
+  does not install the add-on, does not bundle a VPN, does not run VPN servers
+  and does not change proxy or DNS prefs. The signed engine files are untouched.
+- **What the free add-on does.** hide.me says the free plan has no data cap, no
+  account for the browser proxy, 8 server locations (its Firefox add-on page
+  names Canada, Germany and the Netherlands for the free proxy), slower speeds,
+  one connection at a time, browser-only traffic and no streaming. hide.me is a
+  separate company under its own terms and privacy policy.
+- **Disclosure and legal copy.** Terms of Use, Privacy Policy, README and
+  veilfinch.com now say Veilfinch itself includes no VPN, describe the optional
+  third-party add-on, explain that it works in Private windows only after you
+  set **Run in Private Windows > Allow**, and say Veilfinch may earn a
+  commission on a paid hide.me plan only through a marked partner link (current
+  links are ordinary links and earn nothing).
+- **Checks:** `scripts/verify-gecko.mjs` checks the start-page card, the
+  Customize switch, the Help and application menu items, the Add-ons helper,
+  the Private-window hide/show behaviour and the existing add-on, updater and
+  Widevine checks; `scripts/verify-site.mjs` checks the new `/vpn.html` guide
+  and the updated copy. The hide.me add-on itself was not installed or tested
+  here for connection, speed, locations or WebRTC leaks.
 
 ## What is new in 0.4.18
 
@@ -162,7 +192,7 @@ these SHA-256 checksums:
   signature files and Widevine, not a paid account.
 - **Docs and site updated.** Terms of Use and Privacy Policy now cover security
   and encryption: HTTPS-Only, TLS, Quad9 DNS-over-HTTPS, SHA-256 update checks,
-  no VPN, local profile not encrypted by Veilfinch, unsigned build and add-ons,
+  no built-in VPN (an optional hide.me add-on is linked, not bundled), local profile not encrypted by Veilfinch, unsigned build and add-ons,
   and BitLocker/device encryption advice. Both pages use the current copy, the
   Firefox ESR 153 user agent, `veilfinch.cfg` and an Effective date of
   1 January 2027. veilfinch.com no longer says 0.3 or that paid streaming was
@@ -1379,7 +1409,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.18.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.19.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover
@@ -1531,7 +1561,7 @@ Ctrl+Shift+Delete.
   bookmarks file were not tested; cookies and open tabs are never imported by
   the wizard.
 - Chrome extensions do not run (Firefox engine).
-- No VPN/relay; your IP is visible to sites. No Veilfinch account or sync.
+- No built-in VPN/relay; your IP is visible to sites unless you install and turn on the optional hide.me add-on (linked, not bundled). No Veilfinch account or sync.
 - No Safe Browsing lookups (LibreWolf base): phishing warnings are off.
 - Internal engine names stay upstream on purpose: `librewolf.cfg`, `librewolf.*`
   preferences, the `about:librewolf` protocol name and LibreWolf/Firefox credits

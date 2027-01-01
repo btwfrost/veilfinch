@@ -356,14 +356,14 @@ const COMPARE_ROWS: CompareRow[] = [
   },
   {
     label: 'How it makes money',
-    veilfinch: { kind: 'text', text: 'Free prototype, no ads' },
+    veilfinch: { kind: 'text', text: 'Free prototype; no ads; partner links may earn a fee' },
     chrome: { kind: 'text', text: 'Advertising' },
     firefox: { kind: 'text', text: 'Search partnerships' },
     brave: { kind: 'text', text: 'Search ads and paid extras' },
   },
   {
     label: 'Price for extra privacy services',
-    veilfinch: { kind: 'text', text: 'None sold yet' },
+    veilfinch: { kind: 'text', text: 'No paid plan; optional hide.me add-on' },
     chrome: { kind: 'text', text: 'Add-ons cost extra' },
     firefox: { kind: 'text', text: 'VPN add-on costs extra' },
     brave: { kind: 'text', text: 'VPN: $8.34–$9.99/mo' },
@@ -541,7 +541,7 @@ const PRIVACY_CARDS = [
     number: '03',
     icon: Eraser,
     title: 'Private leaves nothing',
-    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Other add-ons run in Private windows only when you allow them: tick "Allow this extension to run in private windows" at install, or open Add-ons and themes > the add-on > Run in Private Windows > Allow.',
+    body: 'Private windows keep no history, no search or form history, no cookies and no site data. Search suggestions are off there, and uBlock Origin and the Veilfinch start page still protect you. Other add-ons run in Private windows only when you allow them: tick "Allow this extension to run in private windows" at install, or open Add-ons and themes > the add-on > Run in Private Windows > Allow. The optional hide.me VPN add-on works there too once you allow it.',
   },
   {
     number: '04',
@@ -555,7 +555,7 @@ const LIMITS = [
   {
     icon: Globe,
     title: 'Your IP address',
-    body: 'Every site can see it unless you hide it with a relay or VPN.',
+    body: 'Every site can see it unless you hide it with a relay or VPN. Veilfinch itself includes no VPN. The optional free hide.me Firefox add-on, linked from the start page, Help menu and application menu, can hide your IP address for browser traffic only.',
   },
   {
     icon: Wifi,
@@ -614,6 +614,8 @@ export function PrivacyPromise() {
           <p className="section-lead">
             Most free browsers have to make money some other way. Veilfinch has no ads, no
             analytics and no data business. There is no paid plan for now; the prototype is free.
+            Optional partner links to the hide.me VPN add-on may earn a commission, and the
+            guides say so; current links are ordinary links.
           </p>
         </Reveal>
 
@@ -662,7 +664,7 @@ export function PrivacyPromise() {
           </ul>
           <p className="limits-foot">
             <b>Before version 1.0:</b> code signing, deeper engine work of our own, wider speed
-            and DRM service tests and an independent security audit. The 0.4.18 prototype runs on the
+            and DRM service tests and an independent security audit. The 0.4.19 prototype runs on the
             Firefox ESR 153 engine (official Mozilla build), carries Veilfinch branding throughout and has had
             no audit yet.
           </p>
@@ -679,11 +681,11 @@ export function PrivacyPromise() {
 const FAQS = [
   {
     q: 'Can I use Veilfinch today?',
-    a: 'Yes. Download the 0.4.18 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
+    a: 'Yes. Download the 0.4.19 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
   },
   {
     q: 'What is the difference between normal and Private windows?',
-    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons run there only when you allow them (tick "Allow this extension to run in private windows" at install, or set Run in Private Windows > Allow in Add-ons and themes). Saved passwords and bookmarks stored on this PC are still available when you ask for them. In Private windows the bookmarks toolbar, start-page bookmark cards and bookmark suggestions are hidden, so personal bookmarks do not show automatically there.',
+    a: 'Normal windows work like an everyday browser: history, cookies, site logins, search and form history, saved passwords, bookmarks and the disk cache are kept on your PC between restarts. Private windows (Ctrl+Shift+P) keep no history, no search or form history and no cookies, and search suggestions are off there so nothing you type is sent as you type. uBlock Origin and the Veilfinch start page still run in Private windows; other add-ons run there only when you allow them (tick "Allow this extension to run in private windows" at install, or set Run in Private Windows > Allow in Add-ons and themes). This also applies to the optional hide.me VPN add-on if you use it. Saved passwords and bookmarks stored on this PC are still available when you ask for them. In Private windows the bookmarks toolbar, start-page bookmark cards and bookmark suggestions are hidden, so personal bookmarks do not show automatically there.',
   },
   {
     q: 'Can I import my bookmarks and history from Chrome, Edge or Firefox?',
@@ -703,7 +705,11 @@ const FAQS = [
   },
   {
     q: 'Does private browsing hide my IP address?',
-    a: 'No. Sites still see your IP address unless you use a VPN or relay. Veilfinch includes no VPN or relay, so Private windows hide your local history but not your IP address.',
+    a: 'No. Sites still see your IP address unless you use a VPN or relay. Veilfinch itself includes no VPN or relay, so Private windows hide your local history but not your IP address. The optional free hide.me add-on can hide your IP for browser traffic only, in normal and Private windows, once you install it and allow it in Private windows. Full steps are at veilfinch.com/vpn.html.',
+  },
+  {
+    q: 'Does Veilfinch include a VPN?',
+    a: 'Not built in. Veilfinch itself includes no VPN or relay. You can add the free hide.me Firefox add-on from the Optional free VPN card on the start page, or from the Free VPN (hide.me) item in the Help menu and the application menu. hide.me says its free plan has no data cap and a few locations (its Firefox add-on page names Canada, Germany and the Netherlands), with slower speeds, one connection at a time, and no streaming. It covers browser traffic only. In Private windows set Run in Private Windows > Allow, and turn on WebRTC protection in the add-on settings because it is off by default. The add-on is a separate service under hide.me terms and privacy policy; Veilfinch does not run its servers and does not install the add-on for you. Veilfinch may earn a commission if you buy a paid hide.me plan through a marked partner link; current links are ordinary links. Full steps are at veilfinch.com/vpn.html.',
   },
   {
     q: 'What data does Veilfinch keep?',
