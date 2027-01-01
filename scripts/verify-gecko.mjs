@@ -790,7 +790,7 @@ try {
   const signedInfo = existsSync(join(STAGE, 'engine', 'firefox.exe')) ? psFileInfo(join(STAGE, 'engine', 'firefox.exe')) : '';
   check(
     'Task Manager branding: engine copy veilfinch-engine.exe reports Veilfinch (description, product, version, internal name); signed firefox.exe stays Mozilla Firefox for VMP',
-    /^Veilfinch\|Veilfinch\|0\.4\.17/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
+    /^Veilfinch\|Veilfinch\|0\.4\.18/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
     `branded=${brandedInfo}, signed=${signedInfo}`
   );
   const iconHash = (file) => {
@@ -833,12 +833,19 @@ try {
   check('New-tab preloading is off (no LibreWolf page flash)', newTab.preload === false, `browser.newtab.preload=${newTab.preload}`);
   check('Homepage in user.js is written by the launcher and points at the start page', userJs.includes(`user_pref("browser.startup.homepage", "${prime.homePage}");`), '');
   check('userChrome theme copied into profile', existsSync(join(profileDir, 'chrome', 'userChrome.css')), '');
+  const userChromeCssPath = join(ROOT, 'gecko', 'overlay', 'userChrome.css');
+  const userChromeCss = existsSync(userChromeCssPath) ? readFileSync(userChromeCssPath, 'utf8') : '';
+  check(
+    'Private windows hide the personal bookmarks toolbar (normal windows keep it on the start page and new tabs)',
+    /:root\[privatebrowsingmode="temporary"\] #PersonalToolbar,[\s\S]{0,220}display:\s*none\s*!important/.test(userChromeCss),
+    ''
+  );
   const startHtmlPath = join(ROOT, 'gecko', 'extension', 'start.html');
   const startHtml = existsSync(startHtmlPath) ? readFileSync(startHtmlPath, 'utf8') : '';
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.17/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.18/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1408,7 +1415,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.17"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.18"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1448,7 +1455,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.17/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.18/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
       JSON.stringify(dlgInfo)
     );
 
@@ -1485,8 +1492,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.17/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.17/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.18/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.18/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -1688,6 +1695,7 @@ try {
     ['media.hardware-video-decoding.enabled', 'true', 'defaultPref'],
     ['media.memory_cache_max_size', '262144'],
     ['browser.newtab.preload', 'false'],
+    ['browser.toolbars.bookmarks.visibility', '"newtab"', 'defaultPref'],
     ['xpinstall.signatures.required', 'false'],
     ['privacy.resistFingerprinting', 'false'],
     ['librewolf.webgl.prompt', 'false', 'defaultPref'],
@@ -2174,12 +2182,32 @@ try {
   let privatePageCss = null;
   let normalGpc = null;
   let privateGpc = null;
+  let normalStartChrome = null;
+  let normalStartBookmarks = null;
+  let privateBookmarksChrome = null;
+  let privateStartBookmarks = null;
+  let privateSuggestPrefs = null;
   try {
     // Sec-GPC in a normal window: Firefox 162 sends no Sec-GPC header there.
     try {
       await goto(`${BASE}/gpc`, 700);
       normalGpc = String(await asyncEval('return document.body ? document.body.innerText : "";')).trim();
     } catch { normalGpc = null; }
+    // 0.4.18: the normal start page keeps the bookmarks toolbar and bookmark cards.
+    // WebDriver sets browser.toolbars.bookmarks.visibility=never for automation;
+    // clear that test override so the shipped default (newtab) applies here.
+    try {
+      await chromeEval('Services.prefs.clearUserPref("browser.toolbars.bookmarks.visibility"); return true;');
+      await goto(`${BASE}/`, 500);
+      await goto(prime.homePage, 1400);
+      await sleep(600);
+      normalStartChrome = await chromeEval(
+        `const tb = document.getElementById("PersonalToolbar"); const cs = tb ? getComputedStyle(tb) : null; const r = tb ? tb.getBoundingClientRect() : null; return { display: cs ? cs.display : null, collapsed: tb ? tb.collapsed : null, height: r ? r.height : 0 };`
+      );
+      normalStartBookmarks = await asyncEval(
+        `const sec = document.querySelector(".bookmarks-section"); const cards = sec ? sec.querySelectorAll(".bm") : []; return { sectionHidden: sec ? sec.hidden : null, display: sec ? getComputedStyle(sec).display : null, cards: cards.length };`
+      );
+    } catch (error) { note('Normal start page bookmarks toolbar check', String((error && error.message) || error).slice(0, 160)); }
     // geckodriver's "new window" command is disabled for non-Mozilla app names, so the
     // Private window is opened through the browser's own OpenBrowserWindow() in chrome
     // context; WebDriver then switches to the new window handle.
@@ -2195,6 +2223,22 @@ try {
     await wd('POST', `/session/${sessionId}/window`, { handle: newHandle });
     await sleep(800);
     privateIsPrivate = await chromeEval('return PrivateBrowsingUtils.isWindowPrivate(window);');
+    // 0.4.18: the Private start page and Private chrome hide personal bookmarks:
+    // no bookmarks toolbar, no start-page bookmarks section/cards, and address-bar
+    // bookmark/history suggestions are off while the Private window is active.
+    try {
+      await goto(prime.homePage, 1400);
+      await sleep(1900);
+      privateBookmarksChrome = await chromeEval(
+        `const tb = document.getElementById("PersonalToolbar"); const cs = tb ? getComputedStyle(tb) : null; const r = tb ? tb.getBoundingClientRect() : null; return { display: cs ? cs.display : null, collapsed: tb ? tb.collapsed : null, height: r ? r.height : 0 };`
+      );
+      privateStartBookmarks = await asyncEval(
+        `const b = document.body; const sec = document.querySelector(".bookmarks-section"); const w = document.getElementById("welcome"); const cards = sec ? sec.querySelectorAll(".bm") : []; const t = document.getElementById("tagline"); return { bodyPrivate: b ? b.classList.contains("private") : false, sectionHidden: sec ? sec.hidden : null, display: sec ? getComputedStyle(sec).display : null, welcomeHidden: w ? w.hidden : null, welcomeDisplay: w ? getComputedStyle(w).display : null, cards: cards.length, tagline: t ? t.textContent : "" };`
+      );
+      privateSuggestPrefs = await chromeEval(
+        `const d = Services.prefs.getDefaultBranch(""); return { bookmark: d.getBoolPref("browser.urlbar.suggest.bookmark", true), history: d.getBoolPref("browser.urlbar.suggest.history", true), openpage: d.getBoolPref("browser.urlbar.suggest.openpage", true), recentsearches: d.getBoolPref("browser.urlbar.suggest.recentsearches", true), topsites: d.getBoolPref("browser.urlbar.suggest.topsites", true) };`
+      );
+    } catch (error) { note('Private window bookmarks check', String((error && error.message) || error).slice(0, 160)); }
     // 0.4.13: the Private window chrome must use the Veilfinch green gradient.
     try {
       privateChromeCss = await chromeEval('const s = getComputedStyle(document.documentElement); return { tabpanel: s.getPropertyValue("--tabpanel-background-color").trim() };');
@@ -2247,6 +2291,30 @@ try {
   await endSession();
   if (privateTested) {
     check('New private window reports itself as a Private window', privateIsPrivate === true, `isWindowPrivate=${privateIsPrivate}`);
+    check(
+      'Private window hides the personal bookmarks toolbar (no bookmarks bar under the address bar)',
+      privateBookmarksChrome && privateBookmarksChrome.display === 'none' && privateBookmarksChrome.height === 0,
+      JSON.stringify(privateBookmarksChrome)
+    );
+    check(
+      'Private start page hides the bookmarks section and welcome card and loads no bookmark cards',
+      privateStartBookmarks && privateStartBookmarks.bodyPrivate === true && privateStartBookmarks.sectionHidden === true && privateStartBookmarks.display === 'none' && privateStartBookmarks.welcomeHidden === true && privateStartBookmarks.welcomeDisplay === 'none' && privateStartBookmarks.cards === 0,
+      JSON.stringify(privateStartBookmarks)
+    );
+    check(
+      'Private window turns off address-bar bookmark, history, open-tab, top-site and recent-search suggestions',
+      privateSuggestPrefs && privateSuggestPrefs.bookmark === false && privateSuggestPrefs.history === false && privateSuggestPrefs.openpage === false && privateSuggestPrefs.recentsearches === false && privateSuggestPrefs.topsites === false,
+      JSON.stringify(privateSuggestPrefs)
+    );
+    if (normalStartChrome && normalStartBookmarks) {
+      check(
+        'Normal start page keeps the bookmarks toolbar and bookmark cards (bookmarks still carry over to new tabs)',
+        normalStartChrome.display !== 'none' && normalStartChrome.collapsed !== true && normalStartChrome.height > 0 && normalStartBookmarks.sectionHidden === false && normalStartBookmarks.display !== 'none' && normalStartBookmarks.cards >= 1,
+        `toolbar=${JSON.stringify(normalStartChrome)}, start=${JSON.stringify(normalStartBookmarks)}`
+      );
+    } else {
+      note('Normal start page bookmarks toolbar check', 'skipped: could not read normal start page');
+    }
     const purpleRgb = /114,\s*34,\s*145|69,\s*39,\s*141|57,\s*52,\s*115|149,\s*43,\s*185|50,\s*3,\s*62/i;
     check(
       'Private window chrome uses Veilfinch Night Ink green, not Firefox purple',
@@ -2332,7 +2400,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.17', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.18', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2384,7 +2452,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.17', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.18', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2553,7 +2621,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.17',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.18',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2659,7 +2727,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.17' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.18' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2679,7 +2747,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.17',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.18',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

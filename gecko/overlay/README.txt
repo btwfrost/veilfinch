@@ -1,4 +1,4 @@
-VEILFINCH 0.4.17 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.18 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -27,7 +27,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.17.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.18.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -188,7 +188,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.17 - the local start page (search, customizable quick
+    * Veilfinch Start 0.4.18 - the local start page (search, customizable quick
       links and sections via the Customize button, your bookmarks with a working
       Manage bookmarks button, Auto/Light/Dark theme, welcome card, Private
       window button) and the "Forget this site" toolbar button. Managed by
@@ -489,6 +489,17 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.18
+---------------------
+- Private windows hide the personal bookmarks toolbar. Firefox's "Show on
+  New Tab" setting counts the Private start page as a new tab, so the bookmarks
+  bar with your personal bookmarks appeared under the address bar in Private
+  windows. A Private window now never shows the bookmarks toolbar; the Private
+  start page hides the bookmarks section and welcome card and loads no bookmark
+  cards, and address-bar bookmark suggestions stay off. Normal windows keep the
+  bookmarks toolbar and bookmarks on the start page and new tabs. Bookmarks
+  saved on this PC stay in the Library when you open it.
 
 WHAT IS NEW IN 0.4.17
 ---------------------
@@ -896,5 +907,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.17 (Firefox engine), January 2027. Free prototype.
+Prototype 0.4.18 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

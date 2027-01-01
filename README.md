@@ -19,14 +19,14 @@ local start page, an automated engine security update check and a static website
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.17) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.18) were published on 1 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `e42bae86cea1ea997035f81b881ba9eaebaa9390a80d07f9b6ece3c66ea83dc3` |
-| `Veilfinch-Portable.zip` | `aef81ffb6be0ec6e7f72eb2f7c6ba7663bf2307c90bd4e2b23717d71790571fd` |
-| `Veilfinch-Update.zip` | `83ec5f96fbcfe4fefce8a3fd793736dea7ce659e1333605fc4e7074c7e1ff4d0` |
+| `Veilfinch-Setup.exe` | `96b7f70815723802ecbc2e381e1320ff7d642d06388c2690205079fd33663075` |
+| `Veilfinch-Portable.zip` | `fe67f1360b9f25845dd6820f255b3c6be401b7e83ae23b28cae4a90e85002abf` |
+| `Veilfinch-Update.zip` | `ad1d2742afd0ce519ed8588ff00d1930fc3ac599a7f88052230801c49c43c7cf` |
 
 ## Upgrade notes (read first)
 
@@ -86,6 +86,23 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.18
+
+- **Private windows hide the personal bookmarks toolbar.** Firefox's **Show on
+  New Tab** bookmarks toolbar setting counts the Private start page as a new
+  tab, so the personal bookmarks bar with your bookmarks appeared under the
+  address bar in Private windows. A Private window now never shows the
+  bookmarks toolbar; its start page keeps the bookmarks section, welcome card
+  and bookmark cards hidden, and address-bar bookmark suggestions stay off.
+  Normal windows still show the bookmarks toolbar and bookmarks on the start
+  page and new tabs. Bookmarks saved on this PC stay in the Library and menu
+  when you open them.
+- **Checks:** `scripts/verify-gecko.mjs` checks live in a real Private window
+  that the bookmarks toolbar is hidden, the start page has no bookmark cards
+  and the bookmark and history suggestions are off. It also checks that a
+  normal start page still shows the bookmarks toolbar and bookmark cards, and
+  checks version 0.4.18, the installer, the updater library and the site pages.
 
 ## What is new in 0.4.17
 
@@ -1362,7 +1379,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.17.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.18.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

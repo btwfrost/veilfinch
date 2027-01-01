@@ -1,6 +1,6 @@
 {
-  "version": "0.4.17",
+  "version": "0.4.18",
   "url": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Update.zip",
-  "sha256": "83ec5f96fbcfe4fefce8a3fd793736dea7ce659e1333605fc4e7074c7e1ff4d0",
-  "notes": "Veilfinch 0.4.17 makes the start page customizable: click Customize to add or remove quick links, remove a link, reset the defaults, or hide the 'What you get' badges, quick links, bookmarks section or privacy note. The choice stays on this PC. Manage bookmarks on the start page now opens the Library window instead of doing nothing. Taskbar jump list New tab opens the Veilfinch start page with your quick links and bookmarks, and New private window opens the same start page as the menu. Private windows now run only the add-ons you allow for Private windows (bundled uBlock Origin and Veilfinch Start stay allowed); a one-time upgrade step removes the automatic Private access that 0.4.7 to 0.4.16 gave to personal add-ons. The update window now shows the Veilfinch bird in its corner and in the taskbar, not the Firefox logo. See https://veilfinch.com/changelog.html for the full list."
+  "sha256": "ad1d2742afd0ce519ed8588ff00d1930fc3ac599a7f88052230801c49c43c7cf",
+  "notes": "Veilfinch 0.4.18 stops personal bookmarks from showing in Private windows: a Private window now hides the bookmarks toolbar under the address bar, the start-page bookmarks section and bookmark suggestions. Firefox's Show on New Tab setting had shown the personal bookmarks bar on the Private start page. Normal windows and the taskbar New tab still show the bookmarks toolbar and bookmark cards. Bookmarks saved on this PC stay in the Library when you open it. See https://veilfinch.com/changelog.html for the full list."
 }

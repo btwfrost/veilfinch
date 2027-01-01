@@ -271,6 +271,15 @@
   }
 }
 
+/* 0.4.18: a Private window never shows the personal bookmarks toolbar.
+ * Firefox's "Show on New Tab" toolbar setting counts the Private start page as
+ * a new tab, so the personal bookmarks bar appeared in Private windows. Normal
+ * windows keep the bookmarks bar on the Veilfinch start page and new tabs. */
+:root[privatebrowsingmode="temporary"] #PersonalToolbar,
+:root[privatebrowsingmode="permanent"] #PersonalToolbar {
+  display: none !important;
+}
+
 /* 0.4.14: Private windows always use Night Ink green for the bookmarks toolbar. */
 :root[privatebrowsingmode="temporary"] #PersonalToolbar,
 :root[privatebrowsingmode="temporary"] #PlacesToolbar,
