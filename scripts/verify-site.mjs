@@ -70,6 +70,18 @@ try {
   const heroText = await page.locator('.hero').innerText();
   check('Hero names the 0.4 Firefox-engine prototype', /Prototype 0\.4/i.test(heroText) && /Firefox engine/i.test(heroText), 'prototype version + engine named');
   check('Hero leads with normal + Private windows and uBlock Origin in Private', /Normal windows/i.test(heroText) && /Private windows/i.test(heroText) && /uBlock Origin/i.test(heroText), 'normal/private + uBlock named');
+  const heroLinks = await page.locator('.hero-actions a').evaluateAll((as) => as.map((a) => ({ href: a.getAttribute('href') || '', cls: a.className, text: (a.textContent || '').trim() })));
+  check(
+    'Conversion: hero primary action is the Windows installer download (lime button, before the demo link)',
+    heroLinks.length >= 2 && /releases\/latest\/download\/Veilfinch-Setup\.exe$/.test(heroLinks[0].href) && /btn--lime/.test(heroLinks[0].cls) && /Download for Windows/i.test(heroLinks[0].text),
+    heroLinks.map((l) => `${l.text} -> ${l.href}`).join(' | ')
+  );
+  const ctaPoints = await page.locator('.cta-points').innerText();
+  check(
+    'Conversion: final CTA lists free 141 MB .exe, no ads/analytics/telemetry, and bookmark import',
+    /One 141 MB \.exe/.test(ctaPoints) && /No ads, no analytics, no telemetry/i.test(ctaPoints) && /Bookmark import/i.test(ctaPoints),
+    ''
+  );
   check('Page title mentions Veilfinch', /Veilfinch/.test(await page.title()), await page.title());
   check('Demo window rendered', await page.locator(tid('demo-window')).isVisible());
   const initialTabs = await page.locator('[role="tab"]').count();
@@ -476,6 +488,27 @@ try {
     Boolean(manifestJson) && manifestJson.name === 'Veilfinch' && Array.isArray(manifestJson.icons) && manifestJson.icons.length >= 2 && (await page.locator('link[rel="manifest"]').count()) === 1,
     ''
   );
+  const iconLinks = await page.locator('link[rel~="icon"]').evaluateAll((ls) => ls.map((l) => ({ href: l.getAttribute('href') || '', type: l.getAttribute('type') || '', sizes: l.getAttribute('sizes') || '' })));
+  const rootFav = await context.request.get(`${BASE}/favicon.ico`);
+  const rootFavType = rootFav.headers()['content-type'] || '';
+  const rootFavBody = rootFav.ok() ? await rootFav.body() : Buffer.alloc(0);
+  const pngIconFiles = ['veilfinch-icon-48.png', 'veilfinch-icon-96.png', 'veilfinch-icon-144.png', 'veilfinch-icon-192.png'].every((f) => existsSync(join(repoRoot2, 'public', 'brand', f)));
+  const sizesAllowed = ['48x48', '96x96', '144x144', '192x192'];
+  check(
+    'SEO: Google favicon: /favicon.ico is served as an image from the root, and the home page links the root ICO plus square PNG icons (48-192 px) with no SVG-only link',
+    existsSync(join(repoRoot2, 'public', 'favicon.ico')) && rootFav.ok() && /image\//i.test(rootFavType) && rootFavBody.length > 1000 &&
+      iconLinks.some((l) => l.href === '/favicon.ico') &&
+      iconLinks.filter((l) => l.type === 'image/png' && /^\/brand\/veilfinch-icon-\d+\.png$/.test(l.href) && sizesAllowed.includes(l.sizes)).length >= 3 &&
+      !iconLinks.some((l) => /svg/i.test(l.type) || /\.svg$/i.test(l.href)) && pngIconFiles,
+    `links=${iconLinks.map((l) => `${l.href} ${l.sizes}`).join(', ')}; /favicon.ico HTTP ${rootFav.status()} ${rootFavType}`
+  );
+  const favRobotsRes = await context.request.get(`${BASE}/robots.txt`);
+  const favRobotsBody = favRobotsRes.ok() ? await favRobotsRes.text() : '';
+  check(
+    'SEO: robots.txt lets Googlebot-Image fetch /favicon.ico and /brand/ icons (only /downloads/ and /updates/ disallowed)',
+    favRobotsRes.ok() && /Allow: \//.test(favRobotsBody) && !/Disallow: \/(brand|favicon)/i.test(favRobotsBody),
+    `HTTP ${favRobotsRes.status()}`
+  );
   check(
     'Security: .well-known/security.txt has a contact URL and a future expiry date',
     /^Contact: https:\/\/github\.com\/btwfrost\/veilfinch\/security\/advisories\/new$/m.test(securityTxt) && /^Expires: 2027-12-31T23:59:59\.000Z$/m.test(securityTxt) && /^Canonical: https:\/\/veilfinch\.com\/\.well-known\/security\.txt$/m.test(securityTxt),
@@ -577,6 +610,16 @@ try {
     overflow.scroll <= overflow.client + 1,
     `scrollWidth ${overflow.scroll}, clientWidth ${overflow.client}`,
   );
+  await mpage.evaluate(() => window.scrollTo(0, 1800));
+  await sleep(450);
+  const dlBarCount = await mpage.locator('.dlbar.is-visible').count();
+  const dlBarHref = dlBarCount ? await mpage.locator('.dlbar a').first().getAttribute('href') : '';
+  check(
+    'Conversion: phone sticky download bar appears after scrolling and links to the installer',
+    dlBarCount === 1 && /releases\/latest\/download\/Veilfinch-Setup\.exe$/.test(dlBarHref || ''),
+    `visible=${dlBarCount}, href=${dlBarHref || 'missing'}`
+  );
+  await mpage.evaluate(() => window.scrollTo(0, 0));
   if (SHOTS) {
     await mpage.screenshot({ path: join(SHOT_DIR, 'mobile-hero.png') });
     const menuButton = mpage.locator('.nav-burger, button[aria-label*="menu" i]').first();

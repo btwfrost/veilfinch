@@ -40,7 +40,7 @@ export function Nav() {
         <div className="nav-actions">
           <a href={DOWNLOAD_URL} className="btn btn--lime btn--sm nav-cta" download>
             <Download size={14} strokeWidth={2.3} aria-hidden="true" />
-            Get prototype
+            Download free
           </a>
           <button
             type="button"

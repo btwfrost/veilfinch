@@ -823,6 +823,20 @@ export function FinalCta() {
               Try the preview, then open the early Windows build. Bring your everyday browsing.
               Leave the watchers behind.
             </p>
+            <ul className="cta-points">
+              <li>
+                <Check size={15} strokeWidth={2.8} aria-hidden="true" />
+                One 141 MB .exe — free, no account
+              </li>
+              <li>
+                <Check size={15} strokeWidth={2.8} aria-hidden="true" />
+                No ads, no analytics, no telemetry
+              </li>
+              <li>
+                <Check size={15} strokeWidth={2.8} aria-hidden="true" />
+                Bookmark import from Chrome, Edge and Firefox
+              </li>
+            </ul>
             <div className="cta-actions">
               <a href={DOWNLOAD_URL} className="btn btn--ink btn--lg" download>
                 <Download size={17} strokeWidth={2.2} aria-hidden="true" />
@@ -833,7 +847,7 @@ export function FinalCta() {
               </a>
             </div>
             <p className="cta-note">
-              Free prototype · Firefox ESR 153 engine · Windows 10/11 · 64-bit · Unsigned early build ·{' '}
+              Free 141 MB installer · Windows 10/11 · Firefox ESR 153 engine · Unsigned early build ·{' '}
               <a href={GUIDE_URL}>Private browsing guide</a>
             </p>
           </div>

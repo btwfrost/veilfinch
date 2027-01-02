@@ -24,7 +24,7 @@ export function Hero() {
               <span className="pulse-dot" aria-hidden="true" />
               Normal + Private browsing for Windows
             </span>
-            <span className="hero-version">Prototype 0.4</span>
+            <span className="hero-version">Prototype 0.4.20</span>
           </div>
 
           <h1 id="hero-title" className="hero-title">
@@ -36,20 +36,21 @@ export function Hero() {
           </h1>
 
           <p className="hero-lead">
-            Veilfinch is a private browser for Windows built on the Firefox engine. Normal windows
-            keep your history, cookies, saved logins, passwords and bookmarks. Private windows keep
-            no history and no search history — and uBlock Origin still blocks ads and trackers there.
-            One .exe installer, updates on restart, and an import tool for Chrome, Edge and Firefox.
+            Veilfinch is a free private browser for Windows built on the Firefox engine. Normal
+            windows keep your history, cookies, saved logins, passwords and bookmarks. Private
+            windows keep no history and no search history — and uBlock Origin still blocks ads and
+            trackers there. One .exe installer, updates on restart, and an import tool for Chrome,
+            Edge and Firefox.
           </p>
 
           <div className="hero-actions">
-            <a href="#preview" className="btn btn--lime btn--lg">
-              Try private browsing
-              <ArrowDown size={17} strokeWidth={2.4} aria-hidden="true" />
-            </a>
-            <a href={DOWNLOAD_URL} className="btn btn--ghost-cream btn--lg" download>
-              <Download size={17} strokeWidth={2.2} aria-hidden="true" />
+            <a href={DOWNLOAD_URL} className="btn btn--lime btn--lg btn--download" download data-testid="hero-download">
+              <Download size={18} strokeWidth={2.4} aria-hidden="true" />
               Download for Windows
+            </a>
+            <a href="#preview" className="btn btn--ghost-cream btn--lg">
+              Try the live preview
+              <ArrowDown size={17} strokeWidth={2.3} aria-hidden="true" />
             </a>
           </div>
 
@@ -65,7 +66,7 @@ export function Hero() {
           </div>
 
           <p className="hero-note">
-            Free prototype 0.4.20 · Single .exe installer · Firefox ESR 153 engine · Windows 10 &amp; 11 ·
+            Free prototype 0.4.20 · One 141 MB .exe · Firefox ESR 153 engine · Windows 10 &amp; 11 ·
             Unsigned early build
           </p>
         </div>

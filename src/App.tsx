@@ -10,6 +10,7 @@ import {
 } from './components/Sections';
 import { Switch } from './components/Switch';
 import { Footer } from './components/Footer';
+import { DownloadBar } from './components/DownloadBar';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
         <FinalCta />
       </main>
       <Footer />
+      <DownloadBar />
     </div>
   );
 }
