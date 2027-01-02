@@ -463,7 +463,7 @@ try {
   } catch {}
   check(
     'Security: response headers set CSP, nosniff, frame deny, referrer and permissions policy and HSTS',
-    /Content-Security-Policy: default-src 'self'/.test(headersFile) && /script-src 'self' https:\/\/static\.cloudflareinsights\.com/.test(headersFile) && /connect-src 'self' https:\/\/cloudflareinsights\.com/.test(headersFile) && /frame-ancestors 'none'/.test(headersFile) && /X-Content-Type-Options: nosniff/.test(headersFile) && /X-Frame-Options: DENY/.test(headersFile) && /Referrer-Policy:/.test(headersFile) && /Permissions-Policy:/.test(headersFile) && /Strict-Transport-Security:/.test(headersFile),
+    /Content-Security-Policy: default-src 'self'/.test(headersFile) && /script-src 'self' https:\/\/static\.cloudflareinsights\.com/.test(headersFile) && /font-src 'self' data:/.test(headersFile) && /connect-src 'self' https:\/\/cloudflareinsights\.com/.test(headersFile) && /frame-ancestors 'none'/.test(headersFile) && /X-Content-Type-Options: nosniff/.test(headersFile) && /X-Frame-Options: DENY/.test(headersFile) && /Referrer-Policy:/.test(headersFile) && /Permissions-Policy:/.test(headersFile) && /Strict-Transport-Security:/.test(headersFile),
     ''
   );
   check(
