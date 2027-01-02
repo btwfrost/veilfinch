@@ -351,7 +351,7 @@ export function BrowserDemo() {
           <span className="demo-strip-logo" aria-hidden="true">
             <LogoMark size={19} />
           </span>
-          <div className="demo-tabs" role="tablist" aria-label="Preview tabs">
+          <div className="demo-tabs" role="group" aria-label="Preview tabs">
             {tabs.map((tab) => {
               const selected = tab.id === activeTab?.id;
               return (
@@ -362,8 +362,7 @@ export function BrowserDemo() {
                 >
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={selected}
+                    aria-current={selected ? 'page' : undefined}
                     className="demo-tab-main"
                     onClick={() => setActiveId(tab.id)}
                     title={tab.title}

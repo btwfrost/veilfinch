@@ -2,6 +2,7 @@ import { Nav } from './components/Nav';
 import { Hero } from './components/Hero';
 import {
   Compare,
+  DownloadProof,
   Faq,
   Features,
   FinalCta,
@@ -22,6 +23,7 @@ export default function App() {
       <main id="main">
         <Hero />
         <TrustStrip />
+        <DownloadProof />
         <Features />
         <Switch />
         <Compare />

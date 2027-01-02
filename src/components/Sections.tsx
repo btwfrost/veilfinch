@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { Reveal } from './Reveal';
 import { LogoMark } from './Logo';
-import { DOWNLOAD_URL, GUIDE_URL, PROTOTYPE_FEATURES, TRUST_POINTS } from '@/data/site';
+import { CHANGELOG_URL, DOWNLOAD_URL, GITHUB_URL, GUIDE_URL, PROOF, PROTOTYPE_FEATURES, TRUST_POINTS } from '@/data/site';
 
 /* ------------------------------------------------------------------ */
 /* Trust marquee                                                       */
@@ -50,6 +50,68 @@ export function TrustStrip() {
         {group(true)}
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Download proof                                                      */
+/* ------------------------------------------------------------------ */
+
+export function DownloadProof() {
+  const stats = [
+    {
+      value: PROOF.downloads,
+      label: 'Downloads on GitHub Releases',
+      detail: `All ${PROOF.builds} builds, as of ${PROOF.checked}`,
+    },
+    {
+      value: PROOF.checksTotal,
+      label: 'Automated checks before publish',
+      detail: `${PROOF.checksBrowser} browser · ${PROOF.checksInstaller} installer · ${PROOF.checksUpdater} updater`,
+    },
+    {
+      value: PROOF.builds,
+      label: 'Builds shipped since 29 Dec 2026',
+      detail: 'Open source code · full changelog',
+    },
+    {
+      value: 'SHA-256',
+      label: 'Hash in every update feed',
+      detail: 'Mozilla-signed engine files stay untouched',
+    },
+  ];
+
+  return (
+    <section className="proof-band" id="proof" aria-labelledby="proof-title">
+      <div className="container">
+        <Reveal className="section-head proof-head">
+          <div>
+            <span className="eyebrow">Download proof · {PROOF.checked}</span>
+            <h2 id="proof-title">Proof you can check.</h2>
+          </div>
+          <p className="section-lead">
+            Real numbers from GitHub Releases and from the tests that run before each publish.
+            No bought reviews, no fake counters.
+          </p>
+        </Reveal>
+        <Reveal className="proof-grid" delay={60}>
+          {stats.map((stat) => (
+            <article className="proof-card" key={stat.label}>
+              <strong className="proof-value">{stat.value}</strong>
+              <span className="proof-label">{stat.label}</span>
+              <span className="proof-detail">{stat.detail}</span>
+            </article>
+          ))}
+        </Reveal>
+        <Reveal className="proof-foot" delay={120}>
+          <a href={`${GITHUB_URL}/releases`} target="_blank" rel="noreferrer">
+            See releases and counts on GitHub
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href={CHANGELOG_URL}>Read the changelog</a>
+        </Reveal>
+      </div>
+    </section>
   );
 }
 
@@ -846,6 +908,10 @@ export function FinalCta() {
                 Try the preview
               </a>
             </div>
+            <p className="cta-proof">
+              <ShieldCheck size={14} strokeWidth={2.4} aria-hidden="true" />
+              {PROOF.downloads} GitHub downloads · {PROOF.checksTotal} checks passed
+            </p>
             <p className="cta-note">
               Free 141 MB installer · Windows 10/11 · Firefox ESR 153 engine · Unsigned early build ·{' '}
               <a href={GUIDE_URL}>Private browsing guide</a>

@@ -21,6 +21,18 @@ export const NAV_LINKS = [
 
 export const CHANGELOG_URL = '/changelog.html';
 
+// Download proof shown on the home page. Update the numbers with each release
+// (downloads and build count come from the public GitHub Releases API).
+export const PROOF = {
+  checked: '2 January 2027',
+  downloads: '332',
+  builds: '35',
+  checksTotal: '215',
+  checksBrowser: '203',
+  checksInstaller: '9',
+  checksUpdater: '3',
+};
+
 export const TRUST_POINTS = [
   'Normal + Private windows',
   'uBlock Origin in Private windows too',

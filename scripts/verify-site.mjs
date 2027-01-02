@@ -82,9 +82,17 @@ try {
     /One 141 MB \.exe/.test(ctaPoints) && /No ads, no analytics, no telemetry/i.test(ctaPoints) && /Bookmark import/i.test(ctaPoints),
     ''
   );
+  const proofCards = await page.locator('.proof-band .proof-card').count();
+  const proofText = await page.locator('.proof-band').innerText();
+  const ctaProofText = await page.locator('.cta-proof').innerText();
+  check(
+    'Conversion: download proof band shows real counts (GitHub downloads, automated checks, builds, SHA-256) and the final CTA repeats them',
+    proofCards === 4 && /332/.test(proofText) && /Downloads on GitHub Releases/i.test(proofText) && /215/.test(proofText) && /203 browser/.test(proofText) && /35/.test(proofText) && /SHA-256/.test(proofText) && /332 GitHub downloads/i.test(ctaProofText) && /215 checks passed/i.test(ctaProofText),
+    `${proofCards} proof cards`
+  );
   check('Page title mentions Veilfinch', /Veilfinch/.test(await page.title()), await page.title());
   check('Demo window rendered', await page.locator(tid('demo-window')).isVisible());
-  const initialTabs = await page.locator('[role="tab"]').count();
+  const initialTabs = await page.locator('.demo-tab-main').count();
   check('Three tabs open initially', initialTabs === 3, `${initialTabs} tabs`);
 
   await shot('desktop-hero');
@@ -160,10 +168,10 @@ try {
   await page.locator(tid('demo-tab-tab-start')).click();
   await page.locator(tid('demo-new-tab')).click();
   await sleep(200);
-  check('New tab adds a fourth tab', (await page.locator('[role="tab"]').count()) === 4);
+  check('New tab adds a fourth tab', (await page.locator('.demo-tab-main').count()) === 4);
   await page.locator('.demo-tab.is-active .demo-tab-close').click();
   await sleep(200);
-  check('Closing a tab leaves three tabs', (await page.locator('[role="tab"]').count()) === 3);
+  check('Closing a tab leaves three tabs', (await page.locator('.demo-tab-main').count()) === 3);
 
   // Shop interaction.
   await page.locator(tid('demo-tab-tab-shop')).click();
@@ -177,7 +185,7 @@ try {
   await sleep(250);
   await page.locator(tid('quick-wipe')).click();
   await sleep(400);
-  check('Wipe session leaves one fresh tab', (await page.locator('[role="tab"]').count()) === 1);
+  check('Wipe session leaves one fresh tab', (await page.locator('.demo-tab-main').count()) === 1);
   check('Wipe session resets blocked count', (await page.locator(tid('demo-active-blocked')).innerText()).trim() === '0');
   const wipeToast = await page.locator('.demo-toast').innerText();
   check('Wipe shows confirmation toast', /Session wiped/i.test(wipeToast));
