@@ -725,11 +725,26 @@ const FAQS = [
   },
 ];
 
+const FAQ_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  '@id': 'https://veilfinch.com/#faq',
+  mainEntity: FAQS.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: { '@type': 'Answer', text: item.a },
+  })),
+};
+
 export function Faq() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
     <section className="section section--faq" id="faq" aria-labelledby="faq-title">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_LD) }}
+      />
       <div className="container faq-grid">
         <Reveal className="faq-intro">
           <span className="eyebrow">04 · Straight answers</span>

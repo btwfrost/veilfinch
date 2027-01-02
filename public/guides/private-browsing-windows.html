@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to Browse Privately on Windows (2027 Guide) — Veilfinch</title>
+    <meta name="description" content="Learn how to browse privately on Windows: use Private windows, uBlock Origin, HTTPS-Only, encrypted DNS, and check your IP address and WebRTC leaks." />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="canonical" href="https://veilfinch.com/guides/private-browsing-windows" />
+    <meta property="og:title" content="How to Browse Privately on Windows (2027 Guide)" />
+    <meta property="og:description" content="Practical steps for private browsing on Windows: Private windows, tracker blocking, HTTPS-Only, encrypted DNS, IP checks and updates." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://veilfinch.com/guides/private-browsing-windows" />
+    <meta property="og:site_name" content="Veilfinch" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="https://veilfinch.com/brand/veilfinch-og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Veilfinch — the web, without the watchers." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="How to Browse Privately on Windows (2027 Guide)" />
+    <meta name="twitter:description" content="Practical steps for private browsing on Windows: Private windows, tracker blocking, HTTPS-Only, encrypted DNS, IP checks and updates." />
+    <meta name="twitter:image" content="https://veilfinch.com/brand/veilfinch-og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Article",
+            "@id": "https://veilfinch.com/guides/private-browsing-windows#article",
+            "headline": "How to Browse Privately on Windows",
+            "description": "Practical steps for private browsing on Windows: Private windows, tracker blocking, HTTPS-Only, encrypted DNS, IP checks and updates.",
+            "datePublished": "2027-01-02",
+            "dateModified": "2027-01-02",
+            "inLanguage": "en",
+            "author": { "@id": "https://veilfinch.com/#organization" },
+            "publisher": { "@id": "https://veilfinch.com/#organization" },
+            "mainEntityOfPage": "https://veilfinch.com/guides/private-browsing-windows",
+            "image": "https://veilfinch.com/brand/veilfinch-og.png",
+            "isPartOf": { "@id": "https://veilfinch.com/#website" },
+            "about": { "@id": "https://veilfinch.com/#software" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://veilfinch.com/guides/private-browsing-windows#breadcrumb",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://veilfinch.com/" },
+              { "@type": "ListItem", "position": 2, "name": "How to browse privately on Windows", "item": "https://veilfinch.com/guides/private-browsing-windows" }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://veilfinch.com/guides/private-browsing-windows#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does Private browsing hide my IP address?",
+                "acceptedAnswer": { "@type": "Answer", "text": "No. Private windows keep local data such as history, cookies and search history, but websites and your network can still see your IP address. You need a VPN, proxy or relay to change your IP address." }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need a VPN for private browsing?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Not always. A private browser with tracker blocking, HTTPS-Only and encrypted DNS lowers tracking and protects local data without a VPN. A VPN adds IP address hiding for the traffic that goes through it. Veilfinch has no built-in VPN; the optional hide.me browser add-on covers browser traffic only." }
+              },
+              {
+                "@type": "Question",
+                "name": "Is the free Veilfinch prototype safe to use?",
+                "acceptedAnswer": { "@type": "Answer", "text": "Veilfinch 0.4.19 uses the official Firefox ESR 153 engine and adds no analytics, but it is an early unsigned prototype with no independent security audit. Download it only from veilfinch.com or the official GitHub releases page, and do not use it for high-risk work yet." }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4efe3; color: #14201a; font: 17px/1.65 Georgia, 'Times New Roman', serif; }
+      .wrap { max-width: 800px; margin: 0 auto; padding: 40px 22px 72px; }
+      header { border-bottom: 2px solid #14201a; padding-bottom: 18px; margin-bottom: 26px; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 22px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.02em; color: #14201a; text-decoration: none; }
+      .brand img { width: 30px; height: 30px; }
+      h1 { font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; margin: 22px 0 8px; }
+      h2 { font: 700 21px/1.25 ui-sans-serif, system-ui, sans-serif; margin: 34px 0 8px; }
+      h3 { font: 700 17px/1.3 ui-sans-serif, system-ui, sans-serif; margin: 22px 0 4px; }
+      p, li { color: #2a362f; }
+      .meta { font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      .notice { background: #fff8dd; border: 1px solid #c9a227; border-radius: 10px; padding: 14px 16px; margin: 22px 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
+      a { color: #0d5c3f; }
+      nav.links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font: 600 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+      footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid #c9c1ad; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #5a675f; }
+      code { font: 14px ui-monospace, Consolas, monospace; background: #e9e2d0; padding: 1px 5px; border-radius: 4px; }
+      ul, ol { padding-left: 22px; }
+      li { margin-bottom: 6px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/"><img src="/brand/veilfinch-mark.svg" alt="" />Veilfinch</a>
+        <h1>How to browse privately on Windows</h1>
+        <p class="meta">Updated 2 January 2027 · A practical guide for Windows 10 and Windows 11</p>
+        <nav class="links">
+          <a href="/">Home</a>
+          <a href="/vpn.html">Free VPN guide</a>
+          <a href="/changelog.html">Changelog</a>
+          <a href="/legal/privacy.html">Privacy Policy</a>
+          <a href="/legal/terms.html">Terms of Use</a>
+          <a href="https://github.com/btwfrost/veilfinch">Source code</a>
+        </nav>
+      </header>
+
+      <p>
+        Private browsing on Windows has two parts. The first part is keeping local traces low:
+        history, cookies, search history and cached files. The second part is stopping websites
+        from tracking you across pages. No browser can do everything, and no browser makes you
+        invisible. The steps below cover both parts and show where your protection stops.
+      </p>
+
+      <h2>1. Start with a browser that has private defaults</h2>
+      <p>
+        Most browsers have a Private or Incognito window, but they often turn off add-ons there
+        and still send tracking data in normal windows. Look for a browser that blocks ads and
+        trackers in both normal and Private windows, uses encrypted DNS and HTTPS by default,
+        and does not add its own telemetry.
+      </p>
+      <p>
+        <a href="/">Veilfinch</a> is a free browser for Windows 10 and 11 built on the Firefox
+        ESR 153 engine. It includes uBlock Origin in normal and Private windows, sends DNS
+        queries to Quad9 over DNS-over-HTTPS, turns on HTTPS-Only mode, and adds no analytics or
+        account. It is an early prototype: the build is unsigned and has not had an independent
+        security audit.
+      </p>
+
+      <h2>2. Use a Private window for sensitive searches</h2>
+      <p>
+        In Veilfinch or Firefox, press <code>Ctrl+Shift+P</code>. In Chrome or Edge, press
+        <code>Ctrl+Shift+N</code>. A Private window keeps no history, no search history and no
+        cookies after you close all Private windows. In Veilfinch, search suggestions are off in
+        Private windows, the bookmarks toolbar stays hidden, and uBlock Origin still blocks ads
+        and trackers.
+      </p>
+      <ul>
+        <li><b>It does not hide your IP address.</b> Websites, your internet provider and your
+          employer or school can still see your IP address and the sites you reach.</li>
+        <li><b>It does not stop sign-ins.</b> If you sign in to a site in a Private window, that
+          site knows who you are.</li>
+        <li><b>It does not erase files.</b> Downloads, bookmarks you save and files you open stay
+          on your PC.</li>
+        <li><b>Close every Private window.</b> Cookies and site data clear when the last Private
+          window closes.</li>
+      </ul>
+
+      <h2>3. Block ads and trackers with uBlock Origin</h2>
+      <p>
+        uBlock Origin blocks ads, analytics and tracking scripts before they load. Keep its
+        default filter lists on and update them from the extension settings. If a site breaks,
+        disable blocking for that site only instead of turning the extension off everywhere.
+        Veilfinch bundles uBlock Origin, pins its button on the toolbar and keeps it on in
+        Private windows too.
+      </p>
+
+      <h2>4. Turn on HTTPS-Only and encrypted DNS</h2>
+      <p>
+        HTTPS-Only mode upgrades every connection to encrypted HTTPS and warns you when a site
+        does not support it. Encrypted DNS (DNS-over-HTTPS) hides your DNS lookups from your
+        network. Both are on by default in Veilfinch. Encrypted DNS does not hide the IP
+        addresses you connect to, and your network can still see the servers you use.
+      </p>
+
+      <h2>5. Check your IP address and WebRTC</h2>
+      <p>
+        A Private window does not change your IP address. If you need to hide it, you need a
+        VPN, proxy or relay. Veilfinch has no built-in VPN. You can add the optional free
+        <a href="/vpn.html">hide.me Firefox add-on</a>; it covers browser traffic only, needs
+        <b>Run in Private Windows</b> set to <b>Allow</b>, and its WebRTC protection is off by
+        default. Before you trust any VPN or proxy, open a site that shows your IP address and
+        confirm that it shows the location you chose, not your home IP. You can check WebRTC
+        leaks on a WebRTC test page too.
+      </p>
+
+      <h2>6. Limit accounts and add-ons</h2>
+      <p>
+        Add-ons can read and change pages you open. Install only add-ons you trust, prefer ones
+        from addons.mozilla.org, and remove the ones you do not use. Veilfinch also allows
+        unsigned add-ons, so check the source before you install one. On the account side, use a
+        password manager, do not reuse passwords, and sign in only when a site needs it.
+      </p>
+      <p>
+        Your browser profile is not encrypted by Veilfinch. Anyone who can use your Windows
+        account can read its history, bookmarks and saved passwords. Use a strong Windows
+        password and turn on BitLocker or Windows device encryption. For high-risk work, use a
+        full-device VPN from a provider you trust and a device with full-disk encryption.
+      </p>
+
+      <h2>7. Keep the browser updated</h2>
+      <p>
+        Browser updates close security holes. Veilfinch checks veilfinch.com every 6 hours and
+        when you open <b>Check for Updates</b>; when an update is ready, choose <b>Restart to
+        update</b>. Download Veilfinch only from <a href="/">veilfinch.com</a> or the official
+        <a href="https://github.com/btwfrost/veilfinch/releases">GitHub releases page</a>.
+      </p>
+
+      <h2>A simple private browsing checklist</h2>
+      <ul>
+        <li>Use a Private window for sensitive searches and sites.</li>
+        <li>Keep uBlock Origin on, in normal and Private windows.</li>
+        <li>Keep HTTPS-Only mode and encrypted DNS on.</li>
+        <li>Check your IP address before you rely on a VPN or proxy.</li>
+        <li>Install only add-ons you trust and remove the rest.</li>
+        <li>Close all Private windows when you are done.</li>
+        <li>Install browser updates and restart when asked.</li>
+      </ul>
+
+      <h2>Frequently asked questions</h2>
+      <h3>Does Private browsing hide my IP address?</h3>
+      <p>
+        No. Private windows keep local data such as history, cookies and search history, but
+        websites and your network can still see your IP address. You need a VPN, proxy or relay
+        to change your IP address.
+      </p>
+      <h3>Do I need a VPN for private browsing?</h3>
+      <p>
+        Not always. A private browser with tracker blocking, HTTPS-Only and encrypted DNS lowers
+        tracking and protects local data without a VPN. A VPN adds IP address hiding for the
+        traffic that goes through it. Veilfinch has no built-in VPN; the optional hide.me browser
+        add-on covers browser traffic only. See the <a href="/vpn.html">hide.me setup guide</a>
+        for the free plan limits and steps.
+      </p>
+      <h3>Is the free Veilfinch prototype safe to use?</h3>
+      <p>
+        Veilfinch 0.4.19 uses the official Firefox ESR 153 engine and adds no analytics, but it
+        is an early unsigned prototype with no independent security audit. Download it only from
+        veilfinch.com or the official GitHub releases page, and do not use it for high-risk work
+        yet. Read the <a href="/legal/privacy.html">Privacy Policy</a> and the
+        <a href="/#privacy">honest limits</a> for details.
+      </p>
+
+      <h2>Try Veilfinch on Windows</h2>
+      <p>
+        Veilfinch is a free prototype for Windows 10 and 11, 64-bit. It installs with one
+        <code>.exe</code> file, imports bookmarks and history from Chrome, Edge and Firefox, and
+        updates on restart.
+        <a href="https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Setup.exe">Download Veilfinch for Windows</a>.
+        You can also read the <a href="/changelog.html">changelog</a> to see what changed in
+        0.4.19.
+      </p>
+
+      <footer>
+        Veilfinch 0.4.19 prototype · 2 January 2027 · This guide is general information, not
+        legal or security advice. Engine: official Firefox ESR 153.9.0 build, MPL-2.0.
+        Veilfinch code: MIT.
+      </footer>
+    </div>
+  </body>
+</html>

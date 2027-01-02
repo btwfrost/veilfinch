@@ -5,11 +5,13 @@ import {
   CHANGELOG_URL,
   DOWNLOAD_URL,
   GITHUB_URL,
+  GUIDE_URL,
   NAV_LINKS,
   PORTABLE_URL,
   PRIVACY_URL,
   TERMS_URL,
   UPDATE_MANIFEST_URL,
+  VPN_GUIDE_URL,
 } from '@/data/site';
 
 export function Footer() {
@@ -44,6 +46,8 @@ export function Footer() {
               <span className="footer-heading">Trust &amp; legal</span>
               <a href="#privacy">Private by design</a>
               <a href="#privacy">Honest limits</a>
+              <a href={GUIDE_URL}>Private browsing guide</a>
+              <a href={VPN_GUIDE_URL}>Free VPN guide</a>
               <a href={TERMS_URL}>Terms of use</a>
               <a href={PRIVACY_URL}>Privacy policy</a>
               <a href={CHANGELOG_URL}>Changelog</a>

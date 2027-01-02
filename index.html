@@ -4,27 +4,103 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0c1712" />
-    <title>Veilfinch — Private browsing, in full flight</title>
+    <title>Veilfinch — Private browser for Windows with uBlock Origin</title>
     <meta
       name="description"
-      content="Veilfinch is a browser for Windows built on the Firefox engine. Normal windows keep history, cookies, saved logins, passwords and bookmarks. Private windows keep no history or search history, and uBlock Origin blocks ads and trackers there too. One .exe installer with Restart to update, import from Chrome and Edge."
+      content="Veilfinch is a free, private browser for Windows built on the Firefox engine. Private windows keep no history, and uBlock Origin blocks ads and trackers."
     />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="Veilfinch" />
+    <meta name="application-name" content="Veilfinch" />
     <link rel="icon" href="/brand/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/brand/veilfinch-mark.svg" />
     <link rel="apple-touch-icon" href="/brand/veilfinch-touch-icon.png" />
     <link rel="canonical" href="https://veilfinch.com/" />
-    <meta property="og:title" content="Veilfinch — The web, without the watchers." />
+    <meta property="og:title" content="Veilfinch — Private browser for Windows" />
     <meta
       property="og:description"
-      content="Normal windows that remember what you expect. Private windows that keep nothing. uBlock Origin in both. Built on the Firefox engine for Windows."
+      content="Private browsing for Windows on the Firefox engine. Normal windows remember; Private windows keep nothing. uBlock Origin in both."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://veilfinch.com/" />
     <meta property="og:site_name" content="Veilfinch" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:image" content="https://veilfinch.com/brand/veilfinch-og.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Veilfinch — the web, without the watchers." />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Veilfinch — Private browser for Windows" />
+    <meta
+      name="twitter:description"
+      content="Private browsing for Windows on the Firefox engine. Normal windows remember; Private windows keep nothing. uBlock Origin in both."
+    />
+    <meta name="twitter:image" content="https://veilfinch.com/brand/veilfinch-og.png" />
+    <meta name="twitter:image:alt" content="Veilfinch — the web, without the watchers." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://veilfinch.com/#organization",
+            "name": "Veilfinch",
+            "url": "https://veilfinch.com/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://veilfinch.com/brand/veilfinch-icon-512.png",
+              "width": 512,
+              "height": 512
+            },
+            "sameAs": ["https://github.com/btwfrost/veilfinch"]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://veilfinch.com/#website",
+            "url": "https://veilfinch.com/",
+            "name": "Veilfinch",
+            "description": "Veilfinch — a free, private browser for Windows built on the Firefox engine.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://veilfinch.com/#organization" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://veilfinch.com/#software",
+            "name": "Veilfinch",
+            "url": "https://veilfinch.com/",
+            "description": "Free private browser for Windows on the Firefox ESR 153 engine with uBlock Origin in normal and Private windows, encrypted DNS, HTTPS-Only mode and import from Chrome, Edge and Firefox.",
+            "applicationCategory": "BrowserApplication",
+            "applicationSubCategory": "Web browser",
+            "operatingSystem": "Windows 10, Windows 11",
+            "softwareVersion": "0.4.19",
+            "dateModified": "2027-01-02",
+            "isAccessibleForFree": true,
+            "downloadUrl": "https://github.com/btwfrost/veilfinch/releases/latest/download/Veilfinch-Setup.exe",
+            "installUrl": "https://veilfinch.com/#switch",
+            "releaseNotes": "https://veilfinch.com/changelog",
+            "license": "https://github.com/btwfrost/veilfinch/blob/main/LICENSE",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Normal and Private windows",
+              "uBlock Origin in normal and Private windows",
+              "Encrypted DNS over HTTPS to Quad9",
+              "HTTPS-Only mode",
+              "Import bookmarks and history from Chrome, Edge and Firefox",
+              "Check for Updates with Restart to update",
+              "Firefox add-ons from addons.mozilla.org",
+              "Optional free hide.me VPN add-on",
+              "No telemetry and no account"
+            ],
+            "publisher": { "@id": "https://veilfinch.com/#organization" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

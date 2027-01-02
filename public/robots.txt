@@ -1,0 +1,8 @@
+# Veilfinch robots.txt
+# Public pages may be crawled. Installer archives and the update feed are not search pages.
+User-agent: *
+Allow: /
+Disallow: /downloads/
+Disallow: /updates/
+
+Sitemap: https://veilfinch.com/sitemap.xml

@@ -8,6 +8,7 @@ export const TERMS_URL = '/legal/terms.html';
 export const PRIVACY_URL = '/legal/privacy.html';
 export const BRAND_KIT_URL = '/downloads/veilfinch-brand-kit.zip';
 export const VPN_GUIDE_URL = '/vpn.html';
+export const GUIDE_URL = '/guides/private-browsing-windows.html';
 
 export const NAV_LINKS = [
   { label: 'Preview', href: '#preview' },

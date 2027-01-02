@@ -256,6 +256,109 @@ try {
     await checkZip(`Brand kit download is a real ZIP: ${href}`, href);
   }
 
+  /* ---------------- SEO: robots, sitemap, metadata and structured data ---------------- */
+  const homeTitle = await page.title();
+  const homeDesc = (await page.locator('meta[name="description"]').getAttribute('content')) || '';
+  const homeRobots = (await page.locator('meta[name="robots"]').getAttribute('content')) || '';
+  check('SEO: home title targets a private browser for Windows and fits in search results', /private browser for windows/i.test(homeTitle) && homeTitle.length <= 65, `${homeTitle.length} chars: ${homeTitle}`);
+  check('SEO: home description is 70-170 chars and names Windows, the Firefox engine and uBlock Origin', homeDesc.length >= 70 && homeDesc.length <= 170 && /private browser/i.test(homeDesc) && /Windows/i.test(homeDesc) && /Firefox engine/i.test(homeDesc) && /uBlock Origin/i.test(homeDesc), `${homeDesc.length} chars`);
+  check('SEO: home robots meta allows indexing and large image previews', /index/i.test(homeRobots) && /follow/i.test(homeRobots) && /max-image-preview:large/i.test(homeRobots), homeRobots);
+  check('SEO: home canonical is https://veilfinch.com/', (await page.locator('link[rel="canonical"]').getAttribute('href')) === 'https://veilfinch.com/', '');
+  check('SEO: home has Open Graph and Twitter card tags with image alt text', (await page.locator('meta[property="og:title"]').count()) === 1 && (await page.locator('meta[property="og:image"]').getAttribute('content')) === 'https://veilfinch.com/brand/veilfinch-og.png' && (await page.locator('meta[name="twitter:card"]').getAttribute('content')) === 'summary_large_image' && (await page.locator('meta[name="twitter:image:alt"]').count()) === 1, '');
+  const heroLeadText = await page.locator('.hero-lead').innerText();
+  check('SEO: hero lead names the query "private browser for Windows" in visible copy', /private browser for Windows/i.test(heroLeadText), '');
+  let homeLd = null;
+  try {
+    homeLd = JSON.parse((await page.locator('head script[type="application/ld+json"]').textContent()) || '{}');
+  } catch {}
+  const homeLdGraph = (homeLd && Array.isArray(homeLd['@graph'])) ? homeLd['@graph'] : [];
+  const homeLdTypes = homeLdGraph.map((entry) => entry['@type']);
+  const softwareLd = homeLdGraph.find((entry) => entry['@type'] === 'SoftwareApplication');
+  check(
+    'SEO: home JSON-LD is valid with Organization, WebSite and SoftwareApplication (version 0.4.19, free offer)',
+    Boolean(homeLd) && ['Organization', 'WebSite', 'SoftwareApplication'].every((type) => homeLdTypes.includes(type)) && softwareLd && softwareLd.softwareVersion === '0.4.19' && softwareLd.offers && String(softwareLd.offers.price) === '0' && /Veilfinch-Setup\.exe$/.test(softwareLd.downloadUrl || ''),
+    homeLdTypes.join(', '),
+  );
+  let faqLd = null;
+  try {
+    faqLd = JSON.parse((await page.locator('#faq script[type="application/ld+json"]').textContent()) || '{}');
+  } catch {}
+  check(
+    'SEO: FAQ JSON-LD is valid and matches the visible FAQ questions',
+    Boolean(faqLd) && faqLd['@type'] === 'FAQPage' && Array.isArray(faqLd.mainEntity) && faqLd.mainEntity.length >= 8 && faqLd.mainEntity.some((item) => item.name === 'Does Veilfinch include a VPN?'),
+    faqLd && Array.isArray(faqLd.mainEntity) ? `${faqLd.mainEntity.length} questions` : 'missing',
+  );
+  const robotsRes = await context.request.get(`${BASE}/robots.txt`);
+  const robotsBody = robotsRes.ok() ? await robotsRes.text() : '';
+  const robotsType = robotsRes.headers()['content-type'] || '';
+  check(
+    'SEO: robots.txt is served as text with the sitemap URL and crawl rules (not the HTML app)',
+    robotsRes.ok() && /text\/plain/i.test(robotsType) && !/<html/i.test(robotsBody) && /Sitemap: https:\/\/veilfinch\.com\/sitemap\.xml/.test(robotsBody) && /Disallow: \/downloads\//.test(robotsBody) && /Disallow: \/updates\//.test(robotsBody),
+    `HTTP ${robotsRes.status()}, ${robotsType}`,
+  );
+  const sitemapRes = await context.request.get(`${BASE}/sitemap.xml`);
+  const sitemapBody = sitemapRes.ok() ? await sitemapRes.text() : '';
+  const sitemapType = sitemapRes.headers()['content-type'] || '';
+  const sitemapLocs = Array.from(sitemapBody.matchAll(/<loc>([^<]+)<\/loc>/g)).map((match) => match[1]);
+  const expectedLocs = [
+    'https://veilfinch.com/',
+    'https://veilfinch.com/vpn',
+    'https://veilfinch.com/guides/private-browsing-windows',
+    'https://veilfinch.com/changelog',
+    'https://veilfinch.com/legal/privacy',
+    'https://veilfinch.com/legal/terms',
+  ];
+  check(
+    'SEO: sitemap.xml is valid XML with every canonical page, clean URLs and lastmod dates',
+    sitemapRes.ok() && /xml/i.test(sitemapType) && /<\?xml version="1\.0" encoding="UTF-8"\?>/.test(sitemapBody) && expectedLocs.every((loc) => sitemapLocs.includes(loc)) && !sitemapLocs.some((loc) => loc.endsWith('.html')) && /<lastmod>2027-01-02<\/lastmod>/.test(sitemapBody),
+    `HTTP ${sitemapRes.status()}, ${sitemapType}, ${sitemapLocs.length} URLs`,
+  );
+  check('SEO: footer links to the private browsing guide and the free VPN guide', (await page.locator('a[href="/guides/private-browsing-windows.html"]').count()) >= 1 && (await page.locator('a[href="/vpn.html"]').count()) >= 1, '');
+  for (const [path, canonical, titleRe, mustHaveRe, ldTypes] of [
+    ['/vpn.html', 'https://veilfinch.com/vpn', /Free VPN/i, /Run in Private Windows/, ['WebPage', 'BreadcrumbList']],
+    ['/guides/private-browsing-windows.html', 'https://veilfinch.com/guides/private-browsing-windows', /Browse Privately on Windows/i, /uBlock Origin/, ['Article', 'FAQPage', 'BreadcrumbList']],
+    ['/changelog.html', 'https://veilfinch.com/changelog', /Changelog/i, /0\.4\.19/, ['WebPage', 'BreadcrumbList']],
+    ['/legal/privacy.html', 'https://veilfinch.com/legal/privacy', /Privacy Policy/i, /hide\.me/, ['WebPage', 'BreadcrumbList']],
+    ['/legal/terms.html', 'https://veilfinch.com/legal/terms', /Terms of Use/i, /partner link/i, ['WebPage', 'BreadcrumbList']],
+  ]) {
+    const res = await context.request.get(`${BASE}${path}`);
+    const html = res.ok() ? await res.text() : '';
+    const pageCanonical = (/<link rel="canonical" href="([^"]+)"/.exec(html) || [])[1] || '';
+    const pageDesc = (/<meta name="description" content="([^"]+)"/.exec(html) || [])[1] || '';
+    const hasSocial = /property="og:title"/.test(html) && /property="og:image"/.test(html) && /name="twitter:card"/.test(html);
+    const hasRobots = /<meta name="robots" content="index, follow/.test(html);
+    check(
+      `SEO: ${path} has a clean canonical, 70-170 char description, robots meta and social tags`,
+      res.ok() && pageCanonical === canonical && pageDesc.length >= 70 && pageDesc.length <= 170 && /<title>/.test(html) && titleRe.test(html) && mustHaveRe.test(html) && hasRobots && hasSocial,
+      `canonical ${pageCanonical || 'missing'}, description ${pageDesc.length} chars`,
+    );
+    let pageLdTypes = [];
+    let pageLdValid = false;
+    try {
+      const blocks = Array.from(html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g));
+      pageLdValid = blocks.length > 0;
+      for (const block of blocks) {
+        const parsed = JSON.parse(block[1]);
+        const graph = Array.isArray(parsed['@graph']) ? parsed['@graph'] : [parsed];
+        pageLdTypes.push(...graph.map((entry) => entry['@type']));
+      }
+    } catch {
+      pageLdValid = false;
+    }
+    check(
+      `SEO: ${path} JSON-LD is valid and includes ${ldTypes.join(', ')}`,
+      pageLdValid && ldTypes.every((type) => pageLdTypes.includes(type)),
+      pageLdTypes.join(', '),
+    );
+  }
+  const guideRes = await context.request.get(`${BASE}/guides/private-browsing-windows.html`);
+  const guideHtml = guideRes.ok() ? await guideRes.text() : '';
+  check(
+    'Private browsing guide covers Private windows, tracker blocking, HTTPS-Only, encrypted DNS, IP and WebRTC checks, and updates',
+    guideRes.ok() && /<h1>How to browse privately on Windows<\/h1>/.test(guideHtml) && /Ctrl\+Shift\+P/.test(guideHtml) && /uBlock Origin/.test(guideHtml) && /HTTPS-Only/.test(guideHtml) && /DNS-over-HTTPS/.test(guideHtml) && /WebRTC/.test(guideHtml) && /Check for Updates/.test(guideHtml) && /href="\/vpn\.html"/.test(guideHtml) && /releases\/latest\/download\/Veilfinch-Setup\.exe/.test(guideHtml),
+    `HTTP ${guideRes.status()}`,
+  );
+
   /* ---------------- Legal pages, update feed and current copy ---------------- */
   const bodyText = await page.locator('body').innerText();
   check('Page copy no longer says history is cleared on close', !/history (is )?cleared (on|on every) close|clear(s)? itself/i.test(bodyText), '');
