@@ -671,6 +671,12 @@ try {
     ''
   );
   check(
+    'Launcher and installer reject Windows path tricks in zip entries (trailing dots/spaces, reserved device names) and unpack files one by one (0.4.20)',
+    /ReservedDeviceNames/.test(launcherSource) && /TrimEnd\(' ', '\.'\)/.test(launcherSource) && /entry\.ExtractToFile\(full, true\)/.test(launcherSource) && !/ZipFile\.ExtractToDirectory/.test(launcherSource) &&
+      /ReservedDeviceNames/.test(readFileSync(join(ROOT, 'gecko', 'installer', 'VeilfinchSetup.cs'), 'utf8')) && /TrimEnd\(' ', '\.'\)/.test(readFileSync(join(ROOT, 'gecko', 'installer', 'VeilfinchSetup.cs'), 'utf8')),
+    ''
+  );
+  check(
     'In-browser update UI is built into the engine: Help/app-menu item, app-menu banner, update dialog and Settings group',
     Boolean(brand) && brand.update_ui === true,
     brand ? `updateUi=${brand.update_ui}` : 'scan failed'
@@ -754,6 +760,11 @@ try {
     /openStartHelper\('bookmarks'/.test(startJs) && !/about:bookmarks/.test(startJs + openJs) && /HELPER = .*bookmarks/.test(openJs) && /showPlacesOrganizer\("AllBookmarks"\)/.test(openJs),
     ''
   );
+  check(
+    'Start page helper accepts only the bundled start page UUID: another add-on go.html page is ignored (0.4.20)',
+    /BUNDLED_START_ID = "veilfinch-start@veilfinch\.local"/.test(openJs) && /extensions\.webextensions\.uuids/.test(openJs) && /m\[1\]\.toLowerCase\(\) !== expected/.test(openJs) && /if \(!expected \|\|/.test(openJs),
+    ''
+  );
   const policyTextCheck = readFileSync(join(ROOT, 'gecko', 'overlay', 'policies.template.json'), 'utf8');
   check(
     'Start page 0.4.19: optional free VPN card links to the hide.me Firefox add-on, has setup steps (Private windows + WebRTC) and Open Add-ons, and a Customize switch; no VPN add-on is bundled',
@@ -796,7 +807,7 @@ try {
   const signedInfo = existsSync(join(STAGE, 'engine', 'firefox.exe')) ? psFileInfo(join(STAGE, 'engine', 'firefox.exe')) : '';
   check(
     'Task Manager branding: engine copy veilfinch-engine.exe reports Veilfinch (description, product, version, internal name); signed firefox.exe stays Mozilla Firefox for VMP',
-    /^Veilfinch\|Veilfinch\|0\.4\.19/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
+    /^Veilfinch\|Veilfinch\|0\.4\.20/.test(brandedInfo) && /veilfinch-engine/.test(brandedInfo) && /^Firefox\|Firefox\|153\.9\.0/.test(signedInfo),
     `branded=${brandedInfo}, signed=${signedInfo}`
   );
   const iconHash = (file) => {
@@ -851,7 +862,7 @@ try {
   const startCss = existsSync(join(ROOT, 'gecko', 'extension', 'start.css')) ? readFileSync(join(ROOT, 'gecko', 'extension', 'start.css'), 'utf8') : '';
   check(
     'Start page copy matches 0.4 (normal + Private; no "history cleared on exit")',
-    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.19/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
+    /Normal when you want it/i.test(startHtml) && /Private windows/i.test(startHtml) && /Veilfinch 0\.4\.20/.test(startHtml) && !/history (is )?cleared|cleared on exit|Private by default/i.test(startHtml),
     ''
   );
   check(
@@ -1504,7 +1515,7 @@ try {
 
     const updDescribe = await chromeEval(
       `const L = window.VeilfinchUpdateLib;
-       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.19"), error: L.describeStatus("error:bad-manifest") };`
+       return { checking: L.describeStatus("checking"), downloading: L.describeStatus("downloading:9.9.9:42"), pending: L.describeStatus("pending:9.9.9"), uptodate: L.describeStatus("uptodate:0.4.20"), error: L.describeStatus("error:bad-manifest") };`
     );
     check(
       'Update status text covers checking and download progress with a percentage (no "already running" message)',
@@ -1544,7 +1555,7 @@ try {
     );
     check(
       'Update dialog checks the live feed through the launcher helper and reports up to date',
-      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.19/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
+      dlgInfo.opened && dlgInfo.loaded && dlgInfo.state === 'uptodate' && /up to date/i.test(dlgInfo.text || '') && dlgInfo.restartHidden === true && /Veilfinch 0\.4\.20/.test(dlgInfo.version || '') && dlgInfo.notes >= 5 && dlgInfo.brandFn === true && Boolean(dlgInfo.brandLogo) && /^chrome:\/\/branding\/content\/icon128\.png$/.test(dlgInfo.brandLogo.src) && dlgInfo.brandLogo.loaded === true && dlgInfo.brandLogo.width > 0,
       JSON.stringify(dlgInfo)
     );
 
@@ -1581,8 +1592,8 @@ try {
          res.pane = pane ? pane.name : null;
          res.visible = !group.hidden && group.getBoundingClientRect().height > 0 && !!pane && pane.name === "paneAbout" && !pane.hidden;
          res.text = text.slice(0, 400);
-         res.hasVersion = /Veilfinch 0\.4\.19/.test(text);
-         res.hasWhatsNew = /What's new in 0\.4\.19/.test(text);
+         res.hasVersion = /Veilfinch 0\.4\.20/.test(text);
+         res.hasWhatsNew = /What's new in 0\.4\.20/.test(text);
          const checkBtn = root.getElementById("veilfinch-updates-check");
          if (checkBtn) {
            checkBtn.click();
@@ -2489,7 +2500,7 @@ try {
       try { return readFileSync(join(root, rel), 'utf8').trim(); } catch { return ''; }
     };
     const mk = (version, hash) => JSON.stringify({ version, url: `${BASE}/update.zip`, sha256: hash, notes: 'test update' });
-    updateManifests['/updates/uptodate.json'] = mk('0.4.19', sha);
+    updateManifests['/updates/uptodate.json'] = mk('0.4.20', sha);
     updateManifests['/updates/bad.json'] = mk('9.9.9', '0'.repeat(64));
     updateManifests['/updates/good.json'] = mk('9.9.9', sha);
     updateManifests['/updates/slow-good.json'] = mk('9.9.9', sha);
@@ -2541,7 +2552,7 @@ try {
       });
     if (!RESTART_ONLY) {
     const rUp = await runUpd(['--check-update'], 'uptodate.json');
-    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.19', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
+    check('Updater: current version reports "uptodate"', rUp.status === 0 && readTxt('updates/status.txt') === 'uptodate:0.4.20', `exit ${rUp.status}, status "${readTxt('updates/status.txt')}"`);
 
     const rNoSha = await runUpd(['--check-update'], 'nosha.json');
     check(
@@ -2687,6 +2698,41 @@ try {
       `exit ${rSlip.status}, apply-status "${slipStatus}", log: ${slipLog.split('\n').filter(Boolean).pop()?.slice(0, 120) || ''}`
     );
 
+    // 0.4.20: Windows ignores trailing dots and spaces, so ".. " acts as "..". The
+    // updater must refuse such an entry before extraction, like a plain ".." path.
+    const dotSlipApp = join(updateWork, 'dotslip-app');
+    const dotSlipEngine = join(dotSlipApp, 'engine');
+    mkdirSync(join(dotSlipApp, 'updates'), { recursive: true });
+    mkdirSync(dotSlipEngine, { recursive: true });
+    copyFileSync(LAUNCHER, join(dotSlipApp, 'Veilfinch.exe'));
+    for (const engineFile of ['veilfinch-engine.exe', 'firefox.exe', 'xul.dll', 'CoreMessagingXP.dll', 'nss3.dll', 'gkcodecs.dll', 'mozavcodec.dll']) {
+      writeFileSync(join(dotSlipEngine, engineFile), 'stub');
+    }
+    writeFileSync(join(dotSlipApp, 'marker.txt'), 'old');
+    const dotSlipZip = join(updateWork, 'dotslip.zip');
+    const dotSlipPy = [
+      'import sys, zipfile',
+      'z = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED)',
+      'z.writestr(".. \\\\escaped.txt", "must not be written")',
+      'z.writestr("CON.txt", "must not be written")',
+      'z.writestr("marker.txt", "new")',
+      'z.close()',
+    ].join('\n');
+    const dotSlipRun = spawnSync('python', ['-c', dotSlipPy, dotSlipZip], { encoding: 'utf8' });
+    const dotSlipSha = dotSlipRun.status === 0 ? createHash('sha256').update(readFileSync(dotSlipZip)).digest('hex') : '';
+    writeFileSync(join(dotSlipApp, 'updates', 'pending.zip'), existsSync(dotSlipZip) ? readFileSync(dotSlipZip) : Buffer.from('no zip'));
+    writeFileSync(join(dotSlipApp, 'updates', 'pending.txt'), '9.9.9');
+    writeFileSync(join(dotSlipApp, 'updates', 'pending.sha256'), dotSlipSha);
+    const rDotSlip = spawnSync(join(dotSlipApp, 'Veilfinch.exe'), ['--apply-update'], { windowsHide: true, env: { ...process.env, VEILFINCH_NO_TRAY: '1' }, encoding: 'utf8' });
+    const dotSlipStatus = (() => { try { return readFileSync(join(dotSlipApp, 'updates', 'apply-status.txt'), 'utf8').trim(); } catch { return ''; } })();
+    const dotSlipLog = (() => { try { return readFileSync(join(dotSlipApp, 'updates', 'apply.log'), 'utf8'); } catch { return ''; } })();
+    check(
+      'Updater: an archive path with a trailing-dot ".. " segment or a reserved device name (CON.txt) is refused before extraction (0.4.20)',
+      dotSlipRun.status === 0 && rDotSlip.status === 1 && dotSlipStatus === 'failed' && readFileSync(join(dotSlipApp, 'marker.txt'), 'utf8').trim() === 'old' &&
+        !existsSync(join(dotSlipApp, 'updates', 'escaped.txt')) && /unsafe path/.test(dotSlipLog) && existsSync(join(dotSlipApp, 'updates', 'pending.zip')),
+      `exit ${rDotSlip.status}, apply-status "${dotSlipStatus}", log: ${dotSlipLog.split('\n').filter(Boolean).pop()?.slice(0, 120) || ''}`
+    );
+
     const rNone = await runUpd(['--apply-update'], 'good.json');
     check(
       'Updater: replaced launcher runs and deletes Veilfinch.exe.old on start; nothing pending reports "none"',
@@ -2710,7 +2756,7 @@ try {
     const staleApply = readFileSync(join(staleApp, 'updates', 'apply-status.txt'), 'utf8').trim();
     check(
       'Updater: a pending update that is not newer than the app is dropped and never applied',
-      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.19',
+      rStalePending.status === 0 && staleApply === 'none' && readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim() === 'old' && !existsSync(join(staleApp, 'updates', 'pending.txt')) && !existsSync(join(staleApp, 'updates', 'pending.zip')) && readFileSync(join(staleApp, 'updates', 'status.txt'), 'utf8').trim() === 'uptodate:0.4.20',
       `exit ${rStalePending.status}, apply-status "${staleApply}", marker "${readFileSync(join(staleApp, 'marker.txt'), 'utf8').trim()}"`
     );
 
@@ -2816,7 +2862,7 @@ try {
     const hUp = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: --download-update reports uptodate and leaves nothing pending',
-      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.19' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
+      hUp.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.20' && !existsSync(join(helperDir, 'updates', 'pending.txt')),
       `exit ${hUp.status}, status "${helperRead('updates/status.txt')}"`
     );
     const firstHelper = runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/slow-good.json` }, 40000);
@@ -2836,7 +2882,7 @@ try {
     const thirdHelper = await runLauncher(helperExe, ['--download-update'], { VEILFINCH_UPDATE_URL: `${BASE}/updates/uptodate.json` }, 40000);
     check(
       'Updater helper: after the pending files are gone, a new helper reports a fresh uptodate status',
-      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.19',
+      thirdHelper.status === 0 && helperRead('updates/status.txt') === 'uptodate:0.4.20',
       `exit ${thirdHelper.status}, status "${helperRead('updates/status.txt')}"`
     );
 

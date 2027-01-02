@@ -1,4 +1,4 @@
-VEILFINCH 0.4.19 for Windows - "Firefox engine" prototype
+VEILFINCH 0.4.20 for Windows - "Firefox engine" prototype
 ========================================================
 
 Everyday browsing, with a Private window that leaves nothing.
@@ -27,7 +27,7 @@ veilfinch.com/legal before you use it with anything important.
 
 INSTALLING
 ----------
-Single file: run Veilfinch-Setup-0.4.19.exe. It installs to
+Single file: run Veilfinch-Setup-0.4.20.exe. It installs to
 %LOCALAPPDATA%\Veilfinch (or the folder you choose), makes Desktop and Start menu
 shortcuts, shows a short "installed" message, and then opens Veilfinch by itself.
 Silent installs (--silent) also start Veilfinch unless you add --no-launch. Your
@@ -188,7 +188,7 @@ WHAT WORKS (AND HOW IT WAS CHECKED)
       (The uBlock button looks grey/dim on the Veilfinch start page and on other
       browsers' protected pages: Firefox does not let extensions run on its own
       local pages. On normal websites it is active and shows its normal badge.)
-    * Veilfinch Start 0.4.19 - the local start page (search, customizable quick
+    * Veilfinch Start 0.4.20 - the local start page (search, customizable quick
       links and sections via the Customize button, your bookmarks with a working
       Manage bookmarks button, Auto/Light/Dark theme, welcome card, Private
       window button, an optional free hide.me VPN card with setup steps) and the
@@ -489,6 +489,20 @@ UPGRADE NOTES (read first)
   Windows profiles.ini paths with forward slashes are fixed in 0.4.5. Bookmarks
   imported from HTML appear on the start page at once and in the Library under
   Bookmarks Menu > Bookmarks bar (or the folder names in the HTML file).
+
+WHAT IS NEW IN 0.4.20
+---------------------
+- Security hardening. The updater now refuses update zip entries that use
+  Windows path tricks: a path segment with trailing dots or spaces (Windows
+  ignores them, so ".. " acts as ".."), a reserved device name (CON, NUL,
+  COM1...), an invalid character, a drive letter or an alternate data stream.
+  It also writes each unpacked file itself instead of trusting the archive
+  layout, on top of the existing SHA-256 check, zip-slip check and "never
+  touch Profiles or updates" rule. The installer uses the same stricter path
+  checks. The internal helper that opens Settings, Library or Add-ons now
+  accepts only the bundled Veilfinch Start page (its extension UUID), not
+  another add-on's go.html page. No visible change to normal or Private
+  browsing; bookmarks, logins, settings and add-ons stay.
 
 WHAT IS NEW IN 0.4.19
 ---------------------
@@ -929,5 +943,5 @@ github.com/btwfrost/veilfinch). See LICENSE-NOTICES.txt for engine changes.
 this project. No formal trademark search has been done. Veilfinch is not affiliated
 with Mozilla or LibreWolf.
 
-Prototype 0.4.19 (Firefox engine), January 2027. Free prototype.
+Prototype 0.4.20 (Firefox engine), January 2027. Free prototype.
 There is no paid plan for now. No ads, no data sale, no account.

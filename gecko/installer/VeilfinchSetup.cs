@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Veilfinch installer")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.19.0")]
-[assembly: AssemblyVersion("0.4.19.0")]
+[assembly: AssemblyFileVersion("0.4.20.0")]
+[assembly: AssemblyVersion("0.4.20.0")]
 
 namespace VeilfinchSetup
 {
@@ -30,9 +30,9 @@ namespace VeilfinchSetup
     // Veilfinch. Existing Profiles and updates folders are kept.
     //
     // Silent use (tests, scripted installs):
-    //   Veilfinch-Setup-0.4.19.exe --silent --dir <folder> --no-launch
+    //   Veilfinch-Setup-0.4.20.exe --silent --dir <folder> --no-launch
     // Integrity check only (no files written outside a temporary folder):
-    //   Veilfinch-Setup-0.4.19.exe --self-check
+    //   Veilfinch-Setup-0.4.20.exe --self-check
     // Exit codes: 0 success, 3 integrity check failed, 1 other failure.
     internal static class Program
     {
@@ -65,7 +65,7 @@ namespace VeilfinchSetup
             if (!silent)
             {
                 DialogResult answer = MessageBox.Show(
-                    "Install Veilfinch 0.4.19 to:\n\n" + dir +
+                    "Install Veilfinch 0.4.20 to:\n\n" + dir +
                     "\n\nBookmarks, saved passwords and settings already in that folder are kept. " +
                     "The installer is unsigned, so Windows may ask you to confirm.",
                     "Veilfinch Setup",
@@ -117,7 +117,7 @@ namespace VeilfinchSetup
                     // click OK, so the new browser window is not hidden behind this
                     // dialog and setup cannot exit before Veilfinch has started.
                     MessageBox.Show(
-                        "Veilfinch 0.4.19 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
+                        "Veilfinch 0.4.20 is installed.\n\nBookmarks, saved passwords and history stay in normal windows; Private windows leave nothing.\n\nClick OK to open Veilfinch.",
                         "Veilfinch Setup",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -271,7 +271,15 @@ namespace VeilfinchSetup
         }
 
         // Maps a zip entry name to a path under rootWithSlash, rejecting rooted
-        // paths, drive letters, alternate data streams and ".." segments.
+        // paths, drive letters, alternate data streams, ".." segments, trailing
+        // dots or spaces (Windows ignores them, so ".. " acts as ".."), invalid
+        // characters and reserved device names (CON, NUL, COM1...).
+        private static readonly string[] ReservedDeviceNames = new string[] {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
         private static string SafeEntryPath(string entryName, string rootWithSlash)
         {
             string rel = entryName.Replace('/', '\\');
@@ -281,9 +289,23 @@ namespace VeilfinchSetup
                 throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
             }
             string[] parts = rel.Split(new char[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string part in parts)
+            foreach (string rawPart in parts)
             {
-                if (part == "..")
+                string part = rawPart.TrimEnd(' ', '.');
+                if (part.Length == 0 || part == "." || part == ".." || part != rawPart)
+                {
+                    throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
+                }
+                foreach (char c in rawPart)
+                {
+                    if (c < 32 || "<>\"|?*".IndexOf(c) >= 0)
+                    {
+                        throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
+                    }
+                }
+                int dot = part.IndexOf('.');
+                string stem = dot >= 0 ? part.Substring(0, dot) : part;
+                if (Array.IndexOf(ReservedDeviceNames, stem.ToUpperInvariant()) >= 0)
                 {
                     throw new IntegrityException("The installer payload contains an unsafe path: " + entryName);
                 }

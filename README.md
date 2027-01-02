@@ -19,14 +19,14 @@ local start page, an automated engine security update check and a static website
 an **unsigned early build**, not a finished product. It has had no independent
 security audit.
 
-The latest release assets (Veilfinch 0.4.19) were published on 1 January 2027 with
+The latest release assets (Veilfinch 0.4.20) were published on 2 January 2027 with
 these SHA-256 checksums:
 
 | Asset | SHA-256 |
 | --- | --- |
-| `Veilfinch-Setup.exe` | `c9e25dcbf360d340fc2f189ac5439c556023fac1b2f8466436fbd42746997b1d` |
-| `Veilfinch-Portable.zip` | `236b0c7852a5b881f30c18da565932d05d1831a0038e95d748847481b9535ff7` |
-| `Veilfinch-Update.zip` | `cbd95b21eff1764cd90d1f3e18d183d015ab21370b83805ff68a2d8354862085` |
+| `Veilfinch-Setup.exe` | `01aa4fe8d3180fafc08c03b608928740a464c18c8ff6e235ef8830a77af3ae75` |
+| `Veilfinch-Portable.zip` | `0b5540c25b64c3b5a13e2b1827acfb0b3b69269f678a06f87ddc4f030c52efa1` |
+| `Veilfinch-Update.zip` | `62949b2d283cd5a96dc2b7ff8dee4a4823ce26c592a8bfa88e808b99fc8b94c3` |
 
 ## Upgrade notes (read first)
 
@@ -86,6 +86,33 @@ these SHA-256 checksums:
 - **Firefox Account and Sync:** **Settings > Account and sync** (and the
   Firefox Account toolbar button) now work with a standard Mozilla account.
   Nothing is sent until you sign in. Telemetry and studies stay off.
+
+## What is new in 0.4.20
+
+- **Security hardening release.** No browsing change: normal windows, Private
+  windows, bookmarks, saved logins, settings, add-ons and the start page work
+  as in 0.4.19. Signed engine files and their `.sig` files stay unchanged.
+- **Update archives hardened.** The updater refuses update zip entries that use
+  Windows path tricks: a path segment with trailing dots or spaces (Windows
+  ignores them, so `.. ` acts as `..`), a reserved device name (CON, PRN, AUX,
+  NUL, COM1-9, LPT1-9), an invalid character, a drive letter or an alternate
+  data stream. It also unpacks each file itself (`ExtractToFile`) instead of
+  calling `ZipFile.ExtractToDirectory`. The existing SHA-256 check, plain
+  zip-slip refusal and the rule that an update never touches `Profiles` or
+  `updates` stay.
+- **Installer path checks match.** Veilfinch Setup applies the same stricter
+  entry checks (`SafeEntryPath`) before extracting its payload.
+- **Start page helper limited to Veilfinch Start.** The internal helper
+  `veilfinch-open.js` that opens Settings, the bookmarks Library or Add-ons from
+  the start page now accepts only the bundled `veilfinch-start@veilfinch.local`
+  extension, checked by its moz-extension UUID from
+  `extensions.webextensions.uuids`. A `go.html` page from another add-on is
+  ignored. (Before, any add-on's `go.html` could trigger the same allowed
+  targets.)
+- **Checks:** `scripts/verify-gecko.mjs` checks the new refusal with an update
+  archive that contains a `.. ` segment and a `CON.txt` entry, the start page
+  helper source and the existing Private-window, add-on, updater, installer and
+  Widevine checks. `verify-installer.mjs` checks the new installer path rules.
 
 ## What is new in 0.4.19
 
@@ -1409,7 +1436,7 @@ Ctrl+Shift+Delete.
 
 ## What works (checked by the scripts in `scripts/`)
 
-- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.19.
+- Bundled add-ons active: uBlock Origin 1.78.2 and Veilfinch Start 0.4.20.
   ClearURLs, bundled up to 0.3.7, is no longer installed and not in the policy;
   a profile that still has it (made by 0.3.7 or earlier) loses the add-on once on
   the next start (a ClearURLs you install later stays), and the leftover

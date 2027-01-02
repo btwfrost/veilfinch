@@ -10,15 +10,30 @@
 //   addons           about:addons (for example, to allow the optional hide.me
 //                    VPN add-on in Private windows)
 //
-// Only the bundled start page extension's own go.html is accepted: moz-extension
-// pages cannot be loaded by websites, and the target is checked against a short
-// allowlist before it is used.
+// Only the bundled start page extension's own go.html is accepted: the UUID in
+// the URL must match veilfinch-start@veilfinch.local from the engine's extension
+// UUID map, so another add-on's go.html is ignored. The target is checked
+// against a short allowlist before it is used.
 /* global Services, PlacesCommandHook, document, window, setTimeout */
 (function () {
   "use strict";
 
-  const HELPER = /^moz-extension:\/\/[^/]+\/go\.html#open=(settings-(general|home|search|privacy|sync)|bookmarks|addons)$/;
+  const BUNDLED_START_ID = "veilfinch-start@veilfinch.local";
+  const HELPER = /^moz-extension:\/\/([0-9a-fA-F-]{36})\/go\.html#open=(settings-(general|home|search|privacy|sync)|bookmarks|addons)$/;
   let started = false;
+
+  // moz-extension UUID of the bundled start page, or "" when unknown.
+  function bundledStartUuid() {
+    try {
+      const map = JSON.parse(
+        Services.prefs.getStringPref("extensions.webextensions.uuids", "{}")
+      );
+      const uuid = map && map[BUNDLED_START_ID];
+      return typeof uuid === "string" ? uuid.toLowerCase() : "";
+    } catch (e) {
+      return "";
+    }
+  }
 
   function targetFor(uri) {
     let spec = "";
@@ -28,7 +43,10 @@
       return null;
     }
     const m = HELPER.exec(spec);
-    return m ? m[1] : null;
+    if (!m) return null;
+    const expected = bundledStartUuid();
+    if (!expected || m[1].toLowerCase() !== expected) return null;
+    return m[2];
   }
 
   function onLocationChange(browser, webProgress, request, location) {

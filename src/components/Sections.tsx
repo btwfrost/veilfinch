@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { Reveal } from './Reveal';
 import { LogoMark } from './Logo';
-import { DOWNLOAD_URL, PROTOTYPE_FEATURES, TRUST_POINTS } from '@/data/site';
+import { DOWNLOAD_URL, GUIDE_URL, PROTOTYPE_FEATURES, TRUST_POINTS } from '@/data/site';
 
 /* ------------------------------------------------------------------ */
 /* Trust marquee                                                       */
@@ -664,7 +664,7 @@ export function PrivacyPromise() {
           </ul>
           <p className="limits-foot">
             <b>Before version 1.0:</b> code signing, deeper engine work of our own, wider speed
-            and DRM service tests and an independent security audit. The 0.4.19 prototype runs on the
+            and DRM service tests and an independent security audit. The 0.4.20 prototype runs on the
             Firefox ESR 153 engine (official Mozilla build), carries Veilfinch branding throughout and has had
             no audit yet.
           </p>
@@ -681,7 +681,7 @@ export function PrivacyPromise() {
 const FAQS = [
   {
     q: 'Can I use Veilfinch today?',
-    a: 'Yes. Download the 0.4.19 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
+    a: 'Yes. Download the 0.4.20 Windows prototype — one .exe installer — and it installs to your user folder with Desktop and Start menu shortcuts. It runs on the Firefox ESR 153 engine (the official Mozilla VMP-signed build, so Netflix and other Widevine video can play), so Firefox add-ons, bookmarks, saved passwords, autofill and video work. Netflix playback is confirmed working with a real account (maintainer report, 1 January 2027). It is not a finished product: it is unsigned, other paid streaming services were not tested with an account, and it has not had an independent security audit.',
   },
   {
     q: 'What is the difference between normal and Private windows?',
@@ -833,7 +833,8 @@ export function FinalCta() {
               </a>
             </div>
             <p className="cta-note">
-              Free prototype · Firefox ESR 153 engine · Windows 10/11 · 64-bit · Unsigned early build
+              Free prototype · Firefox ESR 153 engine · Windows 10/11 · 64-bit · Unsigned early build ·{' '}
+              <a href={GUIDE_URL}>Private browsing guide</a>
             </p>
           </div>
 

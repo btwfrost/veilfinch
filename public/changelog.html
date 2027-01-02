@@ -4,12 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Veilfinch Changelog — Release Notes and Version History</title>
-    <meta name="description" content="Veilfinch changelog: release notes and version history for the Windows prototype, newest first, from 0.3.0 to 0.4.19." />
+    <meta name="description" content="Veilfinch changelog: release notes and version history for the Windows prototype, newest first, from 0.3.0 to 0.4.20." />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#0c1712" />
     <link rel="canonical" href="https://veilfinch.com/changelog" />
     <meta property="og:title" content="Veilfinch Changelog — Release Notes and Version History" />
-    <meta property="og:description" content="Release notes and version history for the Veilfinch Windows prototype, newest first, from 0.3.0 to 0.4.19." />
+    <meta property="og:description" content="Release notes and version history for the Veilfinch Windows prototype, newest first, from 0.3.0 to 0.4.20." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://veilfinch.com/changelog" />
     <meta property="og:site_name" content="Veilfinch" />
@@ -22,6 +24,7 @@
     <meta name="twitter:title" content="Veilfinch Changelog — Release Notes and Version History" />
     <meta name="twitter:description" content="Release notes and version history for the Veilfinch Windows prototype, newest first." />
     <meta name="twitter:image" content="https://veilfinch.com/brand/veilfinch-og.png" />
+    <meta name="twitter:image:alt" content="Veilfinch — the web, without the watchers." />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -31,7 +34,7 @@
             "@id": "https://veilfinch.com/changelog#webpage",
             "url": "https://veilfinch.com/changelog",
             "name": "Veilfinch Changelog — Release Notes and Version History",
-            "description": "Release notes and version history for the Veilfinch Windows prototype, newest first, from 0.3.0 to 0.4.19.",
+            "description": "Release notes and version history for the Veilfinch Windows prototype, newest first, from 0.3.0 to 0.4.20.",
             "isPartOf": { "@id": "https://veilfinch.com/#website" },
             "inLanguage": "en",
             "dateModified": "2027-01-02",
@@ -88,6 +91,18 @@
           <a href="https://github.com/btwfrost/veilfinch">Source code</a>
         </nav>
       </header>
+
+      <section class="entry" id="v0-4-20">
+        <h2>0.4.20</h2>
+        <p class="meta">2 January 2027 · Security hardening: stricter update archive paths, start page helper limited to the bundled start page</p>
+        <ul>
+          <li><b>Update archive paths hardened:</b> the updater now refuses update zip entries that use Windows path tricks. It rejects a path segment with trailing dots or spaces (Windows ignores them, so <code>.. </code> acts as <code>..</code>), reserved device names such as <code>CON</code> or <code>COM1</code>, invalid characters, drive letters and alternate data streams. It also unpacks each file itself instead of trusting the archive layout. The existing SHA-256 check, plain zip-slip refusal and the rule that an update never touches <code>Profiles</code> or <code>updates</code> stay.</li>
+          <li><b>Installer path checks match:</b> Veilfinch Setup uses the same stricter entry checks before it extracts its payload.</li>
+          <li><b>Start page helper limited to Veilfinch Start:</b> the internal helper that opens Settings, the bookmarks Library or Add-ons from the start page now accepts only the bundled Veilfinch Start extension (checked by its extension UUID). A <code>go.html</code> page from another add-on is ignored.</li>
+          <li><b>No browsing change:</b> normal windows, Private windows, bookmarks, saved logins, settings, add-ons and the start page work as in 0.4.19. Signed engine files and their <code>.sig</code> files stay unchanged.</li>
+          <li><b>Checks:</b> the build checks the new updater refusal with an update archive that contains a <code>.. </code> segment and a <code>CON.txt</code> entry, the installer path checks, the start page helper source, and the existing Private-window, add-on, updater, installer and Widevine checks.</li>
+        </ul>
+      </section>
 
       <section class="entry" id="v0-4-19">
         <h2>0.4.19</h2>
@@ -358,7 +373,7 @@
       </section>
 
       <footer>
-        Veilfinch 0.4.19 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
+        Veilfinch 0.4.20 prototype · 1 January 2027 · Free, unsigned early build. Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>
   </body>

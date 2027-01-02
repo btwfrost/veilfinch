@@ -1,6 +1,6 @@
 # Ready to submit (see README.md in this folder).
 PackageIdentifier: Veilfinch.Veilfinch
-PackageVersion: 0.4.19
+PackageVersion: 0.4.20
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.10.0

@@ -7,6 +7,8 @@
     <meta name="description" content="Veilfinch Privacy Policy: what the Windows prototype browser and veilfinch.com keep, what leaves your PC, and how the optional hide.me add-on works." />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#0c1712" />
     <link rel="canonical" href="https://veilfinch.com/legal/privacy" />
     <meta property="og:title" content="Privacy Policy — Veilfinch" />
     <meta property="og:description" content="What the Veilfinch Windows prototype and veilfinch.com keep, what leaves your PC, and how the optional hide.me add-on works." />
@@ -21,6 +23,7 @@
     <meta name="twitter:title" content="Privacy Policy — Veilfinch" />
     <meta name="twitter:description" content="What the Veilfinch Windows prototype and veilfinch.com keep, and what leaves your PC." />
     <meta name="twitter:image" content="https://veilfinch.com/brand/veilfinch-og.png" />
+    <meta name="twitter:image:alt" content="Veilfinch — the web, without the watchers." />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -115,7 +118,7 @@
         <li><b>Websites you visit</b> receive your IP address, the usual request data and anything you type. Veilfinch itself does not hide your IP address and includes no VPN or relay. The optional hide.me add-on described below can hide your IP address for browser traffic only, when you install it and turn it on. The browser sends the standard Firefox ESR 153 user agent (no extra Veilfinch token), and its built-in fingerprinting protection sends a common, non-unique set of browser characteristics (Resist Fingerprinting is off by default so sign-ins on streaming sites are not rejected). Private windows also send the Global Privacy Control opt-out header (<code>Sec-GPC: 1</code>), as Firefox does; normal windows do not. The toolbar button <b>Forget this site</b> clears cookies, site storage and cache for the active site only, on your PC; it sends nothing. In a Private window it clears that window's cookies at once; private-window site storage clears when the window closes.</li>
         <li><b>DNS:</b> the engine uses DNS-over-HTTPS to Quad9 (<code>dns.quad9.net</code>) with system fallback. You can change or disable it in Settings.</li>
         <li><b>Search:</b> the start page and address bar use DuckDuckGo. In normal windows, search suggestions send what you type to DuckDuckGo as you type; you can turn suggestions off. In Private windows suggestions are off. DuckDuckGo's own privacy policy applies.</li>
-        <li><b>Update check:</b> when Veilfinch starts, and again every 6 hours while it stays open, a small helper process (<code>Veilfinch.exe --download-update</code>) requests <code>https://veilfinch.com/updates/stable.json</code> and, when a newer version exists, downloads it from GitHub. The same check runs when you choose <b>Check for Updates…</b> in the Help menu, the application menu or Settings &gt; About Veilfinch. The helper may keep running after you close the browser until the download finishes; the next start, or <b>Restart to Update</b>, installs it. The request includes your IP address and a <code>Veilfinch-Updater/0.4.19</code> user agent. It contains no browsing data or identifier. You can block the address to stop checks.</li>
+        <li><b>Update check:</b> when Veilfinch starts, and again every 6 hours while it stays open, a small helper process (<code>Veilfinch.exe --download-update</code>) requests <code>https://veilfinch.com/updates/stable.json</code> and, when a newer version exists, downloads it from GitHub. The same check runs when you choose <b>Check for Updates…</b> in the Help menu, the application menu or Settings &gt; About Veilfinch. The helper may keep running after you close the browser until the download finishes; the next start, or <b>Restart to Update</b>, installs it. The request includes your IP address and a <code>Veilfinch-Updater/0.4.20</code> user agent. It contains no browsing data or identifier. You can block the address to stop checks.</li>
         <li><b>Netflix data:</b> the one-time reset added in 0.4.9 cleared <code>netflix.com</code> cookies, site storage, service worker and cached files once per profile on your PC, to repair Netflix error Q7111 (the error happens when data stored on the device is broken). Its mark is fixed, not tied to the app version, so later updates never clear Netflix data again and the session stays. Netflix playback with a real account is confirmed working since the 0.4.11 engine switch (maintainer report, 1 January 2027). To clear Netflix data by hand, use <b>Forget this site</b> or Settings &gt; Privacy &amp; Security; this happens on your PC only and nothing is sent anywhere.</li>
         <li><b>Add-ons:</b> uBlock Origin downloads filter lists from its usual sources; Veilfinch Start is bundled. Other add-ons you install act under their own policies. Since 0.4.17 Private windows run only the add-ons you allow for Private windows; uBlock Origin and Veilfinch Start always run there.</li>
         <li><b>Optional free VPN add-on (hide.me):</b> since 0.4.19 the start page, Help menu and application menu link to a setup guide at <code>veilfinch.com/vpn.html</code> for the free hide.me Firefox add-on. Veilfinch does not install it, does not bundle a VPN, does not run VPN servers and does not receive your hide.me account details. If you install the add-on, allow it in Private windows and connect it, hide.me and its servers carry your browser traffic under hide.me's own terms and privacy policy; other apps are not covered. Current links are ordinary links and earn nothing; if a partner link is used, it is marked and Veilfinch may earn a commission when you buy a paid hide.me plan, at no extra cost to you.</li>
@@ -191,7 +194,7 @@
       </p>
 
       <footer>
-        Veilfinch 0.4.19 prototype · 1 January 2027 · Plain-language template, not legal advice.
+        Veilfinch 0.4.20 prototype · 1 January 2027 · Plain-language template, not legal advice.
         Engine: official Firefox ESR 153.9.0 build, MPL-2.0. Veilfinch code: MIT.
       </footer>
     </div>

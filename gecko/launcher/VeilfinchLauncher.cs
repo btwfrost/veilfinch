@@ -18,15 +18,15 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Veilfinch - private browser and launcher (Firefox engine prototype)")]
 [assembly: AssemblyProduct("Veilfinch")]
 [assembly: AssemblyCompany("Veilfinch prototype")]
-[assembly: AssemblyFileVersion("0.4.19.0")]
-[assembly: AssemblyVersion("0.4.19.0")]
-[assembly: AssemblyInformationalVersion("0.4.19 Firefox-engine prototype")]
+[assembly: AssemblyFileVersion("0.4.20.0")]
+[assembly: AssemblyVersion("0.4.20.0")]
+[assembly: AssemblyInformationalVersion("0.4.20 Firefox-engine prototype")]
 
 namespace Veilfinch
 {
     internal static class Program
     {
-        internal const string AppVersion = "0.4.19";
+        internal const string AppVersion = "0.4.20";
         private const string DefaultUpdateUrl = "https://veilfinch.com/updates/stable.json";
         // ClearURLs was bundled up to 0.3.7. Its Netflix rule removed jbv, tctx and
         // trackId from every request and broke episode/season links and sign-in. The
@@ -1280,32 +1280,86 @@ namespace Veilfinch
             }
         }
 
-        // Extracts zipPath into destDir, first checking every entry name so a zip-slip
-        // path (..\, a rooted path, a drive letter or an alternate data stream) can never
-        // write outside the unpack folder. ZipFile.ExtractToDirectory alone trusts the
-        // archive layout more than this launcher should.
+        // Extracts zipPath into destDir. Every entry name is checked first and each
+        // file is written by hand, so a zip-slip path can never write outside the
+        // unpack folder. Windows also ignores trailing dots and spaces in a file
+        // name, so a segment such as ".. " or "..." could act as ".."; such
+        // segments, drive letters, alternate data streams and reserved device names
+        // (CON, NUL, COM1...) are refused before anything is extracted.
+        private static readonly HashSet<string> ReservedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
+        private static string SafeZipEntryPath(string entryName, string root)
+        {
+            string rel = entryName.Replace('/', '\\');
+            if (rel.Length == 0) return null;
+            if (Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0 || rel.StartsWith("\\\\"))
+            {
+                throw new InvalidDataException("The update contains an unsafe path: " + entryName);
+            }
+            foreach (string rawPart in rel.Split(new char[] { '\\' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string part = rawPart.TrimEnd(' ', '.');
+                if (part.Length == 0 || part == "." || part == ".." || part != rawPart)
+                {
+                    throw new InvalidDataException("The update contains an unsafe path: " + entryName);
+                }
+                foreach (char c in rawPart)
+                {
+                    if (c < 32 || "<>\"|?*".IndexOf(c) >= 0)
+                    {
+                        throw new InvalidDataException("The update contains an unsafe path: " + entryName);
+                    }
+                }
+                int dot = part.IndexOf('.');
+                string stem = dot >= 0 ? part.Substring(0, dot) : part;
+                if (ReservedDeviceNames.Contains(stem))
+                {
+                    throw new InvalidDataException("The update contains an unsafe path: " + entryName);
+                }
+            }
+            string full = Path.GetFullPath(Path.Combine(root, rel));
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("The update contains an unsafe path: " + entryName);
+            }
+            return full;
+        }
+
         private static void ExtractZipSafe(string zipPath, string destDir)
         {
             Directory.CreateDirectory(destDir);
             string root = Path.GetFullPath(destDir).TrimEnd('\\') + "\\";
             using (ZipArchive zip = ZipFile.OpenRead(zipPath))
             {
+                // Check every entry name before writing anything.
                 foreach (ZipArchiveEntry entry in zip.Entries)
                 {
                     string rel = entry.FullName.Replace('/', '\\');
-                    if (rel.Length == 0) continue;
-                    if (Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0 || rel.StartsWith("\\\\"))
+                    string trimmed = rel.TrimEnd('\\');
+                    if (trimmed.Length == 0) continue;
+                    SafeZipEntryPath(trimmed, root);
+                }
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                {
+                    string rel = entry.FullName.Replace('/', '\\');
+                    bool isDirectory = rel.EndsWith("\\");
+                    string trimmed = rel.TrimEnd('\\');
+                    if (trimmed.Length == 0) continue;
+                    string full = SafeZipEntryPath(trimmed, root);
+                    if (isDirectory)
                     {
-                        throw new InvalidDataException("The update contains an unsafe path: " + entry.FullName);
+                        Directory.CreateDirectory(full);
+                        continue;
                     }
-                    string full = Path.GetFullPath(Path.Combine(root, rel));
-                    if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new InvalidDataException("The update contains an unsafe path: " + entry.FullName);
-                    }
+                    string parent = Path.GetDirectoryName(full);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    entry.ExtractToFile(full, true);
                 }
             }
-            ZipFile.ExtractToDirectory(zipPath, destDir);
         }
 
         // Returns "uptodate:<version>", "pending:<version>", "error:<reason>" or "disabled".

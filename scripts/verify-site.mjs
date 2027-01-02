@@ -275,8 +275,8 @@ try {
   const homeLdTypes = homeLdGraph.map((entry) => entry['@type']);
   const softwareLd = homeLdGraph.find((entry) => entry['@type'] === 'SoftwareApplication');
   check(
-    'SEO: home JSON-LD is valid with Organization, WebSite and SoftwareApplication (version 0.4.19, free offer)',
-    Boolean(homeLd) && ['Organization', 'WebSite', 'SoftwareApplication'].every((type) => homeLdTypes.includes(type)) && softwareLd && softwareLd.softwareVersion === '0.4.19' && softwareLd.offers && String(softwareLd.offers.price) === '0' && /Veilfinch-Setup\.exe$/.test(softwareLd.downloadUrl || ''),
+    'SEO: home JSON-LD is valid with Organization, WebSite and SoftwareApplication (version 0.4.20, free offer)',
+    Boolean(homeLd) && ['Organization', 'WebSite', 'SoftwareApplication'].every((type) => homeLdTypes.includes(type)) && softwareLd && softwareLd.softwareVersion === '0.4.20' && softwareLd.offers && String(softwareLd.offers.price) === '0' && /Veilfinch-Setup\.exe$/.test(softwareLd.downloadUrl || ''),
     homeLdTypes.join(', '),
   );
   let faqLd = null;
@@ -317,7 +317,7 @@ try {
   for (const [path, canonical, titleRe, mustHaveRe, ldTypes] of [
     ['/vpn.html', 'https://veilfinch.com/vpn', /Free VPN/i, /Run in Private Windows/, ['WebPage', 'BreadcrumbList']],
     ['/guides/private-browsing-windows.html', 'https://veilfinch.com/guides/private-browsing-windows', /Browse Privately on Windows/i, /uBlock Origin/, ['Article', 'FAQPage', 'BreadcrumbList']],
-    ['/changelog.html', 'https://veilfinch.com/changelog', /Changelog/i, /0\.4\.19/, ['WebPage', 'BreadcrumbList']],
+    ['/changelog.html', 'https://veilfinch.com/changelog', /Changelog/i, /0\.4\.20/, ['WebPage', 'BreadcrumbList']],
     ['/legal/privacy.html', 'https://veilfinch.com/legal/privacy', /Privacy Policy/i, /hide\.me/, ['WebPage', 'BreadcrumbList']],
     ['/legal/terms.html', 'https://veilfinch.com/legal/terms', /Terms of Use/i, /partner link/i, ['WebPage', 'BreadcrumbList']],
   ]) {
@@ -386,8 +386,8 @@ try {
   const clRes = await context.request.get(`${BASE}/changelog.html`);
   const clHtml = clRes.ok() ? await clRes.text() : '';
   check(
-    'Changelog page loads and lists 0.4.19, 0.4.18, 0.4.17, 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
-    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.19/.test(clHtml) && /0\.4\.18/.test(clHtml) && /0\.4\.17/.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
+    'Changelog page loads and lists 0.4.20, 0.4.19, 0.4.18, 0.4.17, 0.4.16, 0.4.15, 0.4.13, 0.4.12, 0.4.11, 0.4.10, 0.4.9, 0.4.8, 0.4.7, 0.4.5, 0.4.4, 0.4.3, 0.4.2, 0.4.1, 0.4.0, 0.3.13, 0.3.12 and 0.3.11; the footer links to it',
+    clLink >= 1 && clRes.ok() && /Changelog/i.test(clHtml) && /0\.4\.20/.test(clHtml) && /0\.4\.19/.test(clHtml) && /0\.4\.18/.test(clHtml) && /0\.4\.17/.test(clHtml) && /0\.4\.16/.test(clHtml) && /0\.4\.15/.test(clHtml) && /0\.4\.13/.test(clHtml) && /0\.4\.12/.test(clHtml) && /0\.4\.11/.test(clHtml) && /0\.4\.10/.test(clHtml) && /0\.4\.9/.test(clHtml) && /0\.4\.7/.test(clHtml) && /0\.4\.6/.test(clHtml) && /0\.4\.5/.test(clHtml) && /0\.4\.4/.test(clHtml) && /0\.4\.3/.test(clHtml) && /0\.4\.2/.test(clHtml) && /0\.4\.1/.test(clHtml) && /0\.4\.0/.test(clHtml) && /0\.3\.13/.test(clHtml) && /0\.3\.12/.test(clHtml) && /0\.3\.11/.test(clHtml),
     `footer links=${clLink}, HTTP ${clRes.status()}`
   );
   for (const [path, titleRe, mustHave, dateRe] of [
@@ -412,7 +412,7 @@ try {
   const vpnHtml = vpnRes.ok() ? await vpnRes.text() : '';
   check(
     'VPN guide page loads: /vpn.html (hide.me install link, Private windows, WebRTC, free limits, partner disclosure)',
-    vpnRes.ok() && /Free VPN with hide\.me/i.test(vpnHtml) && /addons\.mozilla\.org\/en-US\/firefox\/addon\/hide-me-vpn-free-proxy/.test(vpnHtml) && /Run in Private Windows/.test(vpnHtml) && /WebRTC protection/.test(vpnHtml) && /no data cap/i.test(vpnHtml) && /not made for streaming/i.test(vpnHtml) && /not tested/i.test(vpnHtml) && /earn a commission/.test(vpnHtml) && /ordinary links/.test(vpnHtml) && /Veilfinch 0\.4\.19/.test(vpnHtml),
+    vpnRes.ok() && /Free VPN with hide\.me/i.test(vpnHtml) && /addons\.mozilla\.org\/en-US\/firefox\/addon\/hide-me-vpn-free-proxy/.test(vpnHtml) && /Run in Private Windows/.test(vpnHtml) && /WebRTC protection/.test(vpnHtml) && /no data cap/i.test(vpnHtml) && /not made for streaming/i.test(vpnHtml) && /not tested/i.test(vpnHtml) && /earn a commission/.test(vpnHtml) && /ordinary links/.test(vpnHtml) && /Veilfinch 0\.4\.20/.test(vpnHtml),
     `HTTP ${vpnRes.status()}`
   );
   const feedRes = await context.request.get(`${BASE}/updates/stable.json`);
@@ -423,8 +423,8 @@ try {
     feed = null;
   }
   check(
-    'Update feed /updates/stable.json is valid for 0.4.19',
-    feedRes.ok() && feed && feed.version === '0.4.19' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
+    'Update feed /updates/stable.json is valid for 0.4.20',
+    feedRes.ok() && feed && feed.version === '0.4.20' && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/latest\/download\/Veilfinch-Update\.zip$/.test(feed.url || '') && /^[0-9a-f]{64}$/.test(feed.sha256 || ''),
     feed ? `version ${feed.version}, sha256 ${String(feed.sha256).slice(0, 12)}…` : `HTTP ${feedRes.status()}`,
   );
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -435,18 +435,101 @@ try {
     wingetInstaller = readFileSync(join(repoRoot, 'packaging', 'winget', 'Veilfinch.Veilfinch.installer.yaml'), 'utf8');
   } catch {}
   const bucketPortable = bucket && bucket.architecture && bucket.architecture['64bit'];
-  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.19\/Veilfinch-Portable\.zip$/;
+  const portableUrlRe = /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v0\.4\.20\/Veilfinch-Portable\.zip$/;
   const autoUrl = bucket && bucket.autoupdate && bucket.autoupdate.architecture && bucket.autoupdate.architecture['64bit'];
   const wingetHash = (/InstallerSha256:\s*([0-9A-F]{64})/.exec(wingetInstaller) || [])[1];
   check(
-    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.19 with matching hashes',
-    Boolean(bucket) && bucket.version === '0.4.19' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
+    'Release metadata: Scoop bucket and winget point at the fixed Veilfinch-Portable.zip asset for 0.4.20 with matching hashes',
+    Boolean(bucket) && bucket.version === '0.4.20' && portableUrlRe.test((bucketPortable && bucketPortable.url) || '') &&
       Boolean(autoUrl) && /^https:\/\/github\.com\/btwfrost\/veilfinch\/releases\/download\/v\$version\/Veilfinch-Portable\.zip$/.test(autoUrl.url || '') &&
       /^[0-9a-f]{64}$/.test((bucketPortable && bucketPortable.hash) || '') &&
-      wingetInstaller.includes('PackageVersion: 0.4.19') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.19/Veilfinch-Portable.zip') &&
+      wingetInstaller.includes('PackageVersion: 0.4.20') && wingetInstaller.includes('InstallerUrl: https://github.com/btwfrost/veilfinch/releases/download/v0.4.20/Veilfinch-Portable.zip') &&
       wingetHash === String(bucketPortable.hash || '').toUpperCase(),
     bucket ? `bucket ${bucket.version} ${bucketPortable && bucketPortable.url}, winget sha ${String(wingetHash || '').slice(0, 12) || 'missing'}…` : 'metadata unreadable',
   );
+
+
+  /* ---------------- Site security, canonical host and crawl hygiene (0.4.20 / SEO) ---------------- */
+  const repoRoot2 = fileURLToPath(new URL('..', import.meta.url));
+  let headersFile = '';
+  let middlewareJs = '';
+  let securityTxt = '';
+  let manifestJson = null;
+  try {
+    headersFile = readFileSync(join(repoRoot2, 'public', '_headers'), 'utf8');
+    middlewareJs = readFileSync(join(repoRoot2, 'functions', '_middleware.js'), 'utf8');
+    securityTxt = readFileSync(join(repoRoot2, 'public', '.well-known', 'security.txt'), 'utf8');
+    manifestJson = JSON.parse(readFileSync(join(repoRoot2, 'public', 'site.webmanifest'), 'utf8'));
+  } catch {}
+  check(
+    'Security: response headers set CSP, nosniff, frame deny, referrer and permissions policy and HSTS',
+    /Content-Security-Policy: default-src 'self'/.test(headersFile) && /script-src 'self'/.test(headersFile) && /frame-ancestors 'none'/.test(headersFile) && /X-Content-Type-Options: nosniff/.test(headersFile) && /X-Frame-Options: DENY/.test(headersFile) && /Referrer-Policy:/.test(headersFile) && /Permissions-Policy:/.test(headersFile) && /Strict-Transport-Security:/.test(headersFile),
+    ''
+  );
+  check(
+    'SEO: www.veilfinch.com redirects permanently to the apex host (Pages middleware keeps path and query)',
+    /www\.veilfinch\.com/.test(middlewareJs) && /Response\.redirect\(url\.toString\(\), 301\)/.test(middlewareJs) && /url\.hostname = 'veilfinch\.com'/.test(middlewareJs),
+    ''
+  );
+  check(
+    'SEO: web manifest is valid with 192 and 512 px icons and is linked from the home page',
+    Boolean(manifestJson) && manifestJson.name === 'Veilfinch' && Array.isArray(manifestJson.icons) && manifestJson.icons.length >= 2 && (await page.locator('link[rel="manifest"]').count()) === 1,
+    ''
+  );
+  check(
+    'Security: .well-known/security.txt has a contact URL and a future expiry date',
+    /^Contact: https:\/\/github\.com\/btwfrost\/veilfinch\/security\/advisories\/new$/m.test(securityTxt) && /^Expires: 2027-12-31T23:59:59\.000Z$/m.test(securityTxt) && /^Canonical: https:\/\/veilfinch\.com\/\.well-known\/security\.txt$/m.test(securityTxt),
+    ''
+  );
+  const notFoundRes = await context.request.get(`${BASE}/404.html`);
+  const notFoundHtml = notFoundRes.ok() ? await notFoundRes.text() : '';
+  check(
+    'SEO: a real 404 page exists with noindex and links to the main pages (instead of the HTML app for unknown paths)',
+    /name="robots" content="noindex, follow"/.test(notFoundHtml) && /Page not found/.test(notFoundHtml) && /href="\/vpn"/.test(notFoundHtml) && /href="\/guides\/private-browsing-windows"/.test(notFoundHtml),
+    `HTTP ${notFoundRes.status()}`
+  );
+  check(
+    'SEO: homepage links to the private browsing guide in the page content and the footer',
+    (await page.locator('a[href="/guides/private-browsing-windows.html"]').count()) >= 2,
+    ''
+  );
+  check(
+    'SEO: SoftwareApplication JSON-LD includes a screenshot and Windows requirements',
+    Boolean(softwareLd) && softwareLd.screenshot === 'https://veilfinch.com/brand/veilfinch-og.png' && /Windows 10/.test(softwareLd.softwareRequirements || ''),
+    ''
+  );
+  const isLocal = /127\.0\.0\.1|localhost/.test(BASE);
+  if (!isLocal) {
+    const homeRes = await context.request.get(`${BASE}/`, { maxRedirects: 0 });
+    const h = homeRes.headers();
+    check(
+      'Live: security headers are served (CSP, nosniff, frame deny, HSTS)',
+      /default-src 'self'/.test(h['content-security-policy'] || '') && /nosniff/.test(h['x-content-type-options'] || '') && /DENY/.test(h['x-frame-options'] || '') && /max-age=/.test(h['strict-transport-security'] || ''),
+      `CSP ${(h['content-security-policy'] || '').length} chars`
+    );
+    const wwwRes = await context.request.get('https://www.veilfinch.com/vpn?utm_source=test', { maxRedirects: 0 });
+    const loc = wwwRes.headers()['location'] || '';
+    check(
+      'Live: www.veilfinch.com redirects 301 to https://veilfinch.com and keeps path and query',
+      wwwRes.status() === 301 && loc === 'https://veilfinch.com/vpn?utm_source=test',
+      `${wwwRes.status()} ${loc}`
+    );
+    const missing = await context.request.get(`${BASE}/a-page-that-does-not-exist-vf`, { maxRedirects: 0 });
+    const missingBody = await missing.text();
+    check(
+      'Live: an unknown path returns HTTP 404 with the 404 page and noindex',
+      missing.status() === 404 && /Page not found/.test(missingBody) && /noindex/.test(missingBody),
+      `HTTP ${missing.status()}`
+    );
+    const secRes = await context.request.get(`${BASE}/.well-known/security.txt`);
+    const secType = secRes.headers()['content-type'] || '';
+    const secBody = secRes.ok() ? await secRes.text() : '';
+    check('Live: .well-known/security.txt is served as text', secRes.ok() && /text\/plain/i.test(secType) && /^Contact: /m.test(secBody), `HTTP ${secRes.status()}, ${secType}`);
+    const manRes = await context.request.get(`${BASE}/site.webmanifest`);
+    let manBody = null;
+    try { manBody = await manRes.json(); } catch {}
+    check('Live: site.webmanifest is valid JSON', manRes.ok() && Boolean(manBody) && manBody.name === 'Veilfinch', `HTTP ${manRes.status()}`);
+  }
 
   /* ---------------- Full-page screenshot ---------------- */
   if (SHOTS) {
