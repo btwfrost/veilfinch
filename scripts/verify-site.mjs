@@ -463,7 +463,7 @@ try {
   } catch {}
   check(
     'Security: response headers set CSP, nosniff, frame deny, referrer and permissions policy and HSTS',
-    /Content-Security-Policy: default-src 'self'/.test(headersFile) && /script-src 'self'/.test(headersFile) && /frame-ancestors 'none'/.test(headersFile) && /X-Content-Type-Options: nosniff/.test(headersFile) && /X-Frame-Options: DENY/.test(headersFile) && /Referrer-Policy:/.test(headersFile) && /Permissions-Policy:/.test(headersFile) && /Strict-Transport-Security:/.test(headersFile),
+    /Content-Security-Policy: default-src 'self'/.test(headersFile) && /script-src 'self' https:\/\/static\.cloudflareinsights\.com/.test(headersFile) && /connect-src 'self' https:\/\/cloudflareinsights\.com/.test(headersFile) && /frame-ancestors 'none'/.test(headersFile) && /X-Content-Type-Options: nosniff/.test(headersFile) && /X-Frame-Options: DENY/.test(headersFile) && /Referrer-Policy:/.test(headersFile) && /Permissions-Policy:/.test(headersFile) && /Strict-Transport-Security:/.test(headersFile),
     ''
   );
   check(
@@ -504,7 +504,7 @@ try {
     const h = homeRes.headers();
     check(
       'Live: security headers are served (CSP, nosniff, frame deny, HSTS)',
-      /default-src 'self'/.test(h['content-security-policy'] || '') && /nosniff/.test(h['x-content-type-options'] || '') && /DENY/.test(h['x-frame-options'] || '') && /max-age=/.test(h['strict-transport-security'] || ''),
+      /default-src 'self'/.test(h['content-security-policy'] || '') && /nosniff/.test(h['x-content-type-options'] || '') && /DENY/.test(h['x-frame-options'] || '') && /max-age=/.test(h['strict-transport-security'] || '') && /script-src 'self' https:\/\/static\.cloudflareinsights\.com/.test(h['content-security-policy'] || ''),
       `CSP ${(h['content-security-policy'] || '').length} chars`
     );
     const wwwRes = await context.request.get('https://www.veilfinch.com/vpn?utm_source=test', { maxRedirects: 0 });
